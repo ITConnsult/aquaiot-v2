@@ -1,0 +1,34 @@
+{
+  "name": "AquaIOT",
+  "short_name": "AquaIOT",
+  "description": "Monitoramento inteligente de reservatórios e bombas",
+  "start_url": "/aquaiot-v2/dashboard.php",
+  "scope": "/aquaiot-v2/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050b16",
+  "theme_color": "#00cfff",
+  "lang": "pt-BR",
+  "categories": ["utilities", "productivity"],
+  "icons": [
+    { "src": "/aquaiot-v2/icons/icon-192.png?v=4",          "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/aquaiot-v2/icons/icon-512.png?v=4",          "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/aquaiot-v2/icons/icon-maskable-192.png?v=4", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/aquaiot-v2/icons/icon-maskable-512.png?v=4", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "/image/og-image.png", "sizes": "1200x630", "type": "image/png", "form_factor": "wide" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Dashboard",
+      "url": "/aquaiot-v2/dashboard.php",
+      "icons": [{ "src": "/aquaiot-v2/icons/icon-192.png?v=4", "sizes": "192x192" }]
+    },
+    {
+      "name": "Histórico",
+      "url": "/aquaiot-v2/historico.php",
+      "icons": [{ "src": "/aquaiot-v2/icons/icon-192.png?v=4", "sizes": "192x192" }]
+    }
+  ]
+}

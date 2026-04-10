@@ -1,0 +1,30 @@
+# AquaIOT — Proteção de arquivos sensíveis
+Options -Indexes
+
+# Bloqueia acesso a arquivos de sistema
+<FilesMatch "\.(log|sql|env|json|md|sh|bak|tmp)$">
+    Order allow,deny
+    Deny from all
+</FilesMatch>
+
+# PWA — manifest.json e sw.js precisam ser públicos
+<FilesMatch "^(manifest\.json|sw\.js)$">
+    Order allow,deny
+    Allow from all
+</FilesMatch>
+
+# Service Worker: cabeçalho correto de MIME e escopo
+<Files "sw.js">
+    Header set Content-Type "application/javascript"
+    Header set Service-Worker-Allowed "/aquaiot-v2/"
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+</Files>
+
+# Bloqueia acesso a diretórios de sistema
+<DirectoryMatch "^.*/data/">
+    Order allow,deny
+    Deny from all
+</DirectoryMatch>
+
+# PHP: oculta versão no header
+Header unset X-Powered-By

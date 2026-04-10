@@ -1,0 +1,10 @@
+{
+    "require": {
+        "minishlink/web-push": "^9.0",
+        "phpmailer/phpmailer": "^7.0",
+        "php-mqtt/client": "^2.3"
+    },
+    "config": {
+        "optimize-autoloader": true
+    }
+}

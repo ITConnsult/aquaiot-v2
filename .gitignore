@@ -1,0 +1,25 @@
+# Dependências
+/vendor/
+
+# Dados e uploads
+/storage/uploads/
+/storage/cache/
+/data/
+
+# Logs
+/error_log
+*.log
+
+# Env e segredos — NUNCA versionar
+.env
+*.env
+
+# Backups e temporários
+*.bak
+*.tmp
+*.sql
+
+# IDE
+.idea/
+.vscode/
+*.swp

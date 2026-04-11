@@ -8,6 +8,11 @@
  * Verifica níveis de todos os sistemas e dispara push notifications
  * quando um threshold é cruzado. Cooldown de 30 minutos por alerta
  * para evitar spam.
+ *
+ * Heartbeat operacional: `hb_cron_alertas` em `aq_config` (ver `api/health.php`).
+ *
+ * Lock de ficheiro (`flock`) evita sobreposição se o cron estiver duplicado ou
+ * uma execução demorar mais de 5 minutos (ver plano B2.1).
  */
 
 // Garante que só rode via CLI
@@ -15,7 +20,16 @@ if (php_sapi_name() !== 'cli') { http_response_code(403); exit; }
 
 define('CRON_START', microtime(true));
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/lib/OpsHeartbeat.php';
 require_once __DIR__ . '/lib/PushNotification.php';
+
+// ── File lock: evita execuções sobrepostas ───────────────────────────────────
+$lockFile = sys_get_temp_dir() . '/aquaiot_cron_alertas.lock';
+$lockFp   = fopen($lockFile, 'c');
+if (!$lockFp || !flock($lockFp, LOCK_EX | LOCK_NB)) {
+    echo '[' . date('Y-m-d H:i:s') . '] cron_alertas já em execução. Abortando.' . PHP_EOL;
+    exit(0);
+}
 
 $log = function(string $msg): void {
     echo '[' . date('Y-m-d H:i:s') . '] ' . $msg . PHP_EOL;
@@ -47,6 +61,7 @@ $sistemas = $pdo->query("
 
 if (empty($sistemas)) {
     $log('Nenhum sistema cadastrado. Encerrando.');
+    aquaiot_ops_heartbeat('cron_alertas', ['note' => 'empty_sistemas']);
     exit(0);
 }
 
@@ -694,4 +709,5 @@ foreach ($sistemas as $sis) {
 
 $elapsed = round((microtime(true) - CRON_START) * 1000);
 $log("Concluído. {$totalAlertas} alerta(s) disparado(s). ({$elapsed}ms)");
+aquaiot_ops_heartbeat('cron_alertas', ['alertas' => $totalAlertas, 'ms' => (int) $elapsed]);
 exit(0);

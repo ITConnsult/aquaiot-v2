@@ -26,8 +26,8 @@ session_write_close(); // libera o lock de sessão antes de renderizar o HTML
 <script>const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>; window._isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;</script>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="assets/css/aquaiot-base.css?v=1">
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
 :root{
   --bg:#050b16;--bg2:#060d18;--surf:rgba(9,20,34,.52);--surf2:rgba(12,26,46,.58);
   --bdr:rgba(0,180,255,.12);
@@ -35,7 +35,6 @@ session_write_close(); // libera o lock de sessão antes de renderizar o HTML
   --red:#ff4444;--yellow:#ffd600;
   --txt:#cdd8f0;--muted:#3a6080;--dim:rgba(255,255,255,.18);
 }
-html{background:url('../image/img-fundo.webp') center/cover no-repeat fixed}
 body{background:rgba(5,11,22,.62);color:var(--txt);font-family:'Outfit',sans-serif;font-size:13px;min-height:100vh}
 body::before{content:'';position:fixed;top:-15vh;left:-8vw;width:50vw;height:50vh;background:radial-gradient(ellipse,rgba(0,100,200,.07) 0%,transparent 70%);pointer-events:none;z-index:0}
 ::-webkit-scrollbar{width:4px}::-webkit-scrollbar-thumb{background:var(--surf2);border-radius:2px}

@@ -8,17 +8,8 @@
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/aquaiot-base.css?v=1">
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-:root{
-  --bg:#07111d;--bg2:#0b1927;
-  --card:rgba(14,32,53,.70);--card2:rgba(17,37,64,.70);
-  --rim:#1a3a5c;--rim2:rgba(0,180,255,.12);
-  --cyan:#00b4ff;--cyan2:#0088cc;
-  --green:#00d97e;--amber:#f5a623;--red:#f0445a;
-  --txt:#d0e4f7;--txt2:#6b8fad;--txt3:#3d5f7a;
-}
-html{background:url('../image/img-fundo.webp') center/cover no-repeat fixed}
 body{background:rgba(5,11,22,.85);color:var(--txt);font-family:'Inter',sans-serif;font-size:13px;min-height:100vh}
 
 /* TOPBAR */

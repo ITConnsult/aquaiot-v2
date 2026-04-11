@@ -9,3 +9,6 @@ if (!defined('AQV2_BASE_CSS_VER')) {
 if (!defined('AQV2_ADMIN_ASSETS_VER')) {
     define('AQV2_ADMIN_ASSETS_VER', '2');
 }
+if (!defined('AQV2_VENDEDOR_ASSETS_VER')) {
+    define('AQV2_VENDEDOR_ASSETS_VER', '1');
+}

@@ -1,0 +1,83 @@
+/**
+ * AquaIOT — Portal do Vendedor (layout, componentes).
+ * Depois de aquaiot-base.css
+ */
+body{background:rgba(5,11,22,.85);color:var(--txt);font-family:'Inter',sans-serif;font-size:13px;min-height:100vh}
+
+/* TOPBAR */
+.topbar{background:rgba(7,17,29,.96);backdrop-filter:blur(12px);border-bottom:1px solid rgba(0,180,255,.07);height:54px;display:flex;align-items:center;padding:0 1.6rem;gap:1rem;position:sticky;top:0;z-index:100}
+.tb-logo{font-size:.9rem;font-weight:800;letter-spacing:.04em;color:var(--txt)}
+.tb-logo span{color:var(--cyan)}
+.tb-spacer{flex:1}
+.tb-user{font-size:.78rem;color:var(--txt2);display:flex;align-items:center;gap:.5rem}
+.tb-avatar{width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#0077cc,var(--cyan));display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.75rem;flex-shrink:0}
+.tb-btn{display:flex;align-items:center;gap:.4rem;padding:.35rem .8rem;border-radius:7px;font-size:.78rem;font-weight:600;cursor:pointer;border:none;background:linear-gradient(135deg,#005fa3,var(--cyan));color:#fff;transition:opacity .18s}
+.tb-btn:hover{opacity:.85}
+.tb-btn-outline{background:none;border:1px solid var(--rim);color:var(--txt2);cursor:pointer;padding:.35rem .8rem;border-radius:7px;font-size:.78rem;font-family:'Inter',sans-serif;transition:all .18s}
+.tb-btn-outline:hover{border-color:var(--red);color:var(--red)}
+
+/* CONTENT */
+.content{padding:1.4rem 1.6rem;max-width:1200px;margin:0 auto}
+
+/* SUB TABS */
+.sub-tabs{display:flex;gap:.3rem;border-bottom:1px solid var(--rim);margin-bottom:1.2rem;flex-wrap:wrap}
+.sub-tab{background:none;border:none;border-bottom:2px solid transparent;padding:.55rem 1rem;font-family:'Inter',sans-serif;font-size:.82rem;font-weight:600;color:var(--txt2);cursor:pointer;margin-bottom:-1px;transition:all .15s}
+.sub-tab:hover{color:var(--txt)}
+.sub-tab.active{color:var(--cyan);border-bottom-color:var(--cyan)}
+
+/* PANEL */
+.panel{background:var(--card);border:1px solid var(--rim2);border-radius:10px;padding:1rem 1.2rem}
+
+/* KPI */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.9rem;margin-bottom:1.2rem}
+.kpi-card{background:var(--card);border:1px solid var(--rim2);border-radius:10px;padding:.9rem 1rem}
+.kpi-label{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3);margin-bottom:.4rem}
+.kpi-val{font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums}
+.kpi-val.cyan{color:var(--cyan)}.kpi-val.green{color:var(--green)}.kpi-val.amber{color:var(--amber)}.kpi-val.red{color:var(--red)}
+
+/* BUTTONS */
+.btn{display:inline-flex;align-items:center;gap:.4rem;padding:.45rem 1rem;border-radius:7px;font-size:.8rem;font-weight:600;cursor:pointer;border:1px solid var(--rim);background:rgba(255,255,255,.04);color:var(--txt);font-family:'Inter',sans-serif;transition:all .18s}
+.btn:hover{background:rgba(255,255,255,.08)}
+.btn-primary{background:linear-gradient(135deg,#005fa3,var(--cyan));border-color:transparent;color:#fff}
+.btn-primary:hover{opacity:.88}
+.btn-danger{background:rgba(240,68,90,.15);border-color:rgba(240,68,90,.3);color:var(--red)}
+.btn-danger:hover{background:rgba(240,68,90,.25)}
+.btn-success{background:rgba(0,217,126,.15);border-color:rgba(0,217,126,.3);color:var(--green)}
+.btn-success:hover{background:rgba(0,217,126,.25)}
+
+/* FORMS */
+.form-group{margin-bottom:.9rem}
+.form-group label{display:block;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3);margin-bottom:.35rem}
+.form-group input,.form-group select,.form-group textarea{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.85rem;outline:none;transition:border-color .15s}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:rgba(0,180,255,.4)}
+
+/* MODAL */
+.modal-bg{display:none;position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center}
+.modal-bg.open{display:flex}
+.modal{background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;padding:1.6rem;overflow-y:auto;max-height:92vh}
+.modal h3{font-size:1rem;font-weight:800;margin-bottom:1.2rem}
+
+/* MISC */
+.empty{text-align:center;padding:2.5rem 0;color:var(--txt3);font-size:.85rem}
+.spinner{display:inline-block;width:18px;height:18px;border:2px solid rgba(255,255,255,.15);border-top-color:var(--cyan);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.badge{border-radius:20px;padding:.15rem .6rem;font-size:.7rem;font-weight:700}
+.badge-rascunho{background:rgba(107,143,173,.2);color:var(--txt2)}
+.badge-enviado{background:rgba(0,180,255,.2);color:var(--cyan)}
+.badge-aprovado{background:rgba(0,217,126,.2);color:var(--green)}
+.badge-reprovado{background:rgba(240,68,90,.2);color:var(--red)}
+.badge-cancelado{background:rgba(240,68,90,.12);color:var(--red)}
+.badge-expirado{background:rgba(245,166,35,.15);color:var(--amber)}
+
+/* META PROGRESS */
+.meta-bar-wrap{background:rgba(255,255,255,.06);border-radius:8px;height:8px;margin-top:.4rem;overflow:hidden}
+.meta-bar{height:8px;border-radius:8px;background:linear-gradient(90deg,var(--cyan),var(--green));transition:width .4s}
+
+/* Toast */
+.toast{position:fixed;bottom:1.5rem;right:1.5rem;z-index:1000;display:flex;flex-direction:column;gap:.5rem;pointer-events:none}
+.toast-item{padding:.65rem 1.1rem;border-radius:8px;font-size:.82rem;font-weight:600;max-width:340px;pointer-events:auto;animation:toastIn .25s ease}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.toast-item.ok,.toast-item.success{background:#0d2a1a;border:1px solid #00d97e44;color:var(--green)}
+.toast-item.err,.toast-item.error{background:#2a0d13;border:1px solid #f0445a44;color:var(--red)}
+.toast-item.warn,.toast-item.warning{background:#2a1e0d;border:1px solid #f5a62344;color:var(--amber)}

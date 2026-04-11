@@ -1874,3 +1874,454 @@
     <input type="hidden" id="sc_codigo">
   </div>
 </div>
+<!-- Modais que estavam entre <script> no admin.php: rede/backups, financeiro, QR bomba -->
+<!-- ══════════════════════════════════════════════════════════════════════
+     MODAL — Teste de Conectividade
+════════════════════════════════════════════════════════════════════════ -->
+<div id="modalRedeTeste" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:400px;margin:1rem;overflow:hidden">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <div style="font-weight:700;font-size:.9rem">🔌 Teste de Conectividade</div>
+        <div id="redeTesteNome" style="font-size:.75rem;color:var(--txt3);margin-top:.15rem"></div>
+      </div>
+      <button onclick="document.getElementById('modalRedeTeste').style.display='none'" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div id="redeTesteBody" style="padding:1rem 1.4rem;min-height:120px"></div>
+    <div style="padding:.75rem 1.4rem;border-top:1px solid var(--rim);display:flex;justify-content:flex-end">
+      <button class="btn btn-outline" onclick="document.getElementById('modalRedeTeste').style.display='none'">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════
+     MODAL — Cadastro/Edição de Dispositivo de Rede
+════════════════════════════════════════════════════════════════════════ -->
+<div id="modalRede" style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:480px;margin:1rem;overflow:hidden">
+    <div style="padding:1.1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center">
+      <span style="font-weight:700;font-size:.95rem" id="modalRedeTitulo">Dispositivo de Rede</span>
+      <button onclick="closeModalRede()" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer;line-height:1">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem;display:flex;flex-direction:column;gap:.85rem">
+      <input type="hidden" id="redeId">
+      <div class="form-group">
+        <label>Sistemas vinculados</label>
+        <div id="redeSistemasLista" style="max-height:140px;overflow-y:auto;border:1px solid var(--rim);border-radius:7px;padding:.5rem .75rem;background:var(--bg3);display:flex;flex-direction:column;gap:.4rem">
+          <span style="color:var(--txt3);font-size:.8rem">Carregando sistemas...</span>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Nome do dispositivo</label>
+        <input id="redeNome" type="text" placeholder="Ex: MikroTik Condomínio Villas Boas" class="form-input">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">
+        <div class="form-group">
+          <label>IP VPN</label>
+          <input id="redeIpVpn" type="text" placeholder="10.8.0.x" class="form-input">
+        </div>
+        <div class="form-group">
+          <label>Interface WAN</label>
+          <input id="redeWanInterface" type="text" placeholder="ether1" class="form-input">
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">
+        <div class="form-group">
+          <label>Community SNMP</label>
+          <input id="redeSnmpCommunity" type="text" placeholder="public" class="form-input">
+        </div>
+        <div class="form-group">
+          <label>Porta SNMP</label>
+          <input id="redeSnmpPort" type="number" placeholder="161" class="form-input">
+        </div>
+      </div>
+      <div class="form-group">
+        <label style="display:flex;align-items:center;gap:.5rem;cursor:pointer">
+          <input id="redeAtivo" type="checkbox" checked> Ativo
+        </label>
+      </div>
+      <!-- Informações de acesso e credenciais do cliente -->
+      <details id="redeDetalhesAcesso" style="border:1px solid var(--rim);border-radius:8px;overflow:hidden">
+        <summary style="padding:.6rem .85rem;cursor:pointer;font-size:.8rem;font-weight:600;color:var(--txt2);background:var(--bg3);user-select:none">📋 Informações de Acesso do Cliente</summary>
+        <div style="padding:.85rem;display:flex;flex-direction:column;gap:.7rem;background:var(--bg3)">
+          <div style="font-size:.75rem;color:var(--txt3)">Dados de acesso para suporte e manutenção. Não são usados pelo sistema de monitoramento.</div>
+          <!-- Acesso remoto ao Mikrotik -->
+          <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--txt3);margin-bottom:-.3rem">Acesso Remoto (Winbox / WebFig)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">
+            <div class="form-group" style="margin:0">
+              <label>IP de Acesso</label>
+              <input id="redeAcessoIp" type="text" placeholder="Ex: 192.168.1.1" class="form-input" autocomplete="off">
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Porta</label>
+              <input id="redeAcessoPorta" type="text" placeholder="8291 / 80" class="form-input">
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">
+            <div class="form-group" style="margin:0">
+              <label>Usuário</label>
+              <input id="redeAcessoUser" type="text" placeholder="admin" class="form-input" autocomplete="off">
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Senha</label>
+              <input id="redeAcessoPass" type="text" placeholder="••••••••" class="form-input" autocomplete="off">
+            </div>
+          </div>
+          <!-- Rede IoT -->
+          <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--txt3);margin-bottom:-.3rem;margin-top:.2rem">Rede IoT (sensores Monitron)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">
+            <div class="form-group" style="margin:0">
+              <label>SSID</label>
+              <input id="redeIotSsid" type="text" placeholder="AquaIOT_IoT" class="form-input">
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Senha</label>
+              <input id="redeIotPass" type="text" placeholder="senha da rede IoT" class="form-input" autocomplete="off">
+            </div>
+          </div>
+          <!-- WiFi -->
+          <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--txt3);margin-bottom:-.3rem;margin-top:.2rem">WiFi do Condomínio</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">
+            <div class="form-group" style="margin:0">
+              <label>SSID</label>
+              <input id="redeWifiSsid" type="text" placeholder="Nome da rede WiFi" class="form-input">
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Senha</label>
+              <input id="redeWifiPass" type="text" placeholder="senha do WiFi" class="form-input" autocomplete="off">
+            </div>
+          </div>
+          <!-- Observações livres -->
+          <div class="form-group" style="margin:0;margin-top:.2rem">
+            <label>Observações / Acesso Físico</label>
+            <textarea id="redeObsGeral" rows="3" placeholder="Ex: Rack no subsolo sala elétrica, chave com zelador. CPE na cobertura…" class="form-input" style="resize:vertical;font-family:inherit;font-size:.8rem"></textarea>
+          </div>
+        </div>
+      </details>
+
+      <!-- RouterOS REST API credentials (opcional) -->
+      <details style="border:1px solid var(--rim);border-radius:8px;overflow:hidden">
+        <summary style="padding:.6rem .85rem;cursor:pointer;font-size:.8rem;font-weight:600;color:var(--txt2);background:var(--bg3);user-select:none">🔐 RouterOS REST API — Backup/Restore (opcional)</summary>
+        <div style="padding:.85rem;display:flex;flex-direction:column;gap:.7rem;background:var(--bg3)">
+          <div style="font-size:.75rem;color:var(--txt3)">Necessário para criar backups via REST API. Utilize um usuário com permissão <em>read</em> (ou <em>write</em> para restauração).</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.7rem">
+            <div class="form-group" style="margin:0">
+              <label>Usuário</label>
+              <input id="redeRosUser" type="text" placeholder="admin" class="form-input" autocomplete="off">
+            </div>
+            <div class="form-group" style="margin:0">
+              <label>Senha <span id="redeRosPassHint" style="font-size:.7rem;color:var(--txt3);font-weight:400;display:none">(em branco = manter atual)</span></label>
+              <input id="redeRosPass" type="password" placeholder="••••••••" class="form-input" autocomplete="new-password">
+            </div>
+          </div>
+          <div class="form-group" style="margin:0;max-width:140px">
+            <label>Porta HTTP</label>
+            <input id="redeRosPort" type="number" placeholder="80" class="form-input" value="80">
+          </div>
+        </div>
+      </details>
+    </div>
+    <div style="padding:.9rem 1.4rem;border-top:1px solid var(--rim);display:flex;justify-content:flex-end;gap:.6rem">
+      <button class="btn btn-outline" onclick="closeModalRede()">Cancelar</button>
+      <button class="btn btn-primary" onclick="salvarDispositivo()">💾 Salvar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: lista de backups do dispositivo -->
+<div id="modalBackups" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:600px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:90vh">
+    <div style="padding:1.1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <div>
+        <span style="font-weight:700;font-size:.95rem">💾 Backups</span>
+        <span id="bkpDispNome" style="font-size:.8rem;color:var(--txt3);margin-left:.5rem"></span>
+      </div>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <button id="btnCriarBackup" class="btn btn-primary" style="font-size:.78rem;padding:.3rem .75rem" onclick="criarBackup()">+ Criar backup</button>
+        <button onclick="fecharBackups()" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer;line-height:1">×</button>
+      </div>
+    </div>
+    <div id="bkpBody" style="padding:1rem 1.2rem;overflow-y:auto;flex:1">
+      <div style="text-align:center;padding:2rem;color:var(--txt3)">Carregando...</div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: detalhes de um backup -->
+<div id="modalBkpDetalhe" style="display:none;position:fixed;inset:0;z-index:1002;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:700px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:90vh">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <span id="bkpDetalheTitulo" style="font-weight:700;font-size:.9rem">Detalhes do Backup</span>
+      <button onclick="document.getElementById('modalBkpDetalhe').style.display='none'" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div id="bkpDetalheBody" style="padding:1rem 1.4rem;overflow-y:auto;flex:1;font-size:.8rem"></div>
+  </div>
+</div>
+
+
+<!-- ── MODAL: Registrar Pagamento — Cobranças ────────────────────────── -->
+<div id="modalFinPag" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:460px;margin:1rem;overflow:hidden">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center">
+      <span style="font-weight:700;font-size:.9rem">💰 Registrar Pagamento</span>
+      <button onclick="fecharFinPag()" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem">
+      <div style="font-size:.8rem;color:var(--txt3);margin-bottom:1rem" id="finPagDesc">—</div>
+      <input type="hidden" id="finPagId">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
+        <div class="form-group">
+          <label>Data do pagamento</label>
+          <input type="date" id="finPagData">
+        </div>
+        <div class="form-group">
+          <label>Valor pago (R$)</label>
+          <input type="number" id="finPagValor" step="0.01" min="0" placeholder="Deixe vazio p/ valor contrato">
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Forma de pagamento</label>
+          <select id="finPagForma" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="">— Selecione —</option>
+            <option>PIX</option><option>Boleto</option><option>Transferência</option>
+            <option>Dinheiro</option><option>Cartão de Crédito</option><option>Débito Automático</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Observação</label>
+          <input type="text" id="finPagObs" placeholder="Opcional">
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
+        <button class="btn btn-outline" onclick="fecharFinPag()">Cancelar</button>
+        <button class="btn btn-primary" onclick="confirmarFinPag()">Confirmar Pagamento</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: Histórico de Cobranças ────────────────────────────────── -->
+<div id="modalFinHist" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:600px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:85vh">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <span style="font-weight:700;font-size:.9rem" id="finHistTitulo">Histórico — Condomínio</span>
+      <button onclick="document.getElementById('modalFinHist').style.display='none'" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div id="finHistBody" style="padding:1rem 1.4rem;overflow-y:auto;flex:1;font-size:.8rem"></div>
+  </div>
+</div>
+
+<!-- ── MODAL: Formulário de Custo ────────────────────────────────────── -->
+<div id="modalFinCusto" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:560px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:92vh">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <span style="font-weight:700;font-size:.9rem" id="finCustoTitulo">📉 Novo Custo</span>
+      <button onclick="fecharFinCusto()" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem;overflow-y:auto;flex:1">
+      <input type="hidden" id="finCustoId">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Condomínio <span style="color:var(--red)">*</span></label>
+          <select id="finCustoCondominio" onchange="finCustoCarregarOS()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="">— Selecione —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Data <span style="color:var(--red)">*</span></label>
+          <input type="date" id="finCustoData">
+        </div>
+        <div class="form-group">
+          <label>Categoria</label>
+          <select id="finCustoCategoria" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="manutencao">Manutenção</option>
+            <option value="pecas">Peças</option>
+            <option value="energia">Energia</option>
+            <option value="transporte">Transporte</option>
+            <option value="mao_obra">Mão de obra</option>
+            <option value="outros" selected>Outros</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Descrição <span style="color:var(--red)">*</span></label>
+          <input type="text" id="finCustoDesc" placeholder="Ex: Troca de sensor de nível">
+        </div>
+        <div class="form-group">
+          <label>Valor (R$) <span style="color:var(--red)">*</span></label>
+          <input type="number" id="finCustoValor" step="0.01" min="0.01" placeholder="0,00">
+        </div>
+        <div class="form-group">
+          <label>Fornecedor</label>
+          <input type="text" id="finCustoFornec" placeholder="Nome / empresa">
+        </div>
+        <div class="form-group">
+          <label>Nota Fiscal / Ref.</label>
+          <input type="text" id="finCustoNF" placeholder="Número NF ou referência">
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Vincular a OS <span style="font-size:.7rem;color:var(--txt3)">(opcional — carregado após selecionar condomínio)</span></label>
+          <select id="finCustoServico" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="">— Nenhuma OS —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Status pagamento</label>
+          <select id="finCustoStatusPag" onchange="finCustoTogglePag()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="pendente">Pendente</option>
+            <option value="pago">Pago</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </div>
+        <div class="form-group" id="fgCustoPagoEm">
+          <label>Data do pagamento</label>
+          <input type="date" id="finCustoPagoEm">
+        </div>
+        <div class="form-group" id="fgCustoValorPago">
+          <label>Valor pago (R$)</label>
+          <input type="number" id="finCustoValorPago" step="0.01" min="0" placeholder="Deixe vazio p/ valor igual">
+        </div>
+        <div class="form-group" style="grid-column:1/-1" id="fgCustoForma">
+          <label>Forma de pagamento</label>
+          <select id="finCustoForma" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="">— Selecione —</option>
+            <option>PIX</option><option>Boleto</option><option>Transferência</option>
+            <option>Dinheiro</option><option>Cartão de Crédito</option><option>Débito Automático</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Observação</label>
+          <textarea id="finCustoObs" rows="2" placeholder="Opcional" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
+        <button class="btn btn-outline" onclick="fecharFinCusto()">Cancelar</button>
+        <button class="btn btn-primary" onclick="salvarFinCusto()">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: Formulário de Serviço / OS ─────────────────────────────── -->
+<div id="modalFinServico" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:600px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:92vh">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <span style="font-weight:700;font-size:.9rem" id="finServTitulo">🔧 Nova Ordem de Serviço</span>
+      <button onclick="fecharFinServico()" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem;overflow-y:auto;flex:1">
+      <input type="hidden" id="finServId">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
+        <div class="form-group">
+          <label>Condomínio <span style="color:var(--red)">*</span></label>
+          <select id="finServCondominio" onchange="finServCarregarSistemas()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="">— Selecione —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Sistema</label>
+          <select id="finServSistema" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="">— Opcional —</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Tipo</label>
+          <select id="finServTipo" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="preventiva">Preventiva</option>
+            <option value="corretiva">Corretiva</option>
+            <option value="instalacao">Instalação</option>
+            <option value="calibracao">Calibração</option>
+            <option value="vistoria">Vistoria</option>
+            <option value="outros" selected>Outros</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Status</label>
+          <select id="finServStatus" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="agendado" selected>Agendado</option>
+            <option value="em_andamento">Em andamento</option>
+            <option value="concluido">Concluído</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Data abertura <span style="color:var(--red)">*</span></label>
+          <input type="date" id="finServDataAb">
+        </div>
+        <div class="form-group">
+          <label>Data execução</label>
+          <input type="date" id="finServDataEx">
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Técnico responsável</label>
+          <input type="text" id="finServTecnico" placeholder="Nome do técnico">
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Descrição / Problema <span style="color:var(--red)">*</span></label>
+          <textarea id="finServDesc" rows="2" placeholder="Descreva o serviço ou problema relatado" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Solução / O que foi feito</label>
+          <textarea id="finServSolucao" rows="2" placeholder="Descreva a solução aplicada (preencher ao concluir)" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Valor do serviço (R$)</label>
+          <input type="number" id="finServValor" step="0.01" min="0" placeholder="0,00 (opcional)">
+        </div>
+        <div class="form-group">
+          <label>Status pagamento</label>
+          <select id="finServStatusPag" onchange="finServTogglePag()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="pendente" selected>Pendente</option>
+            <option value="pago">Pago</option>
+            <option value="isento">Isento</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </div>
+        <div class="form-group" id="fgServPagoEm">
+          <label>Data do pagamento</label>
+          <input type="date" id="finServPagoEm">
+        </div>
+        <div class="form-group" id="fgServValorPago">
+          <label>Valor pago (R$)</label>
+          <input type="number" id="finServValorPago" step="0.01" min="0" placeholder="Deixe vazio p/ valor igual">
+        </div>
+        <div class="form-group" style="grid-column:1/-1" id="fgServForma">
+          <label>Forma de pagamento</label>
+          <select id="finServForma" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
+            <option value="">— Selecione —</option>
+            <option>PIX</option><option>Boleto</option><option>Transferência</option>
+            <option>Dinheiro</option><option>Cartão de Crédito</option><option>Débito Automático</option>
+          </select>
+        </div>
+        <div class="form-group" style="grid-column:1/-1">
+          <label>Observação</label>
+          <textarea id="finServObs" rows="2" placeholder="Opcional" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
+        <button class="btn btn-outline" onclick="fecharFinServico()">Cancelar</button>
+        <button class="btn btn-primary" onclick="salvarFinServico()">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ── MODAL QR CODE BOMBA (R11) ──────────────────────────────────────────── -->
+<div class="modal-bg" id="modalBombaQR">
+  <div class="modal" style="max-width:380px;text-align:center">
+    <div class="modal-header">
+      <span id="qrModalTitulo">QR Code da Bomba</span>
+      <button class="modal-close" onclick="closeModal('modalBombaQR')">✕</button>
+    </div>
+    <div style="font-size:.75rem;color:var(--txt2);margin-bottom:1rem">Escaneie para acessar a ficha completa do equipamento, incluindo dados técnicos e histórico de manutenções.</div>
+    <div id="qrCodeWrap" style="display:flex;justify-content:center;align-items:center;min-height:200px">
+      <span class="spinner"></span>
+    </div>
+    <div style="margin-top:.85rem;display:flex;gap:.5rem;justify-content:center">
+      <button class="btn btn-outline" style="font-size:.75rem" onclick="copyQrUrl()">📋 Copiar Link</button>
+      <button class="btn btn-outline" style="font-size:.75rem" onclick="printQR()">🖨 Imprimir</button>
+      <button class="btn btn-danger" style="font-size:.75rem" onclick="closeModal('modalBombaQR')">Fechar</button>
+    </div>
+    <input type="hidden" id="qrUrl">
+  </div>
+</div>
+

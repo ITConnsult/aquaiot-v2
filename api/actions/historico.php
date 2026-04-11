@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../lib/CircuitBreaker.php';
 // Histórico de status (nível) — portal cliente + admin
 if ($action === 'nivel_historico') {
     $user   = session_cliente();
@@ -96,6 +97,16 @@ if ($action === 'nivel_historico') {
 
     // ── Busca chunks faltantes em paralelo (curl_multi) ────────────────────
     if ($toFetch) {
+        $cbHist = new CircuitBreaker($pdo, 'monitron_nivel_hist');
+        if (!$cbHist->allow()) {
+            json_out([
+                'status'  => 'DEGRADED',
+                'data'    => [],
+                'message' => 'Serviço de histórico temporariamente indisponível. Tente novamente em alguns minutos.',
+                '_cache'  => ['hit' => false, 'circuit' => 'open'],
+            ]);
+        }
+
         $makeHandle = function(array $chunk) use ($codigo, $headers): CurlHandle {
             $pl = json_encode(['codigo' => $codigo, 'dtini' => $chunk['ini'], 'dtfim' => $chunk['fim']]);
             $ch = curl_init(MONITRON_BASE . '/nivel/historico-status');
@@ -128,12 +139,15 @@ if ($action === 'nivel_historico') {
             return $results;
         };
 
+        $ckHttpOk = array_fill_keys(array_keys($toFetch), false);
+
         $results  = $runMulti($toFetch);
         $retry    = [];
         foreach ($results as $ck => $res) {
             if ($res['code'] === 200 && $res['resp']) {
                 $rows = json_decode($res['resp'], true)['data'] ?? [];
                 $chunkData[$ck] = $rows;
+                $ckHttpOk[$ck]  = true;
                 $cacheSet($ck, $codigo, $toFetch[$ck]['ini'], $toFetch[$ck]['fim'], 1, count($rows), ['data' => $rows], $toFetch[$ck]['fim']);
             } else {
                 $retry[$ck] = $toFetch[$ck];
@@ -146,8 +160,26 @@ if ($action === 'nivel_historico') {
             foreach ($results2 as $ck => $res) {
                 $rows = ($res['code'] === 200 && $res['resp']) ? (json_decode($res['resp'], true)['data'] ?? []) : [];
                 $chunkData[$ck] = $rows;
-                if ($rows) $cacheSet($ck, $codigo, $retry[$ck]['ini'], $retry[$ck]['fim'], 1, count($rows), ['data' => $rows], $retry[$ck]['fim']);
+                if ($res['code'] === 200 && $res['resp']) {
+                    $ckHttpOk[$ck] = true;
+                }
+                if ($rows) {
+                    $cacheSet($ck, $codigo, $retry[$ck]['ini'], $retry[$ck]['fim'], 1, count($rows), ['data' => $rows], $retry[$ck]['fim']);
+                }
             }
+        }
+
+        $anyChunkFail = false;
+        foreach (array_keys($toFetch) as $ck) {
+            if (empty($ckHttpOk[$ck])) {
+                $anyChunkFail = true;
+                break;
+            }
+        }
+        if ($anyChunkFail) {
+            $cbHist->recordFailure();
+        } else {
+            $cbHist->recordSuccess();
         }
     }
 
@@ -239,14 +271,19 @@ if ($action === 'consumo_volume') {
 
     $volField  = $tipo === 'inf' ? 'volumeNivelTanqueInferior' : 'volumeNivelTanqueSuperior';
     $pdo       = db();
+    $cbHist    = new CircuitBreaker($pdo, 'monitron_nivel_hist');
     $dias      = 30;
     $consumos  = [];
     $hidroHoje = null;
     $hoje      = date('Y-m-d');
 
+    // Intervalo de calendário (permite índice em codigo+dtini em vez de DATE(dtini))
     $stDay = $pdo->prepare(
         'SELECT dados FROM aq_historico_cache
-         WHERE codigo = ? AND DATE(dtini) = ? AND DATE(dtfim) = ? AND registros > 0
+         WHERE codigo = ?
+           AND dtini >= ? AND dtini < ?
+           AND dtfim >= ? AND dtfim < ?
+           AND registros > 0
          ORDER BY resolucao ASC, registros DESC LIMIT 1'
     );
 
@@ -257,7 +294,9 @@ if ($action === 'consumo_volume') {
     for ($i = $dias - 1; $i >= 0; $i--) {
         $dayStart = mktime(0, 0, 0, (int)date('n'), (int)date('j') - $i, (int)date('Y'));
         $dayStr   = date('Y-m-d', $dayStart);
-        $stDay->execute([$codigo, $dayStr, $dayStr]);
+        $dayLo    = $dayStr . ' 00:00:00';
+        $dayHi    = date('Y-m-d H:i:s', strtotime($dayStr . ' +1 day'));
+        $stDay->execute([$codigo, $dayLo, $dayHi, $dayLo, $dayHi]);
         $cached = $stDay->fetch(PDO::FETCH_ASSOC);
         if ($cached) {
             $dayRecords[$dayStr] = ['start' => $dayStart, 'records' => json_decode($cached['dados'], true)['data'] ?? []];
@@ -267,8 +306,12 @@ if ($action === 'consumo_volume') {
         }
     }
 
+    $touchedMon = false;
+    $allMonOk   = true;
+
     // Busca em paralelo os dias sem cache (máx 29 chamadas, mas na prática poucos dias)
-    if ($diasSemCache) {
+    if ($diasSemCache && $cbHist->allow()) {
+        $touchedMon = true;
         $token  = monitron_token();
         $mhBulk = curl_multi_init();
         $chsBulk = [];
@@ -301,7 +344,10 @@ if ($action === 'consumo_volume') {
             $code = curl_getinfo($info['ch'], CURLINFO_HTTP_CODE);
             curl_multi_remove_handle($mhBulk, $info['ch']);
             curl_close($info['ch']);
-            if (!$raw || $code !== 200) continue;
+            if (!$raw || $code !== 200) {
+                $allMonOk = false;
+                continue;
+            }
             $rows = json_decode($raw, true)['data'] ?? [];
             if (!$rows) continue;
             $payload = json_encode(['data' => $rows]);
@@ -350,7 +396,8 @@ if ($action === 'consumo_volume') {
 
     // Se ainda não temos hidro_hoje (cache do dia não existe ainda),
     // buscar direto na API Monitron para o período de hoje
-    if ($hidroHoje === null && $tipo === 'sup') {
+    if ($hidroHoje === null && $tipo === 'sup' && $cbHist->allow()) {
+        $touchedMon = true;
         try {
             $token   = monitron_token();
             $dtIniH  = date('Y-m-d\T00:00:00');
@@ -368,6 +415,9 @@ if ($action === 'consumo_volume') {
             $raw  = curl_exec($ch);
             $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
+            if (!$raw || $code !== 200) {
+                $allMonOk = false;
+            }
             if ($raw && $code === 200) {
                 $rows = json_decode($raw, true)['data'] ?? [];
                 $firstH = $lastH = null;
@@ -382,6 +432,14 @@ if ($action === 'consumo_volume') {
                 }
             }
         } catch (Exception $e) { /* silently ignore */ }
+    }
+
+    if ($touchedMon) {
+        if ($allMonOk) {
+            $cbHist->recordSuccess();
+        } else {
+            $cbHist->recordFailure();
+        }
     }
 
     json_out(['consumos' => $consumos, 'hidro_hoje' => $hidroHoje]);

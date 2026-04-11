@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../lib/CircuitBreaker.php';
 // Thresholds de alerta por sistema (com fallback para defaults globais)
 if ($action === 'alertas_get') {
     $user   = session_cliente();
@@ -309,6 +310,15 @@ if ($action === 'eventos') {
     }
 
     $token = monitron_token();
+    $cbEv  = new CircuitBreaker(db(), 'monitron_eventos');
+    if (!$cbEv->allow()) {
+        json_out([
+            'ok'        => true,
+            'eventos'   => [],
+            '_degraded' => true,
+            '_circuit'  => 'open',
+        ]);
+    }
 
     // Busca tipo do sistema e eventos em paralelo (evita 2 chamadas sequenciais)
     $mh = curl_multi_init();
@@ -350,7 +360,12 @@ if ($action === 'eventos') {
     } else {
         $r = monitron('GET', "/evento/{$codigo}", [], $token);
     }
-    json_out($r['ok'] ? $r['data'] : ['error' => 'Erro'], $r['ok'] ? 200 : 502);
+    if ($r['ok']) {
+        $cbEv->recordSuccess();
+        json_out($r['data']);
+    }
+    $cbEv->recordFailure();
+    json_out(['error' => 'Erro'], 502);
 }
 
 // Configuração do sistema

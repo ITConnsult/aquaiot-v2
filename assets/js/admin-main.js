@@ -330,7 +330,7 @@ function toggleLocalGrupo(headerRow) {
   localStorage.setItem('aq_loc_collapsed', JSON.stringify(collapsed));
 }
 
-// ── VISÃO GERAL: painéis laterais ───────────────────────────────────��─────────
+// ── VISÃO GERAL: painéis laterais ───────────────────────────────────────────
 function renderSistemasVG() {
   const el = document.getElementById('sistemasVGContent');
   if (!el) return;
@@ -496,7 +496,7 @@ function renderAtividadeVG() {
         <div class="act-dot ${dotColor}"></div>
         <div>
           <div class="act-text"><strong>${esc(s.idtexto)}</strong> — ${esc(s.local_nome||'Sem local')}</div>
-          <div class="act-time">��ltima atualização: ${upd}</div>
+          <div class="act-time">Última atualização: ${upd}</div>
         </div>
       </div>`;
     }).join('') +
@@ -1520,7 +1520,7 @@ async function salvarAlias() {
   }
 }
 
-// ── RENOMEAR ─────────────────────────────────────────��───────────────────────
+// ── RENOMEAR sistema / local ─────────────────────────────────────────────────
 function openRenomearSistema(codigo, nomeAtual) {
   openSistemaConfig(codigo, 'geral');
 }

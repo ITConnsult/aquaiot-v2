@@ -9,7 +9,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/aquaiot-base.css?v=3">
-<link rel="stylesheet" href="assets/css/admin-panel.css?v=1">
+<link rel="stylesheet" href="assets/css/admin-panel.css?v=2">
 </head>
 <body>
 
@@ -19,13 +19,13 @@
 
 <?php include __DIR__ . '/includes/admin_modals.php'; ?>
 
-<script src="assets/js/admin-main.js?v=1"></script>
+<script src="assets/js/admin-main.js?v=2"></script>
 <!-- ══ HISTÓRICO: Chart.js + lógica ══ -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="assets/js/admin-after-chart.js?v=1"></script>
-<script src="assets/js/admin-rede.js?v=1"></script>
-<script src="assets/js/admin-financeiro.js?v=1"></script>
+<script src="assets/js/admin-after-chart.js?v=2"></script>
+<script src="assets/js/admin-rede.js?v=2"></script>
+<script src="assets/js/admin-financeiro.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
-<script src="assets/js/admin-qr-bomba.js?v=1"></script>
+<script src="assets/js/admin-qr-bomba.js?v=2"></script>
 </body>
 </html>

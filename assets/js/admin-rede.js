@@ -469,7 +469,7 @@ async function executarRestore(bkpId) {
   const secoes = [...document.querySelectorAll('input[name="bkpRestSecao"]:checked')].map(el => el.value);
   if (!secoes.length) { toast('Selecione ao menos uma seção.', 'error'); return; }
 
-  if (!confirm(`Confirmar restaura��ão de ${secoes.length} seção(ões) no dispositivo?\nEsta ação sobrescreve a configuração atual.`)) return;
+  if (!confirm(`Confirmar restauração de ${secoes.length} seção(ões) no dispositivo?\nEsta ação sobrescreve a configuração atual.`)) return;
 
   const body = document.getElementById('bkpDetalheBody');
   body.innerHTML = '<div style="text-align:center;padding:2rem"><span class="spinner"></span><div style="margin-top:.75rem;color:var(--txt3)">Aplicando configurações...</div></div>';

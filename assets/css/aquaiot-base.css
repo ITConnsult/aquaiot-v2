@@ -1,7 +1,8 @@
 /**
  * AquaIOT v2 — tokens e reset partilhados.
- * Fundo: URL absoluta (/image/…) — em CSS, caminhos relativos resolvem face ao .css
- * (assets/css/), não à página; ../../image virava /aquaiot-v2/image/ (404).
+ * Fundo: url() resolve face a este ficheiro (assets/css/). Três níveis acima
+ * chegam ao pai de aquaiot-v2, onde fica ../image/ nos PHP (ex.: login.php).
+ * Não usar /image/… na raiz do domínio — em produção o asset fica nesse irmão.
  * Dashboard redefine :root no <style> inline (Outfit / tons próprios).
  */
 *,
@@ -34,7 +35,7 @@
 }
 
 html {
-  background: url(/image/img-fundo.webp) center / cover no-repeat fixed;
+  background: url(../../../image/img-fundo.webp) center / cover no-repeat fixed;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,7 +7,7 @@
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/aquaiot-base.css?v=2">
+<link rel="stylesheet" href="assets/css/aquaiot-base.css?v=3">
 <style>
 body{background:rgba(7,17,29,.62);color:var(--txt);font-family:'Inter',sans-serif;min-height:100vh;display:flex;flex-direction:column}
 

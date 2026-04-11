@@ -1,6 +1,7 @@
 /**
  * AquaIOT v2 — tokens e reset partilhados.
- * Caminho da imagem relativo a /aquaiot-v2/assets/css/
+ * Fundo: URL absoluta (/image/…) — em CSS, caminhos relativos resolvem face ao .css
+ * (assets/css/), não à página; ../../image virava /aquaiot-v2/image/ (404).
  * Dashboard redefine :root no <style> inline (Outfit / tons próprios).
  */
 *,
@@ -33,7 +34,7 @@
 }
 
 html {
-  background: url(../../image/img-fundo.webp) center / cover no-repeat fixed;
+  background: url(/image/img-fundo.webp) center / cover no-repeat fixed;
 }
 
 @media (prefers-reduced-motion: reduce) {

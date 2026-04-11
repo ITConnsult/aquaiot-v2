@@ -24,7 +24,7 @@ session_write_close();
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/aquaiot-base.css?v=1">
+<link rel="stylesheet" href="assets/css/aquaiot-base.css?v=2">
 <style>
 :root{
   --bg:#050b16;--bg2:#060d18;--surf:rgba(9,20,34,.52);--surf2:rgba(12,26,46,.58);

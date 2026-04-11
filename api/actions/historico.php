@@ -78,6 +78,20 @@ if ($action === 'nivel_historico') {
         json_out($out);
     }
 
+    // ── Concorrência (B1.3): um pedido longo Monitron por utilizador por máquina PHP ──
+    $nhLockPath = sys_get_temp_dir() . '/aquaiot_nivel_hist_uid_' . (int) $user['id'] . '.lock';
+    $nhLockFp   = fopen($nhLockPath, 'c');
+    if (!$nhLockFp || !flock($nhLockFp, LOCK_EX | LOCK_NB)) {
+        json_out([
+            'error' => 'Já existe um carregamento de histórico em curso para esta conta. Aguarde ou evite abrir vários gráficos ao mesmo tempo.',
+            'code'  => 'nivel_historico_busy',
+        ], 429);
+    }
+    register_shutdown_function(static function () use ($nhLockFp): void {
+        flock($nhLockFp, LOCK_UN);
+        fclose($nhLockFp);
+    });
+
     // ── Identifica chunks com/sem cache ───────────────────────────────────
     set_time_limit(180);
     $token   = monitron_token();

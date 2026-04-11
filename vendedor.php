@@ -1,3 +1,4 @@
+<?php require_once __DIR__ . '/includes/require_vendedor_session.php'; ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>

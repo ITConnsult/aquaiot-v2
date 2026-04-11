@@ -1,22 +1,36 @@
 <?php
 // ============================================================
 // AquaIOT — Configuração Central
-// Credenciais lidas do .env (fora do public_html)
+// Credenciais lidas do .env (ficheiro local, nunca versionado)
 // ============================================================
 
 // ── CARREGAR .ENV ─────────────────────────────────────────────
-// Arquivo .env fica em private/ — fora do public_html, dentro do open_basedir do PHP-FPM
-// Caminho: /home/itconn13/web/aquaiot.com.br/private/.env (inacessível via HTTP)
-$_envFile = dirname(__DIR__, 2) . '/private/.env';
-if (is_readable($_envFile)) {
+// Ordem: pasta do próprio app → irmão (ex.: public_html/private/) → avô (homolog: .../public/aquaiot-v2 → public_html/private/).
+// Em produção com open_basedir só em public_html, o .env tem de estar dentro de public_html (ex.: public_html/private/.env).
+// @ evita aviso open_basedir se algum caminho estiver fora do allowed list.
+$_envCandidates = [
+    __DIR__ . '/private/.env',
+    dirname(__DIR__) . '/private/.env',
+];
+// Homolog: app em .../public/aquaiot-v2 → .env em public_html/private (avô). Produção em .../public_html/aquaiot-v2 não usa este caminho (evita open_basedir fora de public_html).
+if (basename(dirname(__DIR__)) === 'public') {
+    $_envCandidates[] = dirname(__DIR__, 2) . '/private/.env';
+}
+foreach ($_envCandidates as $_envFile) {
+    if (!@is_readable($_envFile)) {
+        continue;
+    }
     foreach (file($_envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $_line) {
         $_line = trim($_line);
-        if ($_line === '' || $_line[0] === '#' || !str_contains($_line, '=')) continue;
+        if ($_line === '' || $_line[0] === '#' || !str_contains($_line, '=')) {
+            continue;
+        }
         [$_k, $_v] = explode('=', $_line, 2);
         $_ENV[trim($_k)] = trim($_v);
     }
+    break;
 }
-unset($_envFile, $_line, $_k, $_v);
+unset($_envCandidates, $_envFile, $_line, $_k, $_v);
 
 // ── BANCO DE DADOS ────────────────────────────────────────────
 define('DB_HOST',    $_ENV['DB_HOST']    ?? 'localhost');

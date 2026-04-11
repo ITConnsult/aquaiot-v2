@@ -14,6 +14,7 @@ api/error_log
 # Env e segredos — NUNCA versionar
 .env
 *.env
+/private/
 
 # Backups e temporários
 *.bak

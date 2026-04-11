@@ -23,12 +23,12 @@ require_once __DIR__ . '/includes/asset_version.php';
 <?php include __DIR__ . '/includes/admin_modals.php'; ?>
 
 <script src="assets/js/admin-main.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
-<!-- ══ HISTÓRICO: Chart.js + lógica ══ -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<!-- ══ HISTÓRICO: Chart.js (local) + lógica ══ -->
+<script src="assets/vendor/chart.umd.min.js?v=<?= AQV2_VENDOR_VER ?>"></script>
 <script src="assets/js/admin-after-chart.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 <script src="assets/js/admin-rede.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 <script src="assets/js/admin-financeiro.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script src="assets/vendor/qrcode.min.js?v=<?= AQV2_VENDOR_VER ?>"></script>
 <script src="assets/js/admin-qr-bomba.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 </body>
 </html>

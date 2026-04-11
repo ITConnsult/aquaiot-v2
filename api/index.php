@@ -253,6 +253,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($action, $_csrf_public, t
 $API_ACTION_TO_FILE = require __DIR__ . '/action_map.php';
 $action_file = $API_ACTION_TO_FILE[$action] ?? null;
 
+// Fase D: defesa em profundidade — todo o módulo exige sessão admin antes de carregar o ficheiro.
+// (Ficheiros mistos cliente+admin, ex. chamados/rede/orcamento/historico, ficam de fora.)
+$API_ADMIN_ONLY_FILES = [
+    'admin_clientes', 'admin_sistemas', 'admin_config', 'admin_contratos',
+    'admin_seguranca', 'admin_auditoria', 'manutencoes', 'financeiro',
+];
+if ($action_file !== null && in_array($action_file, $API_ADMIN_ONLY_FILES, true)) {
+    require_admin();
+}
+
 if ($action_file) {
     require __DIR__ . '/actions/' . $action_file . '.php';
 }

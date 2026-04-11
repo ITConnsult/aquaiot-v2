@@ -1,0 +1,153 @@
+    <div class="tab-content" id="tab-orcamento">
+      <div class="page-header">
+        <div>
+          <div class="page-title">Orçamentos</div>
+          <div class="page-sub">Catálogo, propostas comerciais, comissões e metas de vendas</div>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-primary" onclick="orcNovoOrcamento()">+ Novo Orçamento</button>
+        </div>
+      </div>
+
+      <!-- Sub-tabs -->
+      <div style="display:flex;gap:.3rem;border-bottom:1px solid var(--rim);margin-bottom:1.2rem;flex-wrap:wrap;padding-bottom:.4rem">
+        <button class="fin-sub active" id="orcSub-orcamentos" onclick="switchOrcSub('orcamentos')">📋 Orçamentos</button>
+        <button class="fin-sub" id="orcSub-catalogo" onclick="switchOrcSub('catalogo')">📦 Catálogo</button>
+        <button class="fin-sub" id="orcSub-comissoes" onclick="switchOrcSub('comissoes')">💰 Comissões</button>
+        <button class="fin-sub" id="orcSub-metas" onclick="switchOrcSub('metas')">🎯 Metas</button>
+        <button class="fin-sub" id="orcSub-dashboard" onclick="switchOrcSub('dashboard')">📊 Dashboard</button>
+      </div>
+
+      <!-- ── ORÇAMENTOS ── -->
+      <div id="orcPane-orcamentos">
+        <div style="display:flex;gap:.6rem;margin-bottom:.8rem;flex-wrap:wrap;align-items:center">
+          <select id="orcFiltroStatus" onchange="loadOrcamentos()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+            <option value="">Todos os status</option>
+            <option value="rascunho">Rascunho</option>
+            <option value="enviado">Enviado</option>
+            <option value="aprovado">Aprovado</option>
+            <option value="reprovado">Reprovado</option>
+            <option value="cancelado">Cancelado</option>
+            <option value="expirado">Expirado</option>
+          </select>
+          <select id="orcFiltroVendedor" onchange="loadOrcamentos()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+            <option value="">Todos os vendedores</option>
+          </select>
+          <input type="month" id="orcFiltroMes" onchange="loadOrcamentos()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+          <div style="flex:1"></div>
+          <button class="btn" style="padding:.35rem .7rem;font-size:.75rem" onclick="orcExportCsv('orcamentos')" title="Exportar CSV">⬇ CSV</button>
+        </div>
+        <div class="panel">
+          <div id="orcTabelaOrcamentos"><div class="empty"><span class="spinner"></span></div></div>
+        </div>
+      </div>
+
+      <!-- ── CATÁLOGO ── -->
+      <div id="orcPane-catalogo" style="display:none">
+        <!-- Sub-tabs catálogo -->
+        <div style="display:flex;gap:.3rem;margin-bottom:1rem">
+          <button class="fin-sub active" id="orcCatSub-produtos" onclick="switchOrcCatSub('produtos')" style="font-size:.74rem">Produtos</button>
+          <button class="fin-sub" id="orcCatSub-servicos" onclick="switchOrcCatSub('servicos')" style="font-size:.74rem">Serviços</button>
+          <button class="fin-sub" id="orcCatSub-kits" onclick="switchOrcCatSub('kits')" style="font-size:.74rem">Kits</button>
+          <button class="fin-sub" id="orcCatSub-condicoes" onclick="switchOrcCatSub('condicoes')" style="font-size:.74rem">💳 Cond. Pagamento</button>
+        </div>
+
+        <div id="orcCatPane-produtos">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:.7rem">
+            <button class="btn btn-primary" onclick="orcAbrirProduto()">+ Produto</button>
+          </div>
+          <div class="panel">
+            <div id="orcTabelaProdutos"><div class="empty"><span class="spinner"></span></div></div>
+          </div>
+        </div>
+
+        <div id="orcCatPane-servicos" style="display:none">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:.7rem">
+            <button class="btn btn-primary" onclick="orcAbrirServico()">+ Serviço</button>
+          </div>
+          <div class="panel">
+            <div id="orcTabelaServicos"><div class="empty"><span class="spinner"></span></div></div>
+          </div>
+        </div>
+
+        <div id="orcCatPane-kits" style="display:none">
+          <div style="display:flex;justify-content:flex-end;margin-bottom:.7rem">
+            <button class="btn btn-primary" onclick="orcAbrirKit()">+ Kit</button>
+          </div>
+          <div class="panel">
+            <div id="orcTabelaKits"><div class="empty"><span class="spinner"></span></div></div>
+          </div>
+        </div>
+
+        <div id="orcCatPane-condicoes" style="display:none">
+          <div class="panel" style="padding:1rem">
+            <p style="font-size:.78rem;color:var(--txt2);margin-bottom:.8rem">Lista de condições de pagamento que aparece como opções no formulário de orçamento. Uma por linha.</p>
+            <textarea id="orcCondicoesEdit" rows="10" placeholder="Uma condição por linha..." style="width:100%;background:rgba(255,255,255,.04);border:1px solid var(--rim);border-radius:7px;padding:.6rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.84rem;resize:vertical;outline:none;line-height:1.7"></textarea>
+            <div style="display:flex;justify-content:flex-end;margin-top:.7rem">
+              <button class="btn btn-primary" onclick="salvarCondicoesPag()">💾 Salvar condições</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── COMISSÕES ── -->
+      <div id="orcPane-comissoes" style="display:none">
+        <div style="display:flex;gap:.6rem;margin-bottom:.8rem;flex-wrap:wrap;align-items:center">
+          <select id="orcComFiltroVendedor" onchange="loadOrcComissoes()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+            <option value="">Todos os vendedores</option>
+          </select>
+          <select id="orcComFiltroStatus" onchange="loadOrcComissoes()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+            <option value="">Todos os status</option>
+            <option value="pendente">Pendente</option>
+            <option value="aprovada">Aprovada</option>
+            <option value="paga">Paga</option>
+            <option value="cancelada">Cancelada</option>
+          </select>
+          <input type="month" id="orcComFiltroMes" onchange="loadOrcComissoes()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+          <div style="flex:1"></div>
+          <button class="btn" style="padding:.35rem .7rem;font-size:.75rem" onclick="orcExportCsv('comissoes')" title="Exportar CSV">⬇ CSV</button>
+        </div>
+        <div class="panel">
+          <div id="orcTabelaComissoes"><div class="empty"><span class="spinner"></span></div></div>
+        </div>
+      </div>
+
+      <!-- ── METAS ── -->
+      <div id="orcPane-metas" style="display:none">
+        <div style="display:flex;gap:.6rem;margin-bottom:.8rem;align-items:center">
+          <input type="month" id="orcMetaFiltroMes" onchange="loadOrcMetas()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+          <div style="flex:1"></div>
+          <button class="btn btn-primary" onclick="orcAbrirMeta()">+ Nova Meta</button>
+        </div>
+        <div class="panel">
+          <div id="orcTabelaMetas"><div class="empty"><span class="spinner"></span></div></div>
+        </div>
+      </div>
+
+      <!-- ── DASHBOARD ── -->
+      <div id="orcPane-dashboard" style="display:none">
+        <div style="display:flex;gap:.6rem;margin-bottom:1rem;align-items:center">
+          <input type="month" id="orcDashMes" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
+          <button class="btn btn-primary" onclick="loadOrcDashboard()">Carregar</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.9rem;margin-bottom:1.2rem">
+          <div class="kpi-card green"><div class="kpi-label">Receita Aprovada</div><div class="kpi-val green sm" id="orcKpiReceita">—</div></div>
+          <div class="kpi-card blue"><div class="kpi-label">Orçamentos Enviados</div><div class="kpi-val blue sm" id="orcKpiEnviados">—</div></div>
+          <div class="kpi-card amber"><div class="kpi-label">Aprovados</div><div class="kpi-val amber sm" id="orcKpiAprovados">—</div></div>
+          <div class="kpi-card red"><div class="kpi-label">Reprovados / Exp.</div><div class="kpi-val red sm" id="orcKpiReprovados">—</div></div>
+          <div class="kpi-card"><div class="kpi-label">Margem Média</div><div class="kpi-val sm" id="orcKpiMargem" style="color:var(--cyan)">—</div></div>
+          <div class="kpi-card"><div class="kpi-label">Taxa de Conversão</div><div class="kpi-val sm" id="orcKpiConversao" style="color:var(--green)">—</div></div>
+          <div class="kpi-card"><div class="kpi-label">Comissões (pend.)</div><div class="kpi-val sm" id="orcKpiComissoes" style="color:var(--amber)">—</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:.9rem">
+          <div class="panel">
+            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3);margin-bottom:.8rem">Por Vendedor</div>
+            <div id="orcDashPorVendedor"><div class="empty" style="padding:2rem 0"><span style="color:var(--txt3)">Selecione o período e clique em Carregar</span></div></div>
+          </div>
+          <div class="panel">
+            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3);margin-bottom:.8rem">Ranking de Kits</div>
+            <div id="orcDashRankingKits"><div class="empty" style="padding:2rem 0"><span style="color:var(--txt3)">—</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div><!-- /tab-orcamento -->

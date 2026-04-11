@@ -359,6 +359,7 @@ if ($action === 'admin_perfil_salvar') {
 // Excluir perfil (apenas perfis editáveis e sem uso ativo)
 if ($action === 'admin_perfil_excluir') {
     require_admin();
+    rl_check('admin_perfil_excluir_' . (int)($_SESSION['aq_id'] ?? 0), 30, 3600, get_real_ip());
     $id = intval($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'ID inválido'], 400);
     $pdo = db();

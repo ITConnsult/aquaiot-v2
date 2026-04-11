@@ -144,6 +144,7 @@ if ($action === 'admin_backup_listar') {
 
 if ($action === 'admin_backup_restaurar') {
     require_admin();
+    rl_check('admin_backup_restaurar_' . (int)($_SESSION['aq_id'] ?? 0), 15, 3600, get_real_ip());
     $id = intval($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'ID inválido'], 400);
     $row = db()->prepare('SELECT sistema_codigo, config_json FROM aq_config_backups WHERE id = ?');
@@ -186,6 +187,7 @@ if ($action === 'admin_backup_restaurar') {
 
 if ($action === 'admin_backup_excluir') {
     require_admin();
+    rl_check('admin_backup_excluir_' . (int)($_SESSION['aq_id'] ?? 0), 60, 3600, get_real_ip());
     $id = intval($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'ID inválido'], 400);
     $bkRow = db()->prepare('SELECT nome_backup, sistema_codigo FROM aq_config_backups WHERE id = ?');

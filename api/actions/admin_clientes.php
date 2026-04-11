@@ -109,6 +109,7 @@ if ($action === 'admin_editar_cliente') {
 // Excluir cliente
 if ($action === 'admin_excluir_cliente') {
     require_admin();
+    rl_check('admin_excluir_cliente_' . (int)($_SESSION['aq_id'] ?? 0), 40, 3600, get_real_ip());
     $id = intval($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'ID inválido'], 400);
     // Guarda nome antes de deletar

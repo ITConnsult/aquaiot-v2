@@ -149,6 +149,7 @@ if ($action === 'admin_cond_salvar') {
 if ($action === 'admin_cond_excluir') {
     $user = session_cliente();
     if (!$user['admin']) json_out(['error' => 'Acesso negado'], 403);
+    rl_check('admin_cond_excluir_' . (int)($user['id'] ?? 0), 25, 3600, get_real_ip());
 
     $id = intval($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'Parâmetro inválido'], 400);

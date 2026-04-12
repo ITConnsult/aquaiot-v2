@@ -201,16 +201,39 @@ if ($action === 'meus_sistemas') {
         if ($cached && strtotime($cached['expira_em']) > time()) {
             $data = $fromCache($cached);
             if ($data && !empty($data['sistemas'])) {
-                // Re-merge alias do banco — o cache pode não ter alias (gravado por auth.php antes de admin_sistemas_monitron)
+                // Re-merge alias e filtra inativos do banco
                 $codigos = array_column($data['sistemas'], 'codigo');
                 $ph2 = implode(',', array_fill(0, count($codigos), '?'));
-                $alRows = $pdo->prepare("SELECT sistema_codigo, alias FROM aq_condominio_sistemas WHERE sistema_codigo IN ($ph2)");
+                $alRows = $pdo->prepare("SELECT sistema_codigo, alias, ativo, tipo_hardware FROM aq_condominio_sistemas WHERE sistema_codigo IN ($ph2)");
                 $alRows->execute($codigos);
-                $alMap = array_column($alRows->fetchAll(PDO::FETCH_ASSOC), 'alias', 'sistema_codigo');
-                $data['sistemas'] = array_map(function($s) use ($alMap) {
-                    $s['alias'] = $alMap[$s['codigo']] ?? $s['alias'] ?? null;
-                    return $s;
-                }, $data['sistemas']);
+                $alFetch  = $alRows->fetchAll(PDO::FETCH_ASSOC);
+                $alMap    = array_column($alFetch, 'alias', 'sistema_codigo');
+                $hwMap    = array_column($alFetch, 'tipo_hardware', 'sistema_codigo');
+                $ativoMapC = [];
+                foreach ($alFetch as $r) {
+                    $ativoMapC[$r['sistema_codigo']] = (bool)$r['ativo'];
+                }
+                // Fallback aq_config (ativo_s_XXX) para sistemas sem vínculo em aq_condominio_sistemas
+                $unlinkedC = array_values(array_diff($codigos, array_keys($ativoMapC)));
+                if ($unlinkedC) {
+                    $cfKeys = array_map(fn($c) => 'ativo_s_' . $c, $unlinkedC);
+                    $ph3 = implode(',', array_fill(0, count($cfKeys), '?'));
+                    $cfRows = $pdo->prepare("SELECT chave, token FROM aq_config WHERE chave IN ($ph3)");
+                    $cfRows->execute($cfKeys);
+                    foreach ($cfRows->fetchAll(PDO::FETCH_ASSOC) as $cr) {
+                        $cod = (int)str_replace('ativo_s_', '', $cr['chave']);
+                        $ativoMapC[$cod] = (bool)(int)$cr['token'];
+                    }
+                }
+                $data['sistemas'] = array_values(array_filter(
+                    array_map(function($s) use ($alMap, $ativoMapC, $hwMap) {
+                        $s['alias']         = $alMap[$s['codigo']] ?? $s['alias'] ?? null;
+                        $s['ativo']         = $ativoMapC[$s['codigo']] ?? true;
+                        $s['tipo_hardware'] = $hwMap[$s['codigo']] ?? null;
+                        return $s;
+                    }, $data['sistemas']),
+                    fn($s) => $s['ativo'] !== false
+                ));
             }
             if ($data) json_out($data);
         }
@@ -281,19 +304,36 @@ if ($action === 'meus_sistemas') {
         $codigos = array_column($sistemasFull, 'codigo');
         $planoMap = [];
         $aliasMap = [];
+        $ativoMap = [];
         if ($codigos) {
             $ph2 = implode(',', array_fill(0, count($codigos), '?'));
             $pst = $pdo->prepare(
-                "SELECT cs.sistema_codigo, cs.alias, pl.slug AS plano_slug, pl.nome AS plano_nome, pl.cor AS plano_cor
+                "SELECT cs.sistema_codigo, cs.alias, cs.ativo, cs.tipo_hardware, pl.slug AS plano_slug, pl.nome AS plano_nome, pl.cor AS plano_cor
                  FROM aq_condominio_sistemas cs
                  LEFT JOIN aq_condominios c ON c.id = cs.condominio_id
                  LEFT JOIN aq_planos pl ON pl.id = c.plano_id
                  WHERE cs.sistema_codigo IN ($ph2)"
             );
             $pst->execute($codigos);
+            $ativoMap = [];
+            $hwMap2   = [];
             foreach ($pst->fetchAll() as $pr) {
                 $planoMap[$pr['sistema_codigo']] = ['slug' => $pr['plano_slug'], 'nome' => $pr['plano_nome'], 'cor' => $pr['plano_cor']];
                 if ($pr['alias'] !== null) $aliasMap[$pr['sistema_codigo']] = $pr['alias'];
+                $ativoMap[$pr['sistema_codigo']] = (bool)$pr['ativo'];
+                if ($pr['tipo_hardware'] !== null) $hwMap2[$pr['sistema_codigo']] = $pr['tipo_hardware'];
+            }
+            // Fallback aq_config (ativo_s_XXX) para sistemas sem vínculo em aq_condominio_sistemas
+            $unlinked = array_values(array_diff($codigos, array_keys($ativoMap)));
+            if ($unlinked) {
+                $cfKeys = array_map(fn($c) => 'ativo_s_' . $c, $unlinked);
+                $ph4 = implode(',', array_fill(0, count($cfKeys), '?'));
+                $cfSt = $pdo->prepare("SELECT chave, token FROM aq_config WHERE chave IN ($ph4)");
+                $cfSt->execute($cfKeys);
+                foreach ($cfSt->fetchAll(PDO::FETCH_ASSOC) as $cr) {
+                    $cod = (int)str_replace('ativo_s_', '', $cr['chave']);
+                    $ativoMap[$cod] = (bool)(int)$cr['token'];
+                }
             }
             // Busca features de todos os planos usados (evita N+1)
             $planosUsados = array_unique(array_column(array_values($planoMap), 'slug'));
@@ -310,13 +350,20 @@ if ($action === 'meus_sistemas') {
         $defaultPlano = ['slug' => 'nivel', 'nome' => 'Nível', 'cor' => '#6b8fad'];
         $defaultFeatures = ['status', 'nivel', 'alertas'];
 
-        $sistemas = array_map(function($s) use ($planoMap, $featMap, $aliasMap, $defaultPlano, $defaultFeatures) {
+        // Filtra sistemas com ativo = 0 (apenas quando o registro existe no BD com ativo explícito)
+        $sistemasFull = array_values(array_filter($sistemasFull, function($s) use ($ativoMap) {
+            return $ativoMap[$s['codigo']] ?? true;
+        }));
+
+        $sistemas = array_map(function($s) use ($planoMap, $featMap, $aliasMap, $ativoMap, $hwMap2, $defaultPlano, $defaultFeatures) {
             $pl = $planoMap[$s['codigo']] ?? $defaultPlano;
             return [
                 'codigo'           => $s['codigo'],
                 'idtexto'          => $s['idtexto'],
                 'alias'            => $aliasMap[$s['codigo']] ?? null,
                 'local'            => $s['local_nome'] ?? null,
+                'ativo'            => $ativoMap[$s['codigo']] ?? true,
+                'tipo_hardware'    => $hwMap2[$s['codigo']] ?? null,
                 'tiposistemaCodigo' => $s['tiposistemaCodigo'] ?? null,
                 'tiposistemaNome'   => $s['tiposistemaNome']   ?? null,
                 'plano_slug'       => $pl['slug'],

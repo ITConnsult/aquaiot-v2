@@ -7,10 +7,10 @@ if (!defined('AQV2_BASE_CSS_VER')) {
     define('AQV2_BASE_CSS_VER', '3');
 }
 if (!defined('AQV2_ADMIN_ASSETS_VER')) {
-    define('AQV2_ADMIN_ASSETS_VER', '5');
+    define('AQV2_ADMIN_ASSETS_VER', '12');
 }
 if (!defined('AQV2_VENDOR_VER')) {
-    define('AQV2_VENDOR_VER', '1');
+    define('AQV2_VENDOR_VER', '2');
 }
 if (!defined('AQV2_VENDEDOR_ASSETS_VER')) {
     define('AQV2_VENDEDOR_ASSETS_VER', '1');

@@ -41,6 +41,10 @@ $groups = [
     'push' => [
         'push_subscribe', 'push_unsubscribe', 'push_status', 'push_test',
     ],
+    'dashboard_layout' => [
+        'dashboard_layout_save', 'dashboard_layout_load', 'dashboard_layout_reset',
+        'dashboard_layout_list', 'dashboard_layout_delete',
+    ],
     'financeiro' => [
         'fin_dashboard', 'fin_cobrancas_listar', 'fin_gerar_mes', 'fin_registrar_pagamento',
         'fin_cancelar', 'fin_reabrir', 'fin_atualizar_atraso', 'fin_atualizar_vencimento',

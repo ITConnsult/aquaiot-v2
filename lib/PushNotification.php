@@ -36,10 +36,19 @@ class PushNotification
      * @param bool   $urgente   Se true, a notificação não fecha automaticamente
      * @return array ['enviados' => int, 'falhas' => int]
      */
-    public static function enviarParaCliente(int $clienteId, string $titulo, string $mensagem, string $url = '/aquaiot-v2/dashboard.php', bool $urgente = false): array
+    /**
+     * @param int|null $excluirSistemaCodigo Se informado, ignora subscriptions que já têm
+     *                                       sistema_codigo = este valor (evita duplicata com enviarParaSistema)
+     */
+    public static function enviarParaCliente(int $clienteId, string $titulo, string $mensagem, string $url = '/aquaiot-v2/dashboard.php', bool $urgente = false, ?int $excluirSistemaCodigo = null): array
     {
-        $subs = db()->prepare('SELECT * FROM aq_push_subscriptions WHERE cliente_id = ?');
-        $subs->execute([$clienteId]);
+        if ($excluirSistemaCodigo !== null) {
+            $subs = db()->prepare('SELECT * FROM aq_push_subscriptions WHERE cliente_id = ? AND (sistema_codigo IS NULL OR sistema_codigo != ?)');
+            $subs->execute([$clienteId, $excluirSistemaCodigo]);
+        } else {
+            $subs = db()->prepare('SELECT * FROM aq_push_subscriptions WHERE cliente_id = ?');
+            $subs->execute([$clienteId]);
+        }
         $lista = $subs->fetchAll(PDO::FETCH_ASSOC);
 
         if (empty($lista)) return ['enviados' => 0, 'falhas' => 0];
@@ -52,13 +61,16 @@ class PushNotification
      */
     public static function enviarParaSistema(int $sistemaCodigo, string $titulo, string $mensagem, string $url = '/aquaiot-v2/dashboard.php', bool $urgente = false): array
     {
+        // Busca subscriptions via permissão (cliente tem acesso ao sistema)
+        // OU subscrição direta ao sistema (admin subscreveu com sistema_codigo gravado)
         $subs = db()->prepare('
-            SELECT ps.*
+            SELECT DISTINCT ps.*
             FROM aq_push_subscriptions ps
-            JOIN aq_permissoes p ON p.cliente_id = ps.cliente_id
+            LEFT JOIN aq_permissoes p ON p.cliente_id = ps.cliente_id
             WHERE p.sistema_codigo = ?
+               OR ps.sistema_codigo = ?
         ');
-        $subs->execute([$sistemaCodigo]);
+        $subs->execute([$sistemaCodigo, $sistemaCodigo]);
         $lista = $subs->fetchAll(PDO::FETCH_ASSOC);
 
         if (empty($lista)) return ['enviados' => 0, 'falhas' => 0];
@@ -77,7 +89,7 @@ class PushNotification
             'body'    => $mensagem,
             'url'     => $url,
             'urgente' => $urgente,
-            'tag'     => 'aquaiot-alerta',
+            'tag'     => 'aquaiot-' . time(),
         ], JSON_UNESCAPED_UNICODE);
 
         $enviados = 0;

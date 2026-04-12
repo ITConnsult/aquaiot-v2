@@ -31,8 +31,11 @@ function switchTab(n) {
   if (me.csrf) _csrfToken = me.csrf;
   document.getElementById('sbNome').textContent = me.nome;
   document.getElementById('sbAvatar').textContent = me.nome.charAt(0).toUpperCase();
-  Promise.all([loadClientes(), loadSistemas(), checkMonitronStatus(), loadBloqueios(), loadIoConfig(), loadContratosVG(), loadPerfisDisponiveis(), loadCondOv()]);
+  Promise.all([loadClientes(), loadSistemas(), checkMonitronStatus(), loadBloqueios(), loadIoConfig(), loadContratosVG(), loadPerfisDisponiveis(), loadCondOv(), loadVgExtraCards()]);
   _startCondOvAutoRefresh();
+  // Inicializa grid da visão geral (aba ativa por padrão)
+  // defer para garantir que admin-vg-layout.js já carregou
+  setTimeout(() => { if (typeof vgInit === 'function') vgInit(); }, 0);
 
   // Busca global na topbar
   let _searchTimer;
@@ -111,6 +114,9 @@ async function loadClientes() {
   document.getElementById('statAtivos').textContent   = ativos;
   document.getElementById('statAdmins').textContent   = admins;
   document.getElementById('statAtivosPercent').textContent = total ? Math.round(ativos/total*100)+'% de ativação' : '—';
+  const inativos = clientes.filter(c=>!c.admin && !c.ativo).length;
+  const elInativo = document.getElementById('statInativos');
+  if (elInativo) elInativo.textContent = inativos;
   document.getElementById('sbBadgeClientes').textContent = total;
   renderClientes();
   renderAdmins();
@@ -348,7 +354,7 @@ function renderSistemasVG() {
       return `<div class="sys-item" onclick="location.href='dashboard.php?sistema=${s.codigo}'">
         <div class="sys-icon">${sisIcon}</div>
         <div class="sys-info">
-          <div class="sys-name">${esc(s.idtexto)}</div>
+          <div class="sys-name">${esc(s.alias || s.idtexto)}</div>
           <div class="sys-loc">${esc(s.local_nome||'Sem local')}</div>
         </div>
         ${dot}
@@ -368,6 +374,14 @@ async function loadStatusAll() {
       renderSistemasVG();
       renderAtividadeVG();
       renderCondOv();
+      // Atualiza card de status de sistemas na visão geral
+      const onCnt  = Object.values(statusMap).filter(v=>v===true).length;
+      const offCnt = Object.values(statusMap).filter(v=>v===false).length;
+      const totCnt = Object.keys(statusMap).length;
+      const elOn  = document.getElementById('statSistemasOnline');
+      const elOff = document.getElementById('statSistemasOffline');
+      if (elOn)  elOn.textContent  = onCnt;
+      if (elOff) elOff.textContent = offCnt + ' offline · ' + (totCnt ? Math.round(onCnt/totCnt*100) : '—') + '% up';
     }
   } catch (e) { /* silencioso */ }
 }
@@ -430,9 +444,10 @@ function renderCondOv() {
 
     const nomeAbrev = c.nome.replace(/^Condomin[oi]o\s*[-–]\s*/i,'').replace(/^Residencial\s+/i,'');
 
+    const primeiroSis = c.sistemas.length ? c.sistemas[0].codigo : 0;
     return `<div style="background:var(--card);border:1px solid var(--rim);border-radius:12px;padding:.85rem 1rem;display:flex;flex-direction:column;gap:.55rem;cursor:pointer;transition:border-color .15s"
         onmouseover="this.style.borderColor='rgba(0,180,255,.3)'" onmouseout="this.style.borderColor='var(--rim)'"
-        onclick="switchTab('contratos')">
+        onclick="abrirAlertasCondo(${primeiroSis})">
       <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:.5rem">
         <div style="font-size:.82rem;font-weight:700;color:var(--txt);line-height:1.3;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.nome)}">${esc(nomeAbrev)}</div>
         ${alertBadge}
@@ -464,6 +479,32 @@ function renderCondOv() {
 
   el.innerHTML = cards.join('');
   document.getElementById('condOvBadge').textContent = condOvData.length + ' condomínio' + (condOvData.length!==1?'s':'');
+  const totalAlertas = condOvData.reduce((s,c) => s + (c.alertas||0), 0);
+  const elAl = document.getElementById('statAlertasPendentes');
+  if (elAl) elAl.textContent = totalAlertas;
+}
+
+function abrirAlertasCondo(sistemaCodigo) {
+  switchTab('historico');
+  // Troca para sub-aba de alertas
+  if (typeof switchHTab === 'function') switchHTab('alertas');
+  // Pré-seleciona o sistema no filtro
+  const sel = document.getElementById('hAlertSys');
+  if (sel && sistemaCodigo) {
+    // Espera o select ser populado (pode estar carregando) e seleciona
+    const trySelect = () => {
+      const opt = Array.from(sel.options).find(o => parseInt(o.value) === sistemaCodigo);
+      if (opt) {
+        sel.value = opt.value;
+        if (typeof buscarAlertasHistorico === 'function') buscarAlertasHistorico();
+      } else {
+        setTimeout(trySelect, 200);
+      }
+    };
+    trySelect();
+  } else if (typeof buscarAlertasHistorico === 'function') {
+    buscarAlertasHistorico();
+  }
 }
 
 function _startCondOvAutoRefresh() {
@@ -2184,6 +2225,86 @@ async function loadContratosVG() {
       </div>`;
     }).join('');
   } catch(e) { console.error('loadContratosVG:', e); }
+}
+
+// ── CARDS EXTRA DA VISÃO GERAL ────────────────────────────────────────────────
+async function loadVgExtraCards() {
+  const s = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  const fmt = v => (typeof finFmt === 'function') ? finFmt(v) : 'R$ ' + Number(v||0).toLocaleString('pt-BR', {minimumFractionDigits:2});
+
+  // Financeiro
+  try {
+    const dash = await api('fin_dashboard');
+    if (dash && !dash.error) {
+      s('finVgReceita',  fmt(dash.recebido));
+      s('finVgAreceber', fmt(dash.a_receber));
+      s('finVgAtrasado', fmt(dash.atrasado));
+      s('finVgCustos',   fmt(dash.total_custos));
+      s('finVgServicos', (dash.servicos_abertos ?? '—') + ' abertas');
+      if ((dash.qt_atrasado||0) > 0) {
+        s('finVgAtrasadoQt', dash.qt_atrasado + ' cobranças vencidas');
+      }
+    }
+  } catch(e) { /* silencioso */ }
+
+  // Chamados
+  try {
+    const stats = await api('chamado_stats');
+    if (stats && !stats.error) {
+      s('chamVgAbertos',  (parseInt(stats.aberto)||0) + (parseInt(stats.em_andamento)||0));
+      s('chamVgUrgentes', stats.urgente ?? '—');
+    }
+  } catch(e) { /* silencioso */ }
+
+  // Orçamentos
+  try {
+    const orc = await api('orc_dashboard');
+    if (orc && !orc.error) {
+      s('orcVgAprovados', orc.aprovados ?? '—');
+      const receita = fmt(orc.receita_aprovada);
+      s('orcVgReceita', 'Receita: ' + receita);
+    }
+  } catch(e) { /* silencioso */ }
+
+  // Calendário de Vencimentos
+  loadVgCalendario();
+}
+
+async function loadVgCalendario() {
+  const calEl = document.getElementById('calendarioVGContent');
+  if (!calEl) return;
+  calEl.innerHTML = '<div class="empty" style="padding:1rem 0"><span class="spinner"></span></div>';
+  try {
+    const d = await api('admin_calendario_vencimentos');
+    if (d.error) { calEl.innerHTML = '<div class="empty" style="padding:.8rem;font-size:.75rem">Sem dados de vencimentos</div>'; return; }
+    const items = d.eventos || [];
+    if (!items.length) {
+      calEl.innerHTML = '<div style="font-size:.78rem;color:var(--txt3);padding:.8rem 0">Nenhum vencimento nos próximos 90 dias.</div>';
+      return;
+    }
+    const fmtDt = v => v ? v.substring(0,10).split('-').reverse().join('/') : '—';
+    const typeColor = {contrato:'var(--cyan)', manutencao:'#ffa500', cobranca:'var(--green)'};
+    const typeLabel = {contrato:'Contrato', manutencao:'Manutenção', cobranca:'Cobrança'};
+    calEl.innerHTML = '<div style="display:flex;flex-direction:column;gap:.3rem">' +
+      items.slice(0, 25).map(i => {
+        const cor  = typeColor[i.tipo] || 'var(--txt2)';
+        const dias = Math.round((new Date(i.data) - new Date()) / 86400000);
+        const urgBg = dias <= 7 ? 'rgba(255,60,60,.08)' : dias <= 30 ? 'rgba(255,170,0,.06)' : 'transparent';
+        const diasLabel = dias <= 0 ? '⚠️ Vencido' : dias === 1 ? 'Amanhã' : dias + ' dias';
+        const corDias = dias <= 7 ? 'var(--red)' : dias <= 30 ? '#ffa500' : 'var(--txt2)';
+        return `<div style="display:flex;align-items:center;gap:.65rem;padding:.4rem .6rem;border-radius:7px;border:1px solid var(--rim);background:${urgBg}">
+          <span style="font-size:.6rem;font-weight:700;padding:.12rem .4rem;border-radius:8px;background:${cor}22;color:${cor};white-space:nowrap;flex-shrink:0">${typeLabel[i.tipo]||i.tipo}</span>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:.78rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(i.descricao)}</div>
+            ${i.condominio ? `<div style="font-size:.67rem;color:var(--txt3)">${esc(i.condominio)}</div>` : ''}
+          </div>
+          <div style="text-align:right;flex-shrink:0">
+            <div style="font-size:.75rem;font-family:'JetBrains Mono',monospace;color:${corDias}">${fmtDt(i.data)}</div>
+            <div style="font-size:.63rem;color:var(--txt3)">${diasLabel}</div>
+          </div>
+        </div>`;
+      }).join('') + '</div>';
+  } catch(e) { calEl.innerHTML = '<div class="empty" style="padding:.8rem;font-size:.75rem">Erro ao carregar</div>'; }
 }
 
 let ENTRADAS_MAP = {};

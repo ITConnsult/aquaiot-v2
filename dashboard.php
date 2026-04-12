@@ -1818,7 +1818,8 @@ async function init(){
   const sel=document.getElementById('sysSelect'); sel.innerHTML='';
   if(sys.sistemas?.length){
     const up=new URLSearchParams(window.location.search);
-    const sp=up.get('sistema')?parseInt(up.get('sistema')):null;
+    const saved=parseInt(sessionStorage.getItem('aq_last_sistema_mcd')||'0')||null;
+    const sp=up.get('sistema')?parseInt(up.get('sistema')):saved;
     const sistemas = sys.sistemas;
     // Sistemas MCX/MDR vão para dashboard_nivel.php
     const MCX_TIPOS = [11, 62];
@@ -2077,6 +2078,7 @@ function renderOvCards() {
 
 async function loadDashboard(codigo, silent=false){
   if(!codigo)return;
+  sessionStorage.setItem('aq_last_sistema_mcd', String(codigo));
   clearInterval(refreshInterval);
   // Atualiza título da aba com alias/nome do sistema selecionado
   const _selOpt = document.getElementById('sysSelect');

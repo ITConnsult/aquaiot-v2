@@ -13,6 +13,39 @@ require_once __DIR__ . '/includes/asset_version.php';
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/aquaiot-base.css?v=<?= AQV2_BASE_CSS_VER ?>">
 <link rel="stylesheet" href="assets/css/admin-panel.css?v=<?= AQV2_ADMIN_ASSETS_VER ?>">
+<link rel="stylesheet" href="assets/vendor/gridstack.min.css?v=<?= AQV2_VENDOR_VER ?>">
+<style>
+/* ── Gridstack: visão geral ── */
+#vgGrid .grid-stack-item-content {
+  background: transparent;
+  border-radius: 0;
+  overflow: hidden;
+  padding: 0;
+  inset: 4px;
+}
+#vgGrid.grid-stack-one-column-mode .grid-stack-item {
+  position: relative !important;
+  width: 100% !important;
+  left: 0 !important;
+}
+/* Handle de resize visível apenas em modo edição */
+#vgGrid.vg-edit-mode .grid-stack-item > .ui-resizable-se {
+  display: block;
+}
+#vgGrid:not(.vg-edit-mode) .grid-stack-item > .ui-resizable-handle {
+  display: none !important;
+}
+/* Cursor drag somente no edit mode */
+#vgGrid.vg-edit-mode .grid-stack-item-content {
+  cursor: grab;
+}
+/* Placeholder de drop */
+#vgGrid .grid-stack-placeholder > .placeholder-content {
+  background: rgba(0,180,255,.12);
+  border: 2px dashed rgba(0,180,255,.4);
+  border-radius: 10px;
+}
+</style>
 </head>
 <body>
 
@@ -22,6 +55,7 @@ require_once __DIR__ . '/includes/asset_version.php';
 
 <?php include __DIR__ . '/includes/admin_modals.php'; ?>
 
+<script src="assets/vendor/gridstack.min.js?v=<?= AQV2_VENDOR_VER ?>"></script>
 <script src="assets/js/admin-main.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 <!-- ══ HISTÓRICO: Chart.js (local) + lógica ══ -->
 <script src="assets/vendor/chart.umd.min.js?v=<?= AQV2_VENDOR_VER ?>"></script>
@@ -30,5 +64,6 @@ require_once __DIR__ . '/includes/asset_version.php';
 <script src="assets/js/admin-financeiro.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 <script src="assets/vendor/qrcode.min.js?v=<?= AQV2_VENDOR_VER ?>"></script>
 <script src="assets/js/admin-qr-bomba.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
+<script src="assets/js/admin-vg-layout.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 </body>
 </html>

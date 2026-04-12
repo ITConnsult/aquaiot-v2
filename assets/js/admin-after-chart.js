@@ -962,6 +962,7 @@ function _syncReajusteIds() {
   const orig = window.switchTab;
   window.switchTab = function(n) {
     orig(n);
+    if (n === 'visaogeral') { if (typeof vgInit === 'function') vgInit(); }
     if (n === 'historico') { initHistoricoTab(); initHAlertTab(); }
     if (n === 'seguranca') loadBloqueios();
     if (n === 'auditoria') loadAuditoria();
@@ -991,10 +992,14 @@ function initHAlertTab() {
   // Popula select de sistemas a partir do cache global já carregado
   const sel = document.getElementById('hAlertSys');
   const lista = window.sistemasMonitron || [];
-  lista.slice().sort((a,b) => (a.local_nome||'').localeCompare(b.local_nome||'')).forEach(s => {
+  lista.slice().sort((a,b) => {
+    const na = a.alias || a.local_nome || a.idtexto || '';
+    const nb = b.alias || b.local_nome || b.idtexto || '';
+    return na.localeCompare(nb);
+  }).forEach(s => {
     const opt = document.createElement('option');
     opt.value = s.codigo;
-    opt.textContent = (s.local_nome || s.idtexto || s.codigo);
+    opt.textContent = s.alias || s.local_nome || s.idtexto || s.codigo;
     sel.appendChild(opt);
   });
   // defaults de datas: últimos 30 dias
@@ -1100,7 +1105,7 @@ function renderHAlertTable(rows) {
         </tr>
       </thead>
       <tbody>
-        ${rows.map((r,i) => `<tr style="border-bottom:1px solid var(--rim);background:${r.visualizado_em?'transparent':'rgba(255,200,0,.04)'}">
+        ${rows.map((r,i) => `<tr data-alerta-id="${r.id}" style="border-bottom:1px solid var(--rim);background:${r.visualizado_em?'transparent':'rgba(255,200,0,.04)'};${!r.visualizado_em?'cursor:pointer':''}" ${!r.visualizado_em ? `onclick="marcarAlertaVisualizado(${r.id},this)" title="Clique para marcar como visualizado"` : ''}>
           <td style="padding:.45rem .6rem;color:var(--txt3);white-space:nowrap">${fmt(r.criado_em)}</td>
           <td style="padding:.45rem .6rem">
             <div style="font-weight:600;color:var(--txt)">${esc(r.local_nome||'Sis. '+r.sistema_codigo)}</div>
@@ -1109,11 +1114,35 @@ function renderHAlertTable(rows) {
           <td style="padding:.45rem .6rem">${_hAlertTipoBadge(r.tipo)}</td>
           <td style="padding:.45rem .6rem;text-align:right;font-weight:600;color:var(--txt)">${_hAlertValorFmt(r.tipo, r.valor)}</td>
           <td style="padding:.45rem .6rem;text-align:center;color:var(--txt3)">${r.notificados||0}</td>
-          <td style="padding:.45rem .6rem;color:var(--txt3);font-size:.75rem;white-space:nowrap">${r.visualizado_em ? fmt(r.visualizado_em) : '<span style="color:var(--yellow);font-size:.7rem">Pendente</span>'}</td>
+          <td style="padding:.45rem .6rem;color:var(--txt3);font-size:.75rem;white-space:nowrap">${r.visualizado_em ? fmt(r.visualizado_em) : '<span style="color:var(--yellow);font-size:.7rem">⚠ Pendente — clique p/ marcar</span>'}</td>
           <td style="padding:.45rem .6rem;text-align:center">${r.chamado_id ? `<span style="font-size:.72rem;color:var(--cyan)">#${r.chamado_id}</span>` : '<span style="color:var(--txt3)">—</span>'}</td>
         </tr>`).join('')}
       </tbody>
     </table>`;
+}
+
+async function marcarAlertaVisualizado(alertaId, rowEl) {
+  const res = await post('chamado_alerta_visualizar', { alerta_id: alertaId });
+  if (res.error) return toast(res.error, 'err');
+  // Atualiza a linha visualmente sem recarregar a tabela
+  if (rowEl) {
+    const agora = new Date().toISOString().replace('T',' ').slice(0,16);
+    rowEl.style.background = 'transparent';
+    rowEl.style.cursor = '';
+    rowEl.removeAttribute('onclick');
+    rowEl.removeAttribute('title');
+    const tdVis = rowEl.querySelectorAll('td')[5];
+    if (tdVis) tdVis.innerHTML = `<span style="color:var(--txt3);font-size:.75rem">${agora}</span>`;
+  }
+  // Atualiza o KPI de não visualizados
+  const naoVisEl = document.getElementById('hAlertKpis');
+  if (naoVisEl) {
+    const spans = naoVisEl.querySelectorAll('.kpi-val');
+    if (spans[1]) {
+      const cur = parseInt(spans[1].textContent) || 0;
+      if (cur > 0) spans[1].textContent = cur - 1;
+    }
+  }
 }
 
 async function exportarAlertasCSV() {

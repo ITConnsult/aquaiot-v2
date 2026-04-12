@@ -67,10 +67,16 @@ if (empty($sistemas)) {
 
 // Pré-carrega quais sistemas têm subscriptions para notificação push
 $comPush = $pdo->query("
-    SELECT DISTINCT p.sistema_codigo
-    FROM aq_permissoes p
-    INNER JOIN aq_push_subscriptions ps ON ps.cliente_id = p.cliente_id
-    WHERE p.sistema_codigo IS NOT NULL
+    SELECT DISTINCT sistema_codigo FROM (
+        SELECT p.sistema_codigo
+        FROM aq_permissoes p
+        INNER JOIN aq_push_subscriptions ps ON ps.cliente_id = p.cliente_id
+        WHERE p.sistema_codigo IS NOT NULL
+        UNION
+        SELECT sistema_codigo
+        FROM aq_push_subscriptions
+        WHERE sistema_codigo IS NOT NULL
+    ) t
 ")->fetchAll(PDO::FETCH_COLUMN);
 $comPush = array_flip($comPush); // lookup O(1)
 
@@ -492,7 +498,8 @@ foreach ($sistemas as $sis) {
     $ea1 = isset($status['entradaAnalogica1']) ? (float)$status['entradaAnalogica1'] : null;
     $ea2 = isset($status['entradaAnalogica2']) ? (float)$status['entradaAnalogica2'] : null;
 
-    $url = '/aquaiot-v2/dashboard.php?sistema=' . $codigo;
+    $urlBase = ($hw === 'mcx30' || $hw === 'mdr') ? 'dashboard_nivel.php' : 'dashboard.php';
+    $url = '/aquaiot-v2/' . $urlBase . '?sistema=' . $codigo;
 
     // ── Transbordo — compara EA com valor de calibração "tanque cheio" ────
     // Só dispara se os valores brutos do sensor existirem e superarem o limite calibrado
@@ -526,15 +533,15 @@ foreach ($sistemas as $sis) {
             $msg = "🚨 Reservatório superior em {$sup}% — nível CRÍTICO!\nSistema: {$nome}";
             $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Crítico', $msg, $url, true);
             registrarAlerta($pdo, $codigo, 'sup_critico', $sup, $res['enviados']);
-            // A3: notificar administradora (todos os admins não subscritos ao sistema)
+            // A3: notificar todos os admins (admin recebe alertas de todos os sistemas)
             foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Crítico', "{$nome}: " . $msg, $url, true); }
             $log("  [{$nome}] ALERTA sup_critico {$sup}% → {$res['enviados']} notificados");
             $totalAlertas++;
         } elseif ($sup <= $supWarn && $sup > $supCrit && podisparar($pdo, $codigo, 'sup_aviso')) {
             $msg = "⚠️ Reservatório superior em {$sup}% — nível baixo.\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Baixo', $msg, $url, false);
+            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Baixo', $msg, $url, true);
             registrarAlerta($pdo, $codigo, 'sup_aviso', $sup, $res['enviados']);
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Baixo', "{$nome}: " . $msg, $url, false); }
+            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Baixo', "{$nome}: " . $msg, $url, true); }
             $log("  [{$nome}] ALERTA sup_aviso {$sup}% → {$res['enviados']} notificados");
             $totalAlertas++;
         }
@@ -551,9 +558,9 @@ foreach ($sistemas as $sis) {
             $totalAlertas++;
         } elseif ($inf <= $infWarn && $inf > $infCrit && podisparar($pdo, $codigo, 'inf_aviso')) {
             $msg = "⚠️ Reservatório inferior em {$inf}% — nível baixo.\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Baixo', $msg, $url, false);
+            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Baixo', $msg, $url, true);
             registrarAlerta($pdo, $codigo, 'inf_aviso', $inf, $res['enviados']);
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Baixo', "{$nome}: " . $msg, $url, false); }
+            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Baixo', "{$nome}: " . $msg, $url, true); }
             $log("  [{$nome}] ALERTA inf_aviso {$inf}% → {$res['enviados']} notificados");
             $totalAlertas++;
         }

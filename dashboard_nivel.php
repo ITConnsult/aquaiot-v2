@@ -24,6 +24,7 @@ session_write_close();
 <meta name="apple-mobile-web-app-title" content="AquaIOT">
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
+<script>const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>;</script>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/aquaiot-base.css?v=<?= AQV2_BASE_CSS_VER ?>">
 <style>
@@ -276,6 +277,7 @@ main{padding:.9rem 1.4rem;max-width:1600px;margin:0 auto;position:relative;z-ind
       <span style="font-size:.8rem;font-weight:600"><?= $uNome ?></span>
     </div>
     <a href="perfil.php" class="btn-out">Perfil</a>
+    <button id="btnPush" onclick="togglePush()" title="Ativar alertas no celular" style="background:rgba(0,207,255,.05);border:1px solid rgba(0,207,255,.15);border-radius:6px;padding:.26rem .6rem;color:var(--muted);font-size:.82rem;cursor:pointer;transition:all .2s">🔕</button>
     <button class="btn-out" onclick="doLogout()">Sair</button>
   </div>
 </nav>
@@ -919,6 +921,9 @@ function showOverview() {
   document.getElementById('loadingOverlay').classList.add('fade');
   document.getElementById('overviewPanel').style.display = '';
   document.getElementById('sysSelect').value = '';
+  // Oculta seções fora do mainContent ao entrar na visão geral
+  const sH = document.getElementById('secHistorico'); if (sH) sH.style.display = 'none';
+  const sR = document.getElementById('secResumo');    if (sR) sR.style.display = 'none';
   renderOvCards();
   loadOvStatus();
   _startOvRefresh();
@@ -1022,6 +1027,7 @@ function showToast(title, msg, type='info', dur=5000) {
 // ── Load Dashboard ──────────────────────────────────────────────────────────
 async function loadDashboard(codigo, silent=false) {
   if (!codigo) return;
+  sessionStorage.setItem('aq_last_sistema_mcx', String(codigo));
   clearInterval(refreshInterval);
   // Atualiza título da aba com alias/nome do sistema selecionado
   const selOpt = document.getElementById('sysSelect');
@@ -1187,16 +1193,78 @@ async function loadResumoMensal(codigo) {
 // ── Logout ──────────────────────────────────────────────────────────────────
 async function doLogout(){ await fetch('api/?action=logout'); location.href='login.php'; }
 
+// ── Push Notifications ───────────────────────────────────────────────────────
+function urlBase64ToUint8Array(b64) {
+  const pad = '='.repeat((4 - b64.length % 4) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+function atualizarBtnPush(inscrito) {
+  const btn = document.getElementById('btnPush');
+  if (!btn) return;
+  if (inscrito) {
+    btn.textContent = '🔔'; btn.title = 'Alertas ativos — clique para desativar';
+    btn.style.color = 'var(--cyan)'; btn.style.borderColor = 'rgba(0,207,255,.4)';
+  } else {
+    btn.textContent = '🔕'; btn.title = 'Ativar alertas no celular';
+    btn.style.color = 'var(--muted)'; btn.style.borderColor = 'rgba(0,207,255,.15)';
+  }
+}
+let _swReg = null;
+async function initPWA() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+  try {
+    _swReg = await navigator.serviceWorker.register('/aquaiot-v2/sw.js', { scope: '/aquaiot-v2/' });
+    await navigator.serviceWorker.ready;
+    const sub = await _swReg.pushManager.getSubscription();
+    atualizarBtnPush(!!sub);
+  } catch (e) { console.warn('PWA init:', e); }
+}
+async function togglePush() {
+  if (!_swReg) { showToast('Aviso', 'Notificações não suportadas neste navegador.', 'warn'); return; }
+  const sub = await _swReg.pushManager.getSubscription();
+  if (sub) {
+    await sub.unsubscribe();
+    await post('push_unsubscribe', { endpoint: sub.endpoint });
+    atualizarBtnPush(false);
+    showToast('OK', 'Alertas desativados.', 'info');
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { showToast('Aviso', 'Permissão de notificação negada.', 'warn'); return; }
+  try {
+    const novaSub = await _swReg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+    });
+    await post('push_subscribe', {
+      subscription:   novaSub.toJSON(),
+      sistema_codigo: +document.getElementById('sysSelect')?.value || null,
+    });
+    atualizarBtnPush(true);
+    showToast('OK', '🔔 Alertas ativados! Você receberá notificações de nível crítico.', 'info');
+    setTimeout(async () => { try { await post('push_test', {}); } catch(e){} }, 1500);
+  } catch (e) {
+    console.error('Push subscribe error:', e);
+    const msg = e.message?.includes('Registration failed')
+      ? 'Falha no registro push. Tente recarregar a página.'
+      : 'Erro ao ativar alertas: ' + e.message;
+    showToast('Erro', msg, 'crit');
+  }
+}
+
 // ── Init ────────────────────────────────────────────────────────────────────
 async function init() {
+  initPWA();
   const me = await api('me');
   if (!me.logged) { location.href = 'login.php'; return; }
   if (me.csrf) _csrfToken = me.csrf;
 
   const sys = await api('meus_sistemas');
   const sel = document.getElementById('sysSelect');
-  const up  = new URLSearchParams(window.location.search);
-  const sp  = up.get('sistema') ? parseInt(up.get('sistema')) : null;
+  const up   = new URLSearchParams(window.location.search);
+  const saved = parseInt(sessionStorage.getItem('aq_last_sistema') || '0') || null;
+  const sp   = up.get('sistema') ? parseInt(up.get('sistema')) : saved;
 
   const sistemas = sys.sistemas || [];
   if (!sistemas.length) {
@@ -1206,27 +1274,38 @@ async function init() {
   }
 
   sel.innerHTML = '';
-  _ovSistemas = sistemas;
-  sistemas.forEach(s => {
+  // Filtra sistemas ativos e do tipo MCX/MDR (este dashboard é exclusivo para nível MCX/MDR)
+  const MCX_TIPOS = [11, 62];
+  const isMcxMdr = s => MCX_TIPOS.includes(s.tiposistemaCodigo) || ['mcx30','mdr'].includes(s.tipo_hardware);
+  const sistemasAtivos = sistemas.filter(s => s.ativo !== false && isMcxMdr(s));
+  if (!sistemasAtivos.length) {
+    sel.innerHTML = '<option>Nenhum sistema MCX/MDR ativo</option>';
+    document.getElementById('loadingOverlay')?.classList.add('fade');
+    return;
+  }
+  _ovSistemas = sistemasAtivos;
+  // Valida sp: ignora se aponta para sistema inativo/tipo errado ou inexistente
+  const spValido = sp && sistemasAtivos.some(s => s.codigo === sp) ? sp : null;
+  sistemasAtivos.forEach(s => {
     const o = document.createElement('option');
     o.value = String(s.codigo);
     o.textContent = s.alias || s.idtexto;
-    if (sp && s.codigo === sp) o.selected = true;
+    if (spValido && s.codigo === spValido) o.selected = true;
     sel.appendChild(o);
   });
 
-  // Mostra botão Geral se houver mais de 1 sistema
-  if (sistemas.length > 1) {
+  // Mostra botão Geral se houver mais de 1 sistema ativo
+  if (sistemasAtivos.length > 1) {
     document.getElementById('btnVisaoGeral').style.display = '';
   }
 
-  // Se vários sistemas e nenhum selecionado via URL, abre visão geral
-  if (sistemas.length > 1 && !sp) {
+  // Se vários sistemas ativos e nenhum selecionado, abre visão geral
+  if (sistemasAtivos.length > 1 && !spValido) {
     showOverview();
     return;
   }
 
-  const codigo = sp ?? sistemas[0].codigo;
+  const codigo = spValido ?? sistemasAtivos[0].codigo;
   await loadDashboard(codigo);
 }
 

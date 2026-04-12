@@ -132,7 +132,9 @@ if ($action === 'fatura_download') {
     $fat = $stmt->fetch(PDO::FETCH_ASSOC);
     if (!$fat) json_out(['error' => 'Fatura não encontrada'], 404);
 
-    require_perm($user, (int)$fat['sistema_codigo']);
+    $codFat = (int)$fat['sistema_codigo'];
+    require_perm($user, $codFat, 'fatura_download');
+    require_plano($codFat, 'faturas');
 
     if (!$fat['arquivo_path']) json_out(['error' => 'Arquivo não disponível para esta fatura'], 404);
     $path = STORAGE_PATH . '/' . $fat['arquivo_path'];
@@ -387,7 +389,7 @@ if ($action === 'resumo_mensal_listar') {
     $user   = session_cliente();
     $codigo = intval($_GET['sistema'] ?? 0);
     if (!$codigo) json_out(['error' => 'Sistema inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'resumo_mensal_listar');
     require_plano($codigo, 'resumo_mensal');
 
     $stmt = db()->prepare('

@@ -265,12 +265,14 @@ if ($action === 'admin_salvar_permissoes') {
 
 // Catálogo de ações disponíveis (label e categoria para o UI)
 const ACOES_CATALOGO = [
-    ['acao' => 'status',                  'label' => 'Status em tempo real',          'categoria' => 'Monitoramento'],
-    ['acao' => 'dashboard',               'label' => 'Dashboard',                     'categoria' => 'Monitoramento'],
+    ['acao' => 'status',                  'label' => 'Status em tempo real (API)',    'categoria' => 'Monitoramento'],
+    ['acao' => 'dashboard',               'label' => 'Painel de alarmes (API)',       'categoria' => 'Monitoramento'],
     ['acao' => 'nivel',                   'label' => 'Nível dos reservatórios',        'categoria' => 'Monitoramento'],
     ['acao' => 'consumo',                 'label' => 'Consumo e gráficos',             'categoria' => 'Monitoramento'],
     ['acao' => 'eventos',                 'label' => 'Eventos e histórico',            'categoria' => 'Monitoramento'],
     ['acao' => 'alertas_get',             'label' => 'Ver alertas',                   'categoria' => 'Monitoramento'],
+    ['acao' => 'autonomia_get',           'label' => 'Autonomia hídrica',             'categoria' => 'Monitoramento'],
+    ['acao' => 'push_subscribe',          'label' => 'Notificações push (por sistema)', 'categoria' => 'Monitoramento'],
     ['acao' => 'io_config_get',           'label' => 'Ver configuração de I/O',        'categoria' => 'Configurações'],
     ['acao' => 'sistema_config',          'label' => 'Configurações do sistema',       'categoria' => 'Configurações'],
     ['acao' => 'fatura_upload',           'label' => 'Enviar faturas',                'categoria' => 'Financeiro'],

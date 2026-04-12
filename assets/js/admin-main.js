@@ -117,6 +117,18 @@ async function loadClientes() {
   const inativos = clientes.filter(c=>!c.admin && !c.ativo).length;
   const elInativo = document.getElementById('statInativos');
   if (elInativo) elInativo.textContent = inativos;
+  const vendN = clientes.filter(c => c.vendedor && !c.admin).length;
+  const subCli = document.getElementById('vgKpiCliSub');
+  if (subCli) subCli.textContent = `Vendedores: ${vendN} · Contas cliente: ${total}`;
+  const subAtv = document.getElementById('vgKpiAtvSub');
+  if (subAtv) subAtv.textContent = inativos ? `${inativos} conta(s) inativa(s)` : 'Sem contas inativas';
+  const subInat = document.getElementById('vgKpiInatSub');
+  if (subInat) subInat.textContent = total ? `${Math.round(inativos / Math.max(total, 1) * 100)}% do universo cliente` : '—';
+  const subAdm = document.getElementById('vgKpiAdmSub');
+  if (subAdm) {
+    const admInat = clientes.filter(c => c.admin && !c.ativo).length;
+    subAdm.textContent = admInat ? `${admInat} admin(s) inativo(s)` : 'Todos os admins ativos';
+  }
   document.getElementById('sbBadgeClientes').textContent = total;
   renderClientes();
   renderAdmins();
@@ -197,6 +209,11 @@ async function loadSistemas() {
   document.getElementById('statSistemas').textContent = sistemasMonitron.length;
   document.getElementById('sbBadgeSistemas').textContent = sistemasMonitron.length;
   document.getElementById('badgeSistemas').textContent = sistemasMonitron.length + ' sistemas';
+
+  const sisAtivos = sistemasMonitron.filter(s => s.ativo !== false).length;
+  const sisInat = sistemasMonitron.length - sisAtivos;
+  const subSis = document.getElementById('vgKpiSisSub');
+  if (subSis) subSis.textContent = `${sisAtivos} ativo(s) · ${sisInat} inativo(s) na API`;
 
   const sistemasAtivos = sistemasMonitron.filter(s => s.ativo !== false);
   ['configSysSelect','manutSysSelect'].forEach(id => {
@@ -341,7 +358,8 @@ function renderSistemasVG() {
   const el = document.getElementById('sistemasVGContent');
   if (!el) return;
   const lista = sistemasMonitron.filter(s => s.ativo !== false);
-  document.getElementById('badgeSistemasVG').textContent = lista.length + ' sistemas';
+  const bd = document.getElementById('badgeSistemasVG');
+  if (bd) bd.textContent = lista.length + ' sistemas';
   if (!lista.length) { el.innerHTML = '<div class="empty" style="padding:1.5rem 0">Nenhum sistema</div>'; return; }
   const sisIcon = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3" width="12" height="9" rx="1.5"/><path d="M5 14h6M8 12v2"/></svg>`;
   el.innerHTML = `<div class="sys-list" style="max-height:340px;overflow-y:auto">` +
@@ -351,11 +369,13 @@ function renderSistemasVG() {
       const dot = hasStatus
         ? `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${online?'var(--green)':'var(--red)'};flex-shrink:0;margin-left:auto" title="${online?'Online':'Offline'}"></span>`
         : `<span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--txt3);flex-shrink:0;margin-left:auto" title="Verificando..."></span>`;
+      const sub = `#${s.codigo} · ${esc(s.tiposistemaNome||'—')} · ${esc((s.imei||'').substring(0,14) || '—')}`;
       return `<div class="sys-item" onclick="location.href='dashboard.php?sistema=${s.codigo}'">
         <div class="sys-icon">${sisIcon}</div>
         <div class="sys-info">
           <div class="sys-name">${esc(s.alias || s.idtexto)}</div>
           <div class="sys-loc">${esc(s.local_nome||'Sem local')}</div>
+          <div class="sys-loc" style="font-size:.58rem;opacity:.85;margin-top:.1rem">${sub}</div>
         </div>
         ${dot}
       </div>`;
@@ -382,6 +402,11 @@ async function loadStatusAll() {
       const elOff = document.getElementById('statSistemasOffline');
       if (elOn)  elOn.textContent  = onCnt;
       if (elOff) elOff.textContent = offCnt + ' offline · ' + (totCnt ? Math.round(onCnt/totCnt*100) : '—') + '% up';
+      const subSt = document.getElementById('vgKpiSisStatusSub');
+      if (subSt) {
+        const sem = sistemasMonitron.filter(s => s.ativo !== false && statusMap[s.codigo] === undefined).length;
+        subSt.textContent = totCnt ? `${totCnt} com telemetria · ${sem} sem leitura recente` : 'Sem dados de status';
+      }
     }
   } catch (e) { /* silencioso */ }
 }
@@ -482,6 +507,11 @@ function renderCondOv() {
   const totalAlertas = condOvData.reduce((s,c) => s + (c.alertas||0), 0);
   const elAl = document.getElementById('statAlertasPendentes');
   if (elAl) elAl.textContent = totalAlertas;
+  const subAl = document.getElementById('vgKpiAlertasSub');
+  if (subAl) {
+    const comAlerta = condOvData.filter(c => (c.alertas || 0) > 0).length;
+    subAl.textContent = comAlerta ? `${comAlerta} cond. com alerta` : 'Nenhum condomínio com alerta';
+  }
 }
 
 function abrirAlertasCondo(sistemaCodigo) {
@@ -528,20 +558,25 @@ function renderAtividadeVG() {
       return new Date(b.upd) - new Date(a.upd);
     });
   if (!lista.length) { el.innerHTML = '<div class="empty" style="padding:1.5rem 0">Nenhuma atividade registrada.</div>'; return; }
-  el.innerHTML = `<div style="max-height:300px;overflow-y:auto">` +
+  const onlineN = lista.filter(s => statusMap[s.codigo] === true).length;
+  const offN = lista.filter(s => statusMap[s.codigo] === false).length;
+  el.innerHTML = `<div style="max-height:min(52vh,420px);overflow-y:auto">` +
     lista.map(s => {
       const online = statusMap[s.codigo];
       const dotColor = (s.codigo in statusMap) ? (online ? 'green' : 'red') : 'blue';
       const upd = s.upd ? (s.upd+'').substring(0,16).replace('T',' ') : '—';
+      const tipo = esc(s.tiposistemaNome || '—');
+      const cod = s.codigo != null ? '#' + esc(String(s.codigo)) : '';
       return `<div class="activity-item">
         <div class="act-dot ${dotColor}"></div>
         <div>
-          <div class="act-text"><strong>${esc(s.idtexto)}</strong> — ${esc(s.local_nome||'Sem local')}</div>
+          <div class="act-text"><strong>${esc(s.idtexto)}</strong> ${cod} — ${esc(s.local_nome||'Sem local')}</div>
+          <div class="act-time" style="font-size:.62rem;color:var(--txt3)">${tipo} · IMEI ${esc(s.imei||'—')}</div>
           <div class="act-time">Última atualização: ${upd}</div>
         </div>
       </div>`;
     }).join('') +
-    `</div>`;
+    `</div><div class="kpi-sub" style="margin-top:.45rem;border-top:1px solid rgba(0,180,255,.08);padding-top:.35rem">${lista.length} sistema(s) listado(s) · <span style="color:var(--green)">${onlineN} online</span> · <span style="color:var(--red)">${offN} offline</span> · ${lista.length - onlineN - offN} sem telemetria</div>`;
 }
 
 // ── MODAL CLIENTE ──────────────────────────────────────────────────────────────
@@ -2195,6 +2230,19 @@ async function loadContratosVG() {
     document.getElementById('statCondAVencer').textContent  = parseInt(s.a_vencer) || 0;
     document.getElementById('statCondVencidos').textContent = parseInt(s.vencidos) || 0;
 
+    const hdrMeta = document.getElementById('vgCondOvHdrMeta');
+    if (hdrMeta) {
+      hdrMeta.textContent = `Cadastro: ${parseInt(s.total, 10) || 0} · compra ${parseInt(s.compra, 10) || 0} · comodato ${parseInt(s.comodato, 10) || 0}`;
+    }
+    const subCA = document.getElementById('vgKpiCondAtivosSub');
+    if (subCA) subCA.textContent = `Inclui compras e comodatos dentro da vigência`;
+    const subCV = document.getElementById('vgKpiCondVencSub');
+    if (subCV) subCV.textContent = `Só comodatos com término já passado`;
+    const subCav = document.getElementById('vgKpiCondAvencerSub');
+    if (subCav) subCav.textContent = `Comodatos com vencimento nos próximos 30 dias`;
+    const del = document.getElementById('statCondAtivosDelta');
+    if (del) del.textContent = (parseInt(s.comodato, 10) || 0) + ' comodato(s) cadastrados';
+
     const alertas = d.alertas || [];
     const el = document.getElementById('contratosAlertasVG');
     if (!el) return;
@@ -2232,7 +2280,7 @@ async function loadVgExtraCards() {
   const s = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   const fmt = v => (typeof finFmt === 'function') ? finFmt(v) : 'R$ ' + Number(v||0).toLocaleString('pt-BR', {minimumFractionDigits:2});
 
-  // Financeiro
+  // Financeiro (fin_dashboard — todos os campos expostos na API)
   try {
     const dash = await api('fin_dashboard');
     if (dash && !dash.error) {
@@ -2243,26 +2291,45 @@ async function loadVgExtraCards() {
       s('finVgServicos', (dash.servicos_abertos ?? '—') + ' abertas');
       if ((dash.qt_atrasado||0) > 0) {
         s('finVgAtrasadoQt', dash.qt_atrasado + ' cobranças vencidas');
+      } else {
+        s('finVgAtrasadoQt', 'Cobranças vencidas');
       }
+      const mesLbl = dash.mes_atual || '—';
+      s('finVgReceitaSub', `Competência ${mesLbl} · ${dash.qt_pago ?? 0} paga(s) · esperado ${fmt(dash.receita_esperada)} · ${dash.total_conds ?? 0} cond.`);
+      s('finVgAreceberSub', `${dash.qt_pendente ?? 0} cobrança(s) pendente(s) ou em aberto`);
+      s('finVgAtrasadoSub', `${dash.qt_atrasado ?? 0} título(s) em atraso · valor acumulado acima`);
+      s('finVgCustosSub', `Pendente ${fmt(dash.custos_pendentes)} · O.S. mês: ${dash.total_servicos ?? 0} total`);
+      s('finVgServicosSub', `${dash.servicos_abertos ?? 0} em agendado/em_andamento · ${dash.total_servicos ?? 0} linhas no mês`);
     }
   } catch(e) { /* silencioso */ }
 
-  // Chamados
+  // Chamados (chamado_stats — totais e SLA médio)
   try {
     const stats = await api('chamado_stats');
     if (stats && !stats.error) {
-      s('chamVgAbertos',  (parseInt(stats.aberto)||0) + (parseInt(stats.em_andamento)||0));
+      const ab = parseInt(stats.aberto, 10) || 0;
+      const em = parseInt(stats.em_andamento, 10) || 0;
+      const ag = parseInt(stats.aguardando, 10) || 0;
+      const res = parseInt(stats.resolvido, 10) || 0;
+      const tot = parseInt(stats.total, 10) || 0;
+      s('chamVgAbertos', ab + em);
       s('chamVgUrgentes', stats.urgente ?? '—');
+      const avg = stats.avg_resolucao_h != null ? Number(stats.avg_resolucao_h).toFixed(1) + ' h méd.' : '—';
+      s('chamVgSub', `Aguardando: ${ag} · Total fila: ${tot} · Resolvidos/fechados: ${res} · SLA ${avg}`);
+      s('chamVgUrgSub', `Urgentes ainda abertos (não resolvido/fechado)`);
     }
   } catch(e) { /* silencioso */ }
 
-  // Orçamentos
+  // Orçamentos (orc_dashboard — admin vê funil completo do mês)
   try {
     const orc = await api('orc_dashboard');
     if (orc && !orc.error) {
       s('orcVgAprovados', orc.aprovados ?? '—');
       const receita = fmt(orc.receita_aprovada);
       s('orcVgReceita', 'Receita: ' + receita);
+      const mesOrc = orc.mes || '—';
+      const comP = fmt(orc.comissoes_pendentes);
+      s('orcVgSub', `Mês ${mesOrc} · Rascunho ${orc.rascunhos ?? 0} · Enviados ${orc.enviados ?? 0} · Reprovados ${orc.reprovados ?? 0} · Expirados ${orc.expirados ?? 0} · Total linhas ${orc.total_orcamentos ?? orc.total ?? '—'} · Comissões pendentes ${comP}`);
     }
   } catch(e) { /* silencioso */ }
 
@@ -2286,7 +2353,7 @@ async function loadVgCalendario() {
     const typeColor = {contrato:'var(--cyan)', manutencao:'#ffa500', cobranca:'var(--green)'};
     const typeLabel = {contrato:'Contrato', manutencao:'Manutenção', cobranca:'Cobrança'};
     calEl.innerHTML = '<div style="display:flex;flex-direction:column;gap:.3rem">' +
-      items.slice(0, 25).map(i => {
+      items.slice(0, 45).map(i => {
         const cor  = typeColor[i.tipo] || 'var(--txt2)';
         const dias = Math.round((new Date(i.data) - new Date()) / 86400000);
         const urgBg = dias <= 7 ? 'rgba(255,60,60,.08)' : dias <= 30 ? 'rgba(255,170,0,.06)' : 'transparent';

@@ -77,7 +77,8 @@
               <div class="kpi-card blue" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">Clientes</div>
                 <div class="kpi-val blue" id="statClientes">—</div>
-                <div class="kpi-delta">Total cadastrado</div>
+                <div class="kpi-delta">Total cadastrado (sem admin)</div>
+                <div class="kpi-sub" id="vgKpiCliSub">—</div>
               </div>
             </div>
           </div>
@@ -91,6 +92,7 @@
                 <div class="kpi-label">Clientes Ativos</div>
                 <div class="kpi-val green" id="statAtivos">—</div>
                 <div class="kpi-delta" id="statAtivosPercent">—% de ativação</div>
+                <div class="kpi-sub" id="vgKpiAtvSub">—</div>
               </div>
             </div>
           </div>
@@ -104,6 +106,7 @@
                 <div class="kpi-label">Sistemas Monitron</div>
                 <div class="kpi-val amber" id="statSistemas">—</div>
                 <div class="kpi-delta">Dispositivos na API</div>
+                <div class="kpi-sub" id="vgKpiSisSub">—</div>
               </div>
             </div>
           </div>
@@ -116,7 +119,8 @@
               <div class="kpi-card purple" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">Administradores</div>
                 <div class="kpi-val purple" id="statAdmins">—</div>
-                <div class="kpi-delta">Com acesso total</div>
+                <div class="kpi-delta">Com acesso total ao painel</div>
+                <div class="kpi-sub" id="vgKpiAdmSub">—</div>
               </div>
             </div>
           </div>
@@ -130,6 +134,7 @@
                 <div class="kpi-label">Contratos Ativos</div>
                 <div class="kpi-val green" id="statCondAtivos">—</div>
                 <div class="kpi-delta" id="statCondAtivosDelta">Comodatos vigentes</div>
+                <div class="kpi-sub" id="vgKpiCondAtivosSub">—</div>
               </div>
             </div>
           </div>
@@ -142,7 +147,8 @@
               <div class="kpi-card amber" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">A Vencer em 30 dias</div>
                 <div class="kpi-val amber" id="statCondAVencer">—</div>
-                <div class="kpi-delta">Requer atenção</div>
+                <div class="kpi-delta">Comodato · janela 30 dias</div>
+                <div class="kpi-sub" id="vgKpiCondAvencerSub">—</div>
               </div>
             </div>
           </div>
@@ -156,6 +162,7 @@
                 <div class="kpi-label">Contratos Vencidos</div>
                 <div class="kpi-val red" id="statCondVencidos">—</div>
                 <div class="kpi-delta">Comodatos expirados</div>
+                <div class="kpi-sub" id="vgKpiCondVencSub">—</div>
               </div>
             </div>
           </div>
@@ -169,6 +176,7 @@
                 <div class="panel-hdr">
                   <span class="panel-title">Status dos Condomínios</span>
                   <span class="panel-badge" id="condOvBadge">—</span>
+                  <span id="vgCondOvHdrMeta" style="font-size:.62rem;color:var(--txt3);max-width:42%;text-align:right;line-height:1.25">—</span>
                   <div style="flex:1"></div>
                   <span id="condOvRefreshInfo" style="font-size:.68rem;color:var(--txt3)">—</span>
                   <button class="btn btn-outline" style="padding:.2rem .55rem;font-size:.68rem;margin-left:.5rem" onclick="loadCondOv(true)">↺ Agora</button>
@@ -218,7 +226,8 @@
               <div class="kpi-card green" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">Receita do Mês</div>
                 <div class="kpi-val green" id="finVgReceita" style="font-size:1.05rem">—</div>
-                <div class="kpi-delta">Cobranças pagas</div>
+                <div class="kpi-delta">Cobranças pagas (competência)</div>
+                <div class="kpi-sub" id="finVgReceitaSub">—</div>
               </div>
             </div>
           </div>
@@ -232,6 +241,7 @@
                 <div class="kpi-label">A Receber</div>
                 <div class="kpi-val amber" id="finVgAreceber" style="font-size:1.05rem">—</div>
                 <div class="kpi-delta">Pendente + vencido</div>
+                <div class="kpi-sub" id="finVgAreceberSub">—</div>
               </div>
             </div>
           </div>
@@ -245,6 +255,7 @@
                 <div class="kpi-label">Em Atraso</div>
                 <div class="kpi-val red" id="finVgAtrasado" style="font-size:1.05rem">—</div>
                 <div class="kpi-delta" id="finVgAtrasadoQt">Cobranças vencidas</div>
+                <div class="kpi-sub" id="finVgAtrasadoSub">—</div>
               </div>
             </div>
           </div>
@@ -258,6 +269,7 @@
                 <div class="kpi-label">Custos do Mês</div>
                 <div class="kpi-val purple" id="finVgCustos" style="font-size:1.05rem">—</div>
                 <div class="kpi-delta">Despesas registradas</div>
+                <div class="kpi-sub" id="finVgCustosSub">—</div>
               </div>
             </div>
           </div>
@@ -273,6 +285,7 @@
                 <div class="kpi-label">Chamados Abertos</div>
                 <div class="kpi-val amber" id="chamVgAbertos">—</div>
                 <div class="kpi-delta">Aberto + em andamento</div>
+                <div class="kpi-sub" id="chamVgSub">—</div>
               </div>
             </div>
           </div>
@@ -285,7 +298,8 @@
               <div class="kpi-card red" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">Chamados Urgentes</div>
                 <div class="kpi-val red" id="chamVgUrgentes">—</div>
-                <div class="kpi-delta">Prioridade crítica</div>
+                <div class="kpi-delta">Prioridade crítica (abertos)</div>
+                <div class="kpi-sub" id="chamVgUrgSub">—</div>
               </div>
             </div>
           </div>
@@ -299,6 +313,7 @@
                 <div class="kpi-label">Orçamentos Aprovados</div>
                 <div class="kpi-val blue" id="orcVgAprovados">—</div>
                 <div class="kpi-delta" id="orcVgReceita">Receita: —</div>
+                <div class="kpi-sub" id="orcVgSub">—</div>
               </div>
             </div>
           </div>
@@ -311,7 +326,8 @@
               <div class="kpi-card amber" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">O.S. Abertas</div>
                 <div class="kpi-val amber" id="finVgServicos">—</div>
-                <div class="kpi-delta">Ordens de serviço</div>
+                <div class="kpi-delta">Ordens de serviço (mês)</div>
+                <div class="kpi-sub" id="finVgServicosSub">—</div>
               </div>
             </div>
           </div>
@@ -327,6 +343,7 @@
                 <div class="kpi-label">Clientes Inativos</div>
                 <div class="kpi-val red" id="statInativos">—</div>
                 <div class="kpi-delta">Conta suspensa / desativada</div>
+                <div class="kpi-sub" id="vgKpiInatSub">—</div>
               </div>
             </div>
           </div>
@@ -339,7 +356,8 @@
               <div class="kpi-card red" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">Alertas Pendentes</div>
                 <div class="kpi-val red" id="statAlertasPendentes">—</div>
-                <div class="kpi-delta">Não visualizados</div>
+                <div class="kpi-delta">Soma alertas nos condomínios</div>
+                <div class="kpi-sub" id="vgKpiAlertasSub">—</div>
               </div>
             </div>
           </div>
@@ -353,6 +371,7 @@
                 <div class="kpi-label">Sistemas Online</div>
                 <div class="kpi-val green" id="statSistemasOnline">—</div>
                 <div class="kpi-delta" id="statSistemasOffline">— offline · —% up</div>
+                <div class="kpi-sub" id="vgKpiSisStatusSub">—</div>
               </div>
             </div>
           </div>
@@ -373,6 +392,26 @@
                 </div>
                 <div id="calendarioVGContent" style="flex:1;overflow-y:auto;padding:.5rem .75rem">
                   <div class="empty" style="padding:1rem 0"><span class="spinner"></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monitoramento de Rede (MikroTik) — mesmo dado da aba Rede -->
+        <div class="grid-stack-item" gs-id="rede-dispositivos" gs-x="0" gs-y="41" gs-w="12" gs-h="8">
+          <div class="grid-stack-item-content">
+            <div class="vg-card-wrap" data-card-id="rede-dispositivos" style="height:100%">
+              <div class="panel" style="height:100%;box-sizing:border-box;display:flex;flex-direction:column">
+                <div class="panel-hdr">
+                  <span class="panel-title">🌐 Monitoramento de Rede</span>
+                  <span class="panel-badge" style="background:rgba(0,207,255,.08);color:var(--cyan);border-color:rgba(0,207,255,.2)">MikroTik</span>
+                  <div style="flex:1"></div>
+                  <button type="button" class="btn btn-outline" style="padding:.2rem .55rem;font-size:.68rem" onclick="switchTab('rede')">Aba Rede</button>
+                  <button type="button" class="btn btn-outline" style="padding:.2rem .55rem;font-size:.68rem" onclick="loadRede()">↺ Atualizar</button>
+                </div>
+                <div id="redeVgGrid" style="flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:.65rem;padding:.5rem .6rem">
+                  <div class="empty" style="grid-column:1/-1;padding:1rem 0"><span class="spinner"></span></div>
                 </div>
               </div>
             </div>

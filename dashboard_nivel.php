@@ -24,7 +24,7 @@ session_write_close();
 <meta name="apple-mobile-web-app-title" content="AquaIOT">
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
 <link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
-<script>const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>;</script>
+<script>const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>; window._isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;</script>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/aquaiot-base.css?v=<?= AQV2_BASE_CSS_VER ?>">
 <style>
@@ -523,7 +523,7 @@ main{padding:.9rem 1.4rem;max-width:1600px;margin:0 auto;position:relative;z-ind
   <div class="col-left">
 
     <!-- Círculo consumo estilo app -->
-    <div class="card" style="text-align:center">
+    <div class="card" id="cardConsumo" style="text-align:center">
       <div class="card-hdr">
         <div class="hdr-icon" style="background:rgba(0,207,255,.07)">&#x1F4A7;</div>
         <span class="hdr-title">Consumo</span>
@@ -794,9 +794,14 @@ function renderStatus(data) {
 
 // ── Render Dashboard (alarme global) ───────────────────────────────────────
 function renderDashboard(data) {
-  const al = (data?.alarme ?? []).filter(a => a && a !== 'Sem alarme');
   const sysAlEl1 = document.getElementById('sysAlarm');
   const sysAlEl2 = document.getElementById('sysAlarmCol4');
+  if (data?._noPerm) {
+    if (sysAlEl1) { sysAlEl1.textContent = '—'; sysAlEl1.className = 'sf-val'; sysAlEl1.style.color = 'var(--muted)'; }
+    if (sysAlEl2) { sysAlEl2.textContent = '—'; sysAlEl2.className = 'sf-val'; sysAlEl2.style.color = 'var(--muted)'; }
+    return;
+  }
+  const al = (data?.alarme ?? []).filter(a => a && a !== 'Sem alarme');
   if (al.length) {
     if (sysAlEl1) { sysAlEl1.textContent = al[0]; sysAlEl1.className = 'sf-val r'; }
     if (sysAlEl2) { sysAlEl2.textContent = al[0]; sysAlEl2.className = 'sf-val r'; }
@@ -810,6 +815,12 @@ function renderDashboard(data) {
 function renderConsumo(cData) {
   if (!cData) return;
   const el = id => document.getElementById(id);
+  const cardConsumo = document.getElementById('cardConsumo');
+  if (cData._noPerm) {
+    if (cardConsumo) cardConsumo.style.display = 'none';
+    return;
+  }
+  if (cardConsumo) cardConsumo.style.display = '';
   // Consumo MCX/MDR (consumo_mcx)
   if (cData.consumo_litros !== undefined) {
     const litros = parseFloat(cData.consumo_litros);
@@ -915,6 +926,28 @@ let _ovInterval = null;
 let _ovCountdown = 60;
 let _ovCountTimer = null;
 
+function recursoBloqueadoHTML(titulo, subtitulo) {
+  return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.55rem;padding:1.4rem 1rem;background:rgba(0,0,0,.16);border:1px dashed rgba(255,255,255,.1);border-radius:10px;text-align:center">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.5"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+    <div style="font-size:.74rem;font-weight:600;color:rgba(255,255,255,.42)">${titulo}</div>
+    <div style="font-size:.65rem;color:rgba(255,255,255,.26);max-width:22rem;line-height:1.35">${subtitulo}</div>
+  </div>`;
+}
+function acaoPermiteCodigo(codigo, acao) {
+  if (window._isAdmin) return true;
+  const p = (window._perfilMap || {})[codigo];
+  if (!p) return false;
+  if ((p.acoes || []).includes('*')) return true;
+  return (p.acoes || []).includes(acao);
+}
+function planoPermiteCodigo(codigo, feature) {
+  if (window._isAdmin) return true;
+  const p = (window._planoMap || {})[codigo];
+  if (!p) return false;
+  if ((p.features || []).includes('*')) return true;
+  return (p.features || []).includes(feature);
+}
+
 function showOverview() {
   clearInterval(refreshInterval);
   document.getElementById('mainContent').style.display = 'none';
@@ -950,11 +983,12 @@ function _startOvRefresh() {
 
 async function loadOvStatus() {
   try {
-    const handles = _ovSistemas.map(s =>
-      api('status', `&codigo=${s.codigo}`, 8000)
-        .then(d => ({ codigo: s.codigo, d }))
-        .catch(() => ({ codigo: s.codigo, d: null }))
-    );
+    const handles = _ovSistemas.map(s => {
+      const ok = acaoPermiteCodigo(s.codigo, 'status') && planoPermiteCodigo(s.codigo, 'status');
+      return ok
+        ? api('status', `&codigo=${s.codigo}`, 8000).then(d => ({ codigo: s.codigo, d })).catch(() => ({ codigo: s.codigo, d: null }))
+        : Promise.resolve({ codigo: s.codigo, d: null });
+    });
     const results = await Promise.all(handles);
     results.forEach(({ codigo, d }) => {
       const ss = d?.status_sistema ?? null;
@@ -1036,9 +1070,12 @@ async function loadDashboard(codigo, silent=false) {
     const opt = selOpt.querySelector(`option[value="${codigo}"]`);
     if (opt) document.title = 'AquaIOT — ' + opt.textContent;
   }
-  api('alertas_get', `&sistema=${codigo}`, 5000).then(t => {
-    if (t?.ok) _alertThresholds = { nivel_sup_warn:t.nivel_sup_warn, nivel_sup_crit:t.nivel_sup_crit, nivel_inf_warn:t.nivel_inf_warn, nivel_inf_crit:t.nivel_inf_crit };
-  }).catch(()=>{});
+  const canAlertas = acaoPermiteCodigo(codigo, 'alertas_get') && planoPermiteCodigo(codigo, 'alertas');
+  if (canAlertas) {
+    api('alertas_get', `&sistema=${codigo}`, 5000).then(t => {
+      if (t?.ok) _alertThresholds = { nivel_sup_warn:t.nivel_sup_warn, nivel_sup_crit:t.nivel_sup_crit, nivel_inf_warn:t.nivel_inf_warn, nivel_inf_crit:t.nivel_inf_crit };
+    }).catch(()=>{});
+  }
   if (!silent) {
     configSistema=null; lastStatusData=null;
     hideOverview();
@@ -1047,15 +1084,26 @@ async function loadDashboard(codigo, silent=false) {
     lo.classList.remove('fade'); lo.style.opacity='1'; lo.style.pointerEvents='auto';
     ldStart();
   }
+  const canStatus = acaoPermiteCodigo(codigo, 'status') && planoPermiteCodigo(codigo, 'status');
+  const canDashboard = acaoPermiteCodigo(codigo, 'dashboard') && planoPermiteCodigo(codigo, 'status');
+  const mc = document.getElementById('mainContent');
+  if (mc) {
+    let g = document.getElementById('dashPermGate');
+    if (!g) { g = document.createElement('div'); g.id = 'dashPermGate'; mc.insertBefore(g, mc.firstChild); }
+    if (!canStatus && !window._isAdmin) {
+      g.innerHTML = recursoBloqueadoHTML('Monitoramento em tempo real', 'O seu perfil ou o plano não inclui leitura de status.');
+      g.style.display = 'block';
+    } else { g.innerHTML = ''; g.style.display = 'none'; }
+  }
   try {
     const [sRes, dRes] = await Promise.all([
-      api('status', `&codigo=${codigo}`),
-      api('dashboard', `&codigo=${codigo}`),
+      canStatus ? api('status', `&codigo=${codigo}`) : Promise.resolve(null),
+      canDashboard ? api('dashboard', `&codigo=${codigo}`) : Promise.resolve({ _noPerm: true }),
     ]);
     lastStatusData = sRes;
     if (sRes?.status_sistema) { _lastFetchTs = Date.now(); const chip=document.getElementById('staleChip'); if(chip)chip.style.display='none'; }
-    try{renderStatus(sRes);}catch(e){console.error('renderStatus',e);}
-    try{renderDashboard(dRes);}catch(e){console.error('renderDashboard',e);}
+    try{ if (sRes) renderStatus(sRes); }catch(e){console.error('renderStatus',e);}
+    try{ renderDashboard(canDashboard ? dRes : { _noPerm: true }); }catch(e){console.error('renderDashboard',e);}
   } catch(e){ console.error(e); }
   if (!silent) {
     ldFinish();
@@ -1068,16 +1116,23 @@ async function loadDashboard(codigo, silent=false) {
   if (_bgCtrl) _bgCtrl.abort();
   _bgCtrl = new AbortController();
   const bgSig = _bgCtrl.signal;
+  const canCfg = acaoPermiteCodigo(codigo, 'sistema_config') && planoPermiteCodigo(codigo, 'configuracao');
+  const canVol = acaoPermiteCodigo(codigo, 'consumo') && planoPermiteCodigo(codigo, 'consumo');
+  const canAut = acaoPermiteCodigo(codigo, 'autonomia_get') && planoPermiteCodigo(codigo, 'autonomia');
+  const cardAut = document.getElementById('cardAutonomia');
+  if (cardAut) cardAut.style.display = canAut ? '' : 'none';
   // Detecta hardware da resposta de status para escolher API de consumo
   const isMcxMdr = lastStatusData?._hardware === 'mcx30' || lastStatusData?._hardware === 'mdr';
-  const consumoAction = isMcxMdr
-    ? api('consumo_mcx', `&codigo=${codigo}`, 14000, bgSig)
-    : api('consumo_volume', `&codigo=${codigo}&tipo=sup`, 14000, bgSig);
+  const consumoAction = !canVol
+    ? Promise.resolve({ _noPerm: true })
+    : (isMcxMdr
+      ? api('consumo_mcx', `&codigo=${codigo}`, 14000, bgSig)
+      : api('consumo_volume', `&codigo=${codigo}&tipo=sup`, 14000, bgSig));
 
   Promise.all([
-    api('sistema_config', `&codigo=${codigo}`, 8000, bgSig),
+    canCfg ? api('sistema_config', `&codigo=${codigo}`, 8000, bgSig) : Promise.resolve(null),
     consumoAction,
-    api('autonomia_get', `&codigo=${codigo}`, 10000, bgSig),
+    canAut ? api('autonomia_get', `&codigo=${codigo}`, 10000, bgSig) : Promise.resolve({ ok: false }),
   ]).then(([cfgRes, cRes, autRes]) => {
     if (bgSig.aborted) return;
     if (cfgRes?.config_sistema) {
@@ -1102,6 +1157,11 @@ let _histChart = null;
 async function loadHistorico(codigo) {
   const secEl = document.getElementById('secHistorico');
   if (!secEl) return;
+  const canHist = acaoPermiteCodigo(codigo, 'nivel') && planoPermiteCodigo(codigo, 'historico');
+  if (!canHist) {
+    secEl.style.display = 'none';
+    return;
+  }
   const pad2 = n => String(n).padStart(2,'0');
   const hoje = new Date();
   const fmtDate = d => `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
@@ -1162,6 +1222,11 @@ async function loadResumoMensal(codigo) {
   const secEl = document.getElementById('secResumo');
   const grid  = document.getElementById('resumoGrid');
   if (!secEl || !grid) return;
+  const canRes = acaoPermiteCodigo(codigo, 'resumo_mensal_listar') && planoPermiteCodigo(codigo, 'resumo_mensal');
+  if (!canRes) {
+    secEl.style.display = 'none';
+    return;
+  }
   try {
     const r = await api('resumo_mensal_listar', `&sistema=${codigo}`, 12000);
     const rows = (r?.resumos ?? []).slice(0, 6);
@@ -1259,8 +1324,18 @@ async function init() {
   const me = await api('me');
   if (!me.logged) { location.href = 'login.php'; return; }
   if (me.csrf) _csrfToken = me.csrf;
+  if (me.admin) window._isAdmin = true;
 
   const sys = await api('meus_sistemas');
+  window._perfilMap = {};
+  window._planoMap = {};
+  (sys.sistemas || []).forEach(s => {
+    window._perfilMap[s.codigo] = { slug: s.perfil_slug || s.papel || 'sindico', acoes: s.acoes || [] };
+    window._planoMap[s.codigo] = {
+      slug: s.plano_slug || 'nivel', nome: s.plano_nome || 'Nível', cor: s.plano_cor || '#6b8fad',
+      features: s.plano_features || ['status', 'nivel', 'alertas'],
+    };
+  });
   const sel = document.getElementById('sysSelect');
   const up   = new URLSearchParams(window.location.search);
   const saved = parseInt(sessionStorage.getItem('aq_last_sistema') || '0') || null;

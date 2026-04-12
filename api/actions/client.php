@@ -5,7 +5,8 @@ if ($action === 'alertas_get') {
     $user   = session_cliente();
     $codigo = intval($_GET['sistema'] ?? 0);
     if (!$codigo) json_out(['error' => 'Sistema inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'alertas_get');
+    require_plano($codigo, 'alertas');
     $stmt = db()->prepare('SELECT nivel_sup_warn, nivel_sup_crit, nivel_inf_warn, nivel_inf_crit FROM aq_alertas WHERE sistema_codigo = ?');
     $stmt->execute([$codigo]);
     $row = $stmt->fetch() ?: ['nivel_sup_warn' => 25, 'nivel_sup_crit' => 15, 'nivel_inf_warn' => 25, 'nivel_inf_crit' => 15];
@@ -16,7 +17,8 @@ if ($action === 'status') {
     $user   = session_cliente();
     $codigo = intval($_GET['codigo'] ?? 0);
     if (!$codigo) json_out(['error' => 'Código inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'status');
+    require_plano($codigo, 'status');
 
     // ── Verificar tipo de hardware ────────────────────────────────────────────
     $hwStmt = db()->prepare('SELECT tipo_hardware FROM aq_condominio_sistemas WHERE sistema_codigo = ? LIMIT 1');
@@ -149,7 +151,8 @@ if ($action === 'dashboard') {
     $user   = session_cliente();
     $codigo = intval($_GET['codigo'] ?? 0);
     if (!$codigo) json_out(['error' => 'Código inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'dashboard');
+    require_plano($codigo, 'status');
 
     $hwStmt = db()->prepare('SELECT tipo_hardware FROM aq_condominio_sistemas WHERE sistema_codigo = ? LIMIT 1');
     $hwStmt->execute([$codigo]);
@@ -201,7 +204,8 @@ if ($action === 'consumo_mcx') {
     $user   = session_cliente();
     $codigo = intval($_GET['codigo'] ?? 0);
     if (!$codigo) json_out(['error' => 'Código inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'consumo');
+    require_plano($codigo, 'consumo');
 
     // Busca configuração do dispositivo
     $devStmt = db()->prepare("
@@ -379,8 +383,9 @@ if ($action === 'sistema_config') {
     $hw = $hwStmt->fetchColumn() ?: 'monitron';
 
     if ($hw === 'mcx30' || $hw === 'mdr') {
-        // MCX/MDR: configuração vem de mcx_dispositivos (acesso básico ao sistema)
-        require_perm($user, $codigo);
+        // MCX/MDR: configuração vem de mcx_dispositivos
+        require_perm($user, $codigo, 'sistema_config');
+        require_plano($codigo, 'configuracao');
         $stmt = db()->prepare("
             SELECT d.*
             FROM mcx_dispositivos d
@@ -430,7 +435,8 @@ if ($action === 'nivel') {
     $user   = session_cliente();
     $codigo = intval($_GET['codigo'] ?? 0);
     if (!$codigo) json_out(['error' => 'Código inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'nivel');
+    require_plano($codigo, 'nivel');
     $r = monitron('POST', '/nivel', ['codigo' => $codigo], monitron_token());
     json_out($r['ok'] ? $r['data'] : ['error' => 'Erro'], $r['ok'] ? 200 : 502);
 }
@@ -483,7 +489,8 @@ if ($action === 'autonomia_get') {
     $user   = session_cliente();
     $codigo = intval($_GET['codigo'] ?? 0);
     if (!$codigo) json_out(['error' => 'Código inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'autonomia_get');
+    require_plano($codigo, 'autonomia');
 
     // Capacidades e parâmetros configurados
     $stmt = db()->prepare('SELECT capacidade_m3_sup, capacidade_m3_inf, consumo_diario_m3,

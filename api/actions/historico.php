@@ -13,7 +13,7 @@ if ($action === 'nivel_historico') {
     $diffDias = (strtotime($dtfim) - strtotime($dtini)) / 86400;
     if ($diffDias > 92) json_out(['error' => 'Período máximo permitido é 3 meses (92 dias).'], 400);
 
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'nivel');
     require_plano($codigo, 'historico');
 
     $resMin = max(1, intval($body['resolucao'] ?? 5));
@@ -221,7 +221,7 @@ if ($action === 'nivel_historico_mcx') {
     $codigo = intval($_GET['sistema'] ?? 0);
     $dias   = max(1, min(30, intval($_GET['dias'] ?? 7)));
     if (!$codigo) json_out(['error' => 'Sistema inválido'], 400);
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'nivel');
     require_plano($codigo, 'historico');
 
     $pdo   = db();
@@ -280,7 +280,7 @@ if ($action === 'consumo_volume') {
     $tipo   = ($_GET['tipo'] ?? 'sup') === 'inf' ? 'inf' : 'sup';
     if (!$codigo) json_out(['error' => 'Código inválido'], 400);
 
-    require_perm($user, $codigo);
+    require_perm($user, $codigo, 'consumo');
     require_plano($codigo, 'consumo');
 
     $volField  = $tipo === 'inf' ? 'volumeNivelTanqueInferior' : 'volumeNivelTanqueSuperior';

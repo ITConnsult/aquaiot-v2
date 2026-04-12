@@ -1798,6 +1798,7 @@ function renderBombasSimples(bombas){
 async function init(){
   const me=await api('me'); if(!me.logged){location.href='login.php';return;}
   if(me.csrf) _csrfToken=me.csrf;
+  if(me.admin) window._isAdmin = true;
   if(me.demo){
     const b=document.createElement('div');
     b.style.cssText='display:block;width:100%;background:linear-gradient(90deg,#f59e0b,#d97706);color:#1a1a00;font-size:.78rem;font-weight:700;text-align:center;padding:.35rem 1rem;letter-spacing:.04em;';
@@ -1904,6 +1905,27 @@ function planoBloqueadoHTML(labelFeature) {
     <div style="font-size:.7rem;color:rgba(255,255,255,.2)">Entre em contato com a AquaIOT para fazer upgrade</div>
   </div>`;
 }
+function recursoBloqueadoHTML(titulo, subtitulo) {
+  return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.55rem;padding:1.6rem 1rem;background:rgba(0,0,0,.16);border:1px dashed rgba(255,255,255,.1);border-radius:10px;text-align:center">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.28)" stroke-width="1.5"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+    <div style="font-size:.78rem;font-weight:600;color:rgba(255,255,255,.42)">${titulo}</div>
+    <div style="font-size:.68rem;color:rgba(255,255,255,.26);max-width:24rem;line-height:1.35">${subtitulo}</div>
+  </div>`;
+}
+function acaoPermiteCodigo(codigo, acao) {
+  if (window._isAdmin) return true;
+  const p = (window._perfilMap || {})[codigo];
+  if (!p) return false;
+  if ((p.acoes || []).includes('*')) return true;
+  return (p.acoes || []).includes(acao);
+}
+function planoPermiteCodigo(codigo, feature) {
+  if (window._isAdmin) return true;
+  const p = (window._planoMap || {})[codigo];
+  if (!p) return false;
+  if ((p.features || []).includes('*')) return true;
+  return (p.features || []).includes(feature);
+}
 
 let refreshInterval;
 let configSistema = null;
@@ -1983,9 +2005,12 @@ function _updateOvCountdown() {
 
 async function loadOvStatus() {
   try {
-    const handles = _ovSistemas.map(s =>
-      api('status', `&codigo=${s.codigo}`, 8000).then(d => ({ codigo: s.codigo, d })).catch(() => ({ codigo: s.codigo, d: null }))
-    );
+    const handles = _ovSistemas.map(s => {
+      const ok = acaoPermiteCodigo(s.codigo, 'status') && planoPermiteCodigo(s.codigo, 'status');
+      return ok
+        ? api('status', `&codigo=${s.codigo}`, 8000).then(d => ({ codigo: s.codigo, d })).catch(() => ({ codigo: s.codigo, d: null }))
+        : Promise.resolve({ codigo: s.codigo, d: null });
+    });
     const results = await Promise.all(handles);
     results.forEach(({ codigo, d }) => {
       const ss = d?.status_sistema ?? null;
@@ -2105,10 +2130,12 @@ async function loadDashboard(codigo, silent=false){
     planoBadgeEl.style.borderColor = (planoAtual.cor || '#6b8fad') + '55';
     planoBadgeEl.style.display = '';
   }
-  // Carrega thresholds configurados para este sistema (não bloqueia o dashboard)
-  api('alertas_get', `&sistema=${codigo}`, 5000).then(t => {
-    if (t.ok) _alertThresholds = { nivel_sup_warn: t.nivel_sup_warn, nivel_sup_crit: t.nivel_sup_crit, nivel_inf_warn: t.nivel_inf_warn, nivel_inf_crit: t.nivel_inf_crit };
-  }).catch(() => {});
+  const canAlertas = acaoPermiteCodigo(codigo, 'alertas_get') && planoPermiteCodigo(codigo, 'alertas');
+  if (canAlertas) {
+    api('alertas_get', `&sistema=${codigo}`, 5000).then(t => {
+      if (t.ok) _alertThresholds = { nivel_sup_warn: t.nivel_sup_warn, nivel_sup_crit: t.nivel_sup_crit, nivel_inf_warn: t.nivel_inf_warn, nivel_inf_crit: t.nivel_inf_crit };
+    }).catch(() => {});
+  }
   // Reseta estado de alertas ao trocar de sistema para não suprimir alertas válidos
   if (!silent) {
     Object.keys(_alertState).forEach(k => delete _alertState[k]);
@@ -2121,12 +2148,23 @@ async function loadDashboard(codigo, silent=false){
     const lo=document.getElementById('loadingOverlay');
     lo.classList.remove('fade'); lo.style.opacity='1'; lo.style.pointerEvents='auto';
   }
+  const canStatus = acaoPermiteCodigo(codigo, 'status') && planoPermiteCodigo(codigo, 'status');
+  const canDashboard = acaoPermiteCodigo(codigo, 'dashboard') && planoPermiteCodigo(codigo, 'status');
+  const canEventos = acaoPermiteCodigo(codigo, 'eventos') && planoPermiteCodigo(codigo, 'eventos');
+  const mc = document.getElementById('mainContent');
+  if (mc) {
+    let g = document.getElementById('dashPermGate');
+    if (!g) { g = document.createElement('div'); g.id = 'dashPermGate'; mc.insertBefore(g, mc.firstChild); }
+    if (!canStatus && !window._isAdmin) {
+      g.innerHTML = recursoBloqueadoHTML('Monitoramento em tempo real', 'O seu perfil ou o plano do condomínio não inclui a leitura de status. Contacte o administrador ou a AquaIOT.');
+      g.style.display = 'block';
+    } else { g.innerHTML = ''; g.style.display = 'none'; }
+  }
   try{
-    // Fase rápida: status + dashboard + eventos (~<1s)
     const [sRes,dRes,eRes]=await Promise.all([
-      api('status',`&codigo=${codigo}`),
-      api('dashboard',`&codigo=${codigo}`),
-      api('eventos',`&codigo=${codigo}`),
+      canStatus ? api('status',`&codigo=${codigo}`) : Promise.resolve(null),
+      canDashboard ? api('dashboard',`&codigo=${codigo}`) : Promise.resolve({ _noPerm: true }),
+      canEventos ? api('eventos',`&codigo=${codigo}`) : Promise.resolve({ _noPerm: true }),
     ]);
     lastStatusData = sRes;
     if (sRes?.status_sistema) {
@@ -2134,9 +2172,9 @@ async function loadDashboard(codigo, silent=false){
       const chip = document.getElementById('staleChip');
       if (chip) chip.style.display = 'none';
     }
-    try{renderStatus(sRes);}catch(e){console.error('renderStatus',e);}
-    try{renderDashboard(dRes);}catch(e){console.error('renderDashboard',e);}
-    try{renderEventos(eRes);}catch(e){console.error('renderEventos',e);}
+    try{ if (sRes) renderStatus(sRes); }catch(e){console.error('renderStatus',e);}
+    try{ renderDashboard(canDashboard ? dRes : { _noPerm: true }); }catch(e){console.error('renderDashboard',e);}
+    try{ renderEventos(canEventos ? eRes : { _noPerm: true }); }catch(e){console.error('renderEventos',e);}
   }catch(e){console.error(e);}
   if(!silent){
     document.getElementById('mainContent').style.display='grid';
@@ -2149,11 +2187,16 @@ async function loadDashboard(codigo, silent=false){
   if(_bgCtrl) _bgCtrl.abort();
   _bgCtrl = new AbortController();
   const bgSig = _bgCtrl.signal;
+  const canCfg = acaoPermiteCodigo(codigo, 'sistema_config') && planoPermiteCodigo(codigo, 'configuracao');
+  const canVol = acaoPermiteCodigo(codigo, 'consumo') && planoPermiteCodigo(codigo, 'consumo');
+  const canAut = acaoPermiteCodigo(codigo, 'autonomia_get') && planoPermiteCodigo(codigo, 'autonomia');
+  const cardAut = document.getElementById('cardAutonomia');
+  if (cardAut) cardAut.style.display = canAut ? '' : 'none';
   Promise.all([
-    api('sistema_config',`&codigo=${codigo}`,8000,bgSig),
-    api('consumo_volume',`&codigo=${codigo}&tipo=sup`,14000,bgSig),
-    api('consumo_volume',`&codigo=${codigo}&tipo=inf`,14000,bgSig),
-    api('autonomia_get',`&codigo=${codigo}`,10000,bgSig),
+    canCfg ? api('sistema_config',`&codigo=${codigo}`,8000,bgSig) : Promise.resolve(null),
+    canVol ? api('consumo_volume',`&codigo=${codigo}&tipo=sup`,14000,bgSig) : Promise.resolve({ _noPerm: true }),
+    canVol ? api('consumo_volume',`&codigo=${codigo}&tipo=inf`,14000,bgSig) : Promise.resolve({ _noPerm: true }),
+    canAut ? api('autonomia_get',`&codigo=${codigo}`,10000,bgSig) : Promise.resolve({ ok: false }),
   ]).then(([cfgRes,cSup,cInf,autRes])=>{
     if(bgSig.aborted) return;
     const cfg = cfgRes.config_sistema ?? null;
@@ -2280,7 +2323,8 @@ function renderStatus(data){
 
   // WAN pill — busca status da internet do MikroTik vinculado (fire-and-forget)
   const _wanCodigo = document.getElementById('sysSelect')?.value;
-  if (_wanCodigo) api('rede_wan',`&codigo=${_wanCodigo}`).then(wan => {
+  const _wanOk = _wanCodigo && acaoPermiteCodigo(parseInt(_wanCodigo, 10), 'status') && planoPermiteCodigo(parseInt(_wanCodigo, 10), 'status');
+  if (_wanOk) api('rede_wan',`&codigo=${_wanCodigo}`).then(wan => {
     const pill = document.getElementById('wanPill');
     const txt  = document.getElementById('wanText');
     if (!pill || !txt) return;
@@ -2416,9 +2460,14 @@ function renderStatus(data){
 }
 
 function renderDashboard(data){
-  const al=(data?.alarme??[]).filter(a=>a&&a!=='Sem alarme');
   const alEl=document.getElementById('alarmBanner');
   const sysAlEl=document.getElementById('sysAlarm');
+  if (data?._noPerm) {
+    if (alEl) alEl.classList.add('hidden');
+    if (sysAlEl) { sysAlEl.textContent = '—'; sysAlEl.className = 'sf-val'; sysAlEl.style.color = 'var(--muted)'; }
+    return;
+  }
+  const al=(data?.alarme??[]).filter(a=>a&&a!=='Sem alarme');
   if(al.length){
     alEl.classList.remove('hidden');
     document.getElementById('alarmText').textContent=al.join(' \u00b7 ');
@@ -2430,6 +2479,11 @@ function renderDashboard(data){
 }
 
 function renderConsumo(cSup, cInf){
+  if (cSup?._noPerm || cInf?._noPerm) {
+    const charts = document.getElementById('chartsWrap') || document.querySelector('.charts-section');
+    if (charts) charts.innerHTML = recursoBloqueadoHTML('Gráficos de consumo', 'Função não incluída no seu perfil de acesso ou no plano do condomínio.');
+    return;
+  }
   // Plan lock: se qualquer resposta vier com upgrade:true, mostra lock em vez dos gráficos
   if (cSup?.upgrade || cInf?.upgrade) {
     const charts = document.getElementById('chartsWrap') || document.querySelector('.charts-section');
@@ -2475,6 +2529,11 @@ function renderConsumo(cSup, cInf){
 
 function renderEventos(data){
   const list=document.getElementById('evList');
+  if (data?._noPerm) {
+    if (list) list.innerHTML = recursoBloqueadoHTML('Eventos recentes', 'Sem permissão no perfil ou no plano para listar eventos.');
+    const evBadgeEl = document.getElementById('evBadge'); if (evBadgeEl) evBadgeEl.textContent = '—';
+    return;
+  }
   if (data?.upgrade) {
     if (list) list.innerHTML = planoBloqueadoHTML('Eventos');
     return;

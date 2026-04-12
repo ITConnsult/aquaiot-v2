@@ -7,18 +7,28 @@ let _redeClientes     = [];
 let _redeRefreshTimer = null;
 let _redeSistemas     = []; // sistemas disponíveis para vincular
 
-// ── Carrega e renderiza todos os dispositivos ────────────────────────
+// ── Carrega e renderiza todos os dispositivos (aba Rede + card na Visão geral) ─
 async function loadRede() {
-  const grid = document.getElementById('redeGrid');
-  grid.innerHTML = '<div class="empty" style="grid-column:1/-1;padding:2rem 0"><span class="spinner"></span> Carregando...</div>';
+  const grids = ['redeGrid', 'redeVgGrid'].map(id => document.getElementById(id)).filter(Boolean);
+  if (!grids.length) return;
+
+  const loadingHtml = '<div class="empty" style="grid-column:1/-1;padding:1.25rem 0"><span class="spinner"></span> <span style="color:var(--txt3);font-size:.78rem">Carregando rede…</span></div>';
+  grids.forEach(g => { g.innerHTML = loadingHtml; });
 
   const devRes = await api('rede_dispositivos_listar');
   _redeDispositivos = devRes?.dispositivos ?? [];
   _redeSistemas     = []; // carregado sob demanda ao abrir o modal
 
+  const emptyHtmlMain = '<div class="empty" style="grid-column:1/-1;padding:3rem 0">Nenhum dispositivo cadastrado.<br><small style="color:var(--txt3)">Clique em "+ Adicionar dispositivo" para começar.</small></div>';
+  const emptyHtmlVg = '<div class="empty" style="padding:1.2rem 0;text-align:center;font-size:.75rem;color:var(--txt3)">Nenhum dispositivo. <button type="button" class="btn btn-outline" style="margin-top:.5rem;padding:.25rem .6rem;font-size:.72rem" onclick="switchTab(\'rede\')">Abrir aba Rede</button></div>';
+
   if (!_redeDispositivos.length) {
-    grid.innerHTML = '<div class="empty" style="grid-column:1/-1;padding:3rem 0">Nenhum dispositivo cadastrado.<br><small style="color:var(--txt3)">Clique em "+ Adicionar dispositivo" para começar.</small></div>';
-    document.getElementById('sbBadgeRede').style.display = 'none';
+    const main = document.getElementById('redeGrid');
+    const vg = document.getElementById('redeVgGrid');
+    if (main) main.innerHTML = emptyHtmlMain;
+    if (vg) vg.innerHTML = emptyHtmlVg;
+    const badge = document.getElementById('sbBadgeRede');
+    if (badge) badge.style.display = 'none';
     return;
   }
 
@@ -31,17 +41,22 @@ async function loadRede() {
   // Conta offline para badge no sidebar (apenas ativos)
   const offline = statusList.filter(s => s && s.wan_status === 0).length;
   const badge = document.getElementById('sbBadgeRede');
-  if (offline > 0) {
-    badge.textContent = offline;
-    badge.style.display = '';
-    badge.style.background = 'var(--red)';
-  } else {
-    badge.style.display = 'none';
+  if (badge) {
+    if (offline > 0) {
+      badge.textContent = offline;
+      badge.style.display = '';
+      badge.style.background = 'var(--red)';
+    } else {
+      badge.style.display = 'none';
+    }
   }
 
-  grid.innerHTML = '';
-  _redeDispositivos.forEach((dev, i) => {
-    grid.appendChild(renderRedeCard(dev, statusList[i]));
+  grids.forEach((grid, gi) => {
+    grid.innerHTML = '';
+    _redeDispositivos.forEach((dev, i) => {
+      const card = renderRedeCard(dev, statusList[i]);
+      grid.appendChild(gi === 0 ? card : card.cloneNode(true));
+    });
   });
 }
 
@@ -522,6 +537,9 @@ async function excluirBackupRede(id) {
       _redeRefreshTimer = setInterval(loadRede, 60000);
     } else {
       clearInterval(_redeRefreshTimer);
+      if (n === 'visaogeral') {
+        loadRede().catch(() => {});
+      }
     }
   };
 })();

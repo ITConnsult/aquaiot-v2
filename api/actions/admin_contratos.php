@@ -380,6 +380,7 @@ const FEATURES_CATALOGO = [
     ['slug' => 'consumo',       'label' => 'Gráficos de consumo',       'categoria' => 'Monitoramento'],
     ['slug' => 'eventos',       'label' => 'Timeline de eventos',       'categoria' => 'Monitoramento'],
     ['slug' => 'historico',     'label' => 'Histórico (até 3 meses)',   'categoria' => 'Monitoramento'],
+    ['slug' => 'autonomia',     'label' => 'Autonomia hídrica',         'categoria' => 'Monitoramento'],
     ['slug' => 'push',          'label' => 'Notificações push',         'categoria' => 'Monitoramento'],
     ['slug' => 'configuracao',  'label' => 'Configuração do sistema',   'categoria' => 'Configuração'],
     ['slug' => 'io_config',     'label' => 'Labels de bombas/sensores', 'categoria' => 'Configuração'],

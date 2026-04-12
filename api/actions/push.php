@@ -20,7 +20,10 @@ if ($action === 'push_subscribe') {
     $ua        = substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255);
     $sistCod   = (int)($input['sistema_codigo'] ?? 0) ?: null;
 
-    if ($sistCod) require_plano($sistCod, 'push');
+    if ($sistCod) {
+        require_perm($user, $sistCod, 'push_subscribe');
+        require_plano($sistCod, 'push');
+    }
 
     $pdo = db();
 

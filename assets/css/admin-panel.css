@@ -101,6 +101,7 @@ body{background:rgba(5,11,22,.80);color:var(--txt);font-family:'Inter',sans-seri
 .kpi-val.blue{color:var(--cyan)}.kpi-val.green{color:var(--green)}.kpi-val.amber{color:var(--amber)}.kpi-val.purple{color:var(--purple)}
 .kpi-val.sm{font-size:1.15rem;letter-spacing:-.02em}
 .kpi-delta{font-size:.68rem;color:var(--txt2);margin-top:.4rem}
+.kpi-sub{font-size:.6rem;color:var(--txt3);margin-top:.32rem;line-height:1.45;max-height:5.2rem;overflow-y:auto}
 
 /* PANEL */
 .panel{background:var(--card);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--rim2);border-radius:10px;overflow:hidden;margin-bottom:1rem}

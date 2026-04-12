@@ -7,7 +7,7 @@ if (!defined('AQV2_BASE_CSS_VER')) {
     define('AQV2_BASE_CSS_VER', '3');
 }
 if (!defined('AQV2_ADMIN_ASSETS_VER')) {
-    define('AQV2_ADMIN_ASSETS_VER', '12');
+    define('AQV2_ADMIN_ASSETS_VER', '15');
 }
 if (!defined('AQV2_VENDOR_VER')) {
     define('AQV2_VENDOR_VER', '2');

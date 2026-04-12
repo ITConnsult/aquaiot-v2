@@ -31,6 +31,7 @@ const VG_CARDS = [
   { id:'kpi-sistemas-status',   label:'Sistemas Online',           defW:4,  defH:3,  defX:8,  defY:28 },
   // Calendário
   { id:'calendario-vencimentos',label:'Calendário de Vencimentos', defW:12, defH:10, defX:0,  defY:31 },
+  { id:'rede-dispositivos',      label:'Monitoramento de Rede',     defW:12, defH:8,  defX:0,  defY:41 },
 ];
 
 let _vgGrid        = null;     // instância GridStack
@@ -46,6 +47,18 @@ function vgDefaultLayout() {
   return VG_CARDS.map(c => ({
     id: c.id, x: c.defX, y: c.defY, w: c.defW, h: c.defH,
   }));
+}
+
+/** Garante que cards novos (ex.: rede) entram em layouts gravados antes da sua existência. */
+function vgMergeSavedItems(items) {
+  if (!items?.length) return items;
+  const byId = new Map(items.map(it => [it.id, it]));
+  VG_CARDS.forEach(c => {
+    if (!byId.has(c.id)) {
+      byId.set(c.id, { id: c.id, x: c.defX, y: c.defY, w: c.defW, h: c.defH });
+    }
+  });
+  return [...byId.values()];
 }
 
 // ── Inicialização ─────────────────────────────────────────────────────────────
@@ -69,6 +82,10 @@ async function vgInit() {
 
   // Carrega o layout da view padrão
   await vgSwitchView('_default', true);
+
+  if (typeof loadRede === 'function') {
+    loadRede().catch(() => {});
+  }
 }
 
 // ── Carrega lista de views do servidor ───────────────────────────────────────
@@ -122,7 +139,7 @@ async function vgSwitchView(nome, skipUiUpdate = false) {
   const saved = d?.layout;
 
   if (saved) {
-    if (saved.items?.length) _vgGrid.load(saved.items, false);
+    if (saved.items?.length) _vgGrid.load(vgMergeSavedItems(saved.items), false);
     (saved._hidden || []).forEach(id => { _vgHidden.add(id); _vgHideCard(id); });
   } else {
     _vgGrid.load(vgDefaultLayout(), false);

@@ -9,6 +9,7 @@
 # Logs
 /error_log
 api/error_log
+api/error_log.*
 *.log
 
 # Env e segredos — NUNCA versionar

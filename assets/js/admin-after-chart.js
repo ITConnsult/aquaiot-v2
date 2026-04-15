@@ -407,6 +407,14 @@ function scRenderPoliticasTable() {
     return;
   }
 
+  // Resposta sem chaves (API/OPcache antigo, JSON inválido parcial, ou cache intermedário): não deixar o bloco invisível sem explicação
+  if (_scPoliticasTabelaOk === undefined && !_scPoliticasCache.length) {
+    sec.style.display = '';
+    if (btnPol) btnPol.style.display = 'none';
+    tb.innerHTML = '<tr><td colspan="6" style="padding:.45rem;font-size:.62rem;color:var(--txt3);line-height:1.35">O painel não recebeu o estado das políticas por tipo (<code>alertas_politicas_tabela_ok</code> / <code>alertas_politicas_efetivas</code>). Faça <strong>Ctrl+F5</strong>, confirme o deploy de <code>api/actions/admin_config.php</code> e <code>assets/js/admin-after-chart.js</code> em produção e, se usar OPcache PHP, reinicie o PHP-FPM ou invalide a cache após deploy.</td></tr>';
+    return;
+  }
+
   sec.style.display = 'none';
 }
 
@@ -425,7 +433,15 @@ function scPopulatePoliticasFromApi(d) {
       document.getElementById('sc_al_def_inf_crit').value = def.nivel_inf_crit ?? 15;
     }
   }
-  _scPoliticasTabelaOk = d.alertas_politicas_tabela_ok;
+  let tOk = d.alertas_politicas_tabela_ok;
+  if (tOk !== true && tOk !== false) {
+    if (tOk === 1 || tOk === '1') {
+      tOk = true;
+    } elseif (tOk === 0 || tOk === '0') {
+      tOk = false;
+    }
+  }
+  _scPoliticasTabelaOk = tOk;
   const pol = d.alertas_politicas_efetivas;
   _scPoliticasCache = Array.isArray(pol) ? pol.slice() : [];
   scRenderPoliticasTable();

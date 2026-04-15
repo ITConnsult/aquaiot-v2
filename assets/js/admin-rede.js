@@ -10,8 +10,6 @@ let _redeSistemas     = []; // sistemas disponíveis para vincular
 // ── Carrega e renderiza todos os dispositivos (aba Rede + card na Visão geral) ─
 async function loadRede() {
   const grids = ['redeGrid', 'redeVgGrid'].map(id => document.getElementById(id)).filter(Boolean);
-  if (!grids.length) return;
-
   const loadingHtml = '<div class="empty" style="grid-column:1/-1;padding:1.25rem 0"><span class="spinner"></span> <span style="color:var(--txt3);font-size:.78rem">Carregando rede…</span></div>';
   grids.forEach(g => { g.innerHTML = loadingHtml; });
 
@@ -29,6 +27,9 @@ async function loadRede() {
     if (vg) vg.innerHTML = emptyHtmlVg;
     const badge = document.getElementById('sbBadgeRede');
     if (badge) badge.style.display = 'none';
+    if (!grids.length && typeof toast === 'function') {
+      toast('Área de rede (aba ou card na Visão Geral) não está no DOM — use Personalizar → Resetar padrão e Salvar, ou recarregue a página.', 'err');
+    }
     return;
   }
 
@@ -49,6 +50,13 @@ async function loadRede() {
     } else {
       badge.style.display = 'none';
     }
+  }
+
+  if (!grids.length) {
+    if (typeof toast === 'function') {
+      toast('Card «Monitoramento de Rede» não encontrado na página (layout pode ter removido o bloco). Visão Geral → Personalizar → Resetar padrão → Salvar, ou abra a aba Rede.', 'err');
+    }
+    return;
   }
 
   grids.forEach((grid, gi) => {

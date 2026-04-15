@@ -2287,21 +2287,26 @@ async function loadContratosVG() {
 // ── API MONITRON (Visão Geral) ────────────────────────────────────────────────
 async function loadMonitronApiCard() {
   const root = document.getElementById('monitronApiCardRoot');
-  if (!root) return;
   const badge = document.getElementById('monApiBadge');
   const meta = document.getElementById('monApiMeta');
   const statusLine = document.getElementById('monApiStatusLine');
   const latLine = document.getElementById('monApiLatencyLine');
   const list = document.getElementById('monApiOutagesList');
-  if (!list) return;
+  const hasUi = !!(root || list);
   try {
     const d = await api('admin_monitron_api_health');
+    if (!hasUi) {
+      if (typeof toast === 'function') {
+        toast('Card «API Monitron» não está na página (layout pode ter removido o bloco). Visão Geral → Personalizar → Resetar padrão → Salvar.', 'err');
+      }
+      return;
+    }
     if (!d || d.error) {
       if (badge) { badge.textContent = 'Erro'; badge.style.cssText = 'background:rgba(239,68,68,.12);color:#f87171;border-color:rgba(239,68,68,.25)'; }
       if (statusLine) statusLine.textContent = d && d.error ? String(d.error) : 'Sem resposta';
       if (latLine) latLine.textContent = '';
       if (meta) meta.textContent = '';
-      list.innerHTML = '<div style="color:var(--txt3);padding:.4rem 0">Não foi possível obter o estado da API.</div>';
+      if (list) list.innerHTML = '<div style="color:var(--txt3);padding:.4rem 0">Não foi possível obter o estado da API.</div>';
       return;
     }
     const online = d.status === 'online';
@@ -2324,6 +2329,7 @@ async function loadMonitronApiCard() {
       meta.textContent = (d.cached ? 'Cache · ' : '') + `Última verificação (UTC): ${chk}`;
     }
     const outs = Array.isArray(d.outages) ? d.outages : [];
+    if (!list) return;
     if (!outs.length) {
       list.innerHTML = '<div style="color:var(--txt3);padding:.35rem 0">Nenhuma queda registada neste histórico.</div>';
       return;
@@ -2362,7 +2368,7 @@ async function loadMonitronApiCard() {
       </div>`;
     }).join('') + '</div>';
   } catch (e) {
-    list.innerHTML = '<div style="color:var(--txt3)">Erro ao carregar.</div>';
+    if (list) list.innerHTML = '<div style="color:var(--txt3)">Erro ao carregar.</div>';
   }
 }
 

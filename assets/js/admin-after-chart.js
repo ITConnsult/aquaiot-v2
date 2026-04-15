@@ -437,7 +437,7 @@ function scPopulatePoliticasFromApi(d) {
   if (tOk !== true && tOk !== false) {
     if (tOk === 1 || tOk === '1') {
       tOk = true;
-    } elseif (tOk === 0 || tOk === '0') {
+    } else if (tOk === 0 || tOk === '0') {
       tOk = false;
     }
   }

@@ -313,6 +313,184 @@ async function salvarCondSistemas() {
 
 // ── MODAL CONFIGURAR SISTEMA (unificado) ────────────────────────────────────
 let _scCodigo = 0;
+let _scPoliticasCache = [];
+
+const SC_ALERTA_TIPO_LABELS = {
+  wan_offline: 'Internet offline (WAN)',
+  dados_sem_retorno: 'Sem dados (API)',
+  dados_congelados: 'Dados congelados',
+  sup_transbordo: 'Transbordo superior',
+  inf_transbordo: 'Transbordo inferior',
+  sup_ultrapassagem: 'Ultrapassagem sup.',
+  sup_critico: 'Nível crítico sup.',
+  sup_aviso: 'Aviso sup.',
+  inf_ultrapassagem: 'Ultrapassagem inf.',
+  inf_critico: 'Nível crítico inf.',
+  inf_aviso: 'Aviso inf.',
+  vazamento_noturno: 'Vazamento noturno',
+  consumo_anomalo_diario: 'Consumo anômalo (dia)',
+  bomba0_surto: 'Bomba 1 — surto', bomba0_falha: 'Bomba 1 — falha',
+  bomba1_surto: 'Bomba 2 — surto', bomba1_falha: 'Bomba 2 — falha',
+  bomba2_surto: 'Bomba 3 — surto', bomba2_falha: 'Bomba 3 — falha',
+};
+
+/** Resposta admin_alertas_get: true = tabela aq_alertas_politica existe; false = migrar BD */
+let _scPoliticasTabelaOk;
+
+function scPoliticaRowSetDisabled(tr, dis) {
+  tr.querySelectorAll('input[type="checkbox"],input[type="number"]').forEach(el => {
+    if (el.classList.contains('sc_al_pol_herda')) return;
+    el.disabled = !!dis;
+  });
+  const sub = tr.nextElementSibling;
+  if (sub && sub.classList && sub.classList.contains('sc_al_pol_tpl_row')) {
+    sub.querySelectorAll('input.sc_al_pol_tit_tpl,textarea.sc_al_pol_corpo_tpl').forEach(el => { el.disabled = !!dis; });
+  }
+}
+
+function scRenderPoliticasTable() {
+  const tb = document.getElementById('sc_al_pol_tbody');
+  const sec = document.getElementById('sc_al_politicas_section');
+  const btnPol = document.getElementById('scBtnSalvarPoliticas');
+  if (!tb || !sec) return;
+  tb.innerHTML = '';
+  if (btnPol) btnPol.style.display = '';
+
+  if (_scPoliticasCache.length) {
+    sec.style.display = '';
+    _scPoliticasCache.forEach(row => {
+    const tr = document.createElement('tr');
+    tr.className = 'sc_al_pol_main';
+    tr.dataset.tipo = row.tipo;
+    const herda = +row.herda_global === 1;
+    const cdVal = row.cooldown_min != null && row.cooldown_min !== '' ? String(row.cooldown_min) : '';
+    const lab = SC_ALERTA_TIPO_LABELS[row.tipo] || row.tipo;
+    tr.innerHTML = `
+      <td style="padding:.2rem .35rem;font-size:.58rem;color:var(--txt2)">${esc(lab)}</td>
+      <td style="padding:.2rem"><input type="checkbox" class="sc_al_pol_ativo" ${+row.ativo ? 'checked' : ''}></td>
+      <td style="padding:.2rem"><input type="number" class="sc_al_pol_cd" min="0" max="10080" placeholder="—" value="${cdVal}" style="width:52px;font-size:.62rem"></td>
+      <td style="padding:.2rem"><input type="checkbox" class="sc_al_pol_push" ${+row.push_ativo ? 'checked' : ''}></td>
+      <td style="padding:.2rem"><input type="checkbox" class="sc_al_pol_wa" ${+row.whatsapp_ativo ? 'checked' : ''}></td>
+      <td style="padding:.2rem"><input type="checkbox" class="sc_al_pol_herda" ${herda ? 'checked' : ''} title="Herdar modelo global"></td>`;
+    const hInp = tr.querySelector('.sc_al_pol_herda');
+    hInp.addEventListener('change', () => scPoliticaRowSetDisabled(tr, hInp.checked));
+    tb.appendChild(tr);
+    const trTpl = document.createElement('tr');
+    trTpl.className = 'sc_al_pol_tpl_row';
+    trTpl.dataset.tipo = row.tipo;
+    const tdTpl = document.createElement('td');
+    tdTpl.colSpan = 6;
+    tdTpl.style.cssText = 'padding:.15rem .35rem .35rem 1rem;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.12)';
+    tdTpl.innerHTML = `<div style="display:flex;flex-direction:column;gap:.2rem">
+      <input type="text" class="sc_al_pol_tit_tpl" maxlength="200" placeholder="Título opcional (máx. 200)" style="width:100%;font-size:.58rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:4px;padding:.2rem .35rem;color:var(--txt)">
+      <textarea class="sc_al_pol_corpo_tpl" rows="2" maxlength="2000" placeholder="Corpo opcional (máx. 2000). Ex.: {nome} — WAN {offline_min} min" style="width:100%;font-size:.58rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:4px;padding:.25rem .35rem;color:var(--txt);resize:vertical;font-family:inherit"></textarea>
+    </div>`;
+    trTpl.appendChild(tdTpl);
+    trTpl.querySelector('.sc_al_pol_tit_tpl').value = row.titulo_template != null ? String(row.titulo_template) : '';
+    trTpl.querySelector('.sc_al_pol_corpo_tpl').value = row.corpo_template != null ? String(row.corpo_template) : '';
+    tb.appendChild(trTpl);
+    scPoliticaRowSetDisabled(tr, herda);
+    });
+    return;
+  }
+
+  if (_scPoliticasTabelaOk === false) {
+    sec.style.display = '';
+    if (btnPol) btnPol.style.display = 'none';
+    tb.innerHTML = '<tr><td colspan="6" style="padding:.45rem;font-size:.62rem;color:var(--txt3);line-height:1.35">Nesta base de dados a tabela <code style="font-size:.58rem">aq_alertas_politica</code> ainda não existe. No servidor, execute <code style="font-size:.58rem">php deploy/run_alertas_politica_mensagens_migration.php</code> (ou o SQL em <code style="font-size:.58rem">deploy/sql/</code>), depois recarregue o painel (Ctrl+F5).</td></tr>';
+    return;
+  }
+
+  if (_scPoliticasTabelaOk === true && !_scPoliticasCache.length) {
+    sec.style.display = '';
+    tb.innerHTML = '<tr><td colspan="6" style="padding:.45rem;font-size:.62rem;color:var(--txt3)">Não foi possível carregar a lista de políticas. Verifique o log da API ou contacte suporte.</td></tr>';
+    return;
+  }
+
+  sec.style.display = 'none';
+}
+
+function scPopulatePoliticasFromApi(d) {
+  const def = d.alertas_defaults_globais;
+  const det = document.getElementById('sc_al_details_defaults');
+  if (det) {
+    if (!def) {
+      det.style.display = 'none';
+    } else {
+      det.style.display = '';
+      document.getElementById('sc_al_def_cd').value = def.cooldown_min_padrao ?? 30;
+      document.getElementById('sc_al_def_sup_warn').value = def.nivel_sup_warn ?? 25;
+      document.getElementById('sc_al_def_sup_crit').value = def.nivel_sup_crit ?? 15;
+      document.getElementById('sc_al_def_inf_warn').value = def.nivel_inf_warn ?? 25;
+      document.getElementById('sc_al_def_inf_crit').value = def.nivel_inf_crit ?? 15;
+    }
+  }
+  _scPoliticasTabelaOk = d.alertas_politicas_tabela_ok;
+  const pol = d.alertas_politicas_efetivas;
+  _scPoliticasCache = Array.isArray(pol) ? pol.slice() : [];
+  scRenderPoliticasTable();
+}
+
+async function scSalvarAlertasDefaultsGlobais() {
+  const supcw = parseInt(document.getElementById('sc_al_def_sup_warn').value, 10);
+  const supcc = parseInt(document.getElementById('sc_al_def_sup_crit').value, 10);
+  const infw = parseInt(document.getElementById('sc_al_def_inf_warn').value, 10);
+  const infc = parseInt(document.getElementById('sc_al_def_inf_crit').value, 10);
+  if (supcc >= supcw) return toast('Crítico sup. deve ser menor que aviso sup.', 'err');
+  if (infc >= infw) return toast('Crítico inf. deve ser menor que aviso inf.', 'err');
+  const btn = document.getElementById('scBtnSalvarAlertasDefaults');
+  btn.disabled = true; btn.textContent = '…';
+  const r = await post('admin_alertas_defaults_save', {
+    cooldown_min_padrao: parseInt(document.getElementById('sc_al_def_cd').value, 10) || 0,
+    nivel_sup_warn: supcw, nivel_sup_crit: supcc,
+    nivel_inf_warn: infw, nivel_inf_crit: infc,
+  });
+  btn.disabled = false; btn.textContent = 'Salvar padrões globais';
+  if (r.ok) toast('Padrões globais salvos', 'ok');
+  else toast(r.error || 'Erro', 'err');
+}
+
+async function scSalvarPoliticasAlertas() {
+  const codigo = _scCodigo;
+  const tb = document.getElementById('sc_al_pol_tbody');
+  if (!tb) return;
+  const politicas = [];
+  tb.querySelectorAll('tr.sc_al_pol_main[data-tipo]').forEach(tr => {
+    const tipo = tr.dataset.tipo;
+    const herda = tr.querySelector('.sc_al_pol_herda')?.checked;
+    if (herda) {
+      politicas.push({ tipo, herda_global: 1 });
+      return;
+    }
+    const cdIn = tr.querySelector('.sc_al_pol_cd');
+    const cdRaw = (cdIn && cdIn.value !== '') ? parseInt(cdIn.value, 10) : null;
+    const sub = tr.nextElementSibling;
+    let titulo_template = '';
+    let corpo_template = '';
+    if (sub && sub.classList.contains('sc_al_pol_tpl_row')) {
+      titulo_template = sub.querySelector('.sc_al_pol_tit_tpl')?.value?.trim() ?? '';
+      corpo_template = sub.querySelector('.sc_al_pol_corpo_tpl')?.value?.trim() ?? '';
+    }
+    politicas.push({
+      tipo,
+      ativo: tr.querySelector('.sc_al_pol_ativo')?.checked ? 1 : 0,
+      cooldown_min: cdRaw === null || Number.isNaN(cdRaw) ? null : cdRaw,
+      push_ativo: tr.querySelector('.sc_al_pol_push')?.checked ? 1 : 0,
+      whatsapp_ativo: tr.querySelector('.sc_al_pol_wa')?.checked ? 1 : 0,
+      titulo_template,
+      corpo_template,
+    });
+  });
+  const btn = document.getElementById('scBtnSalvarPoliticas');
+  btn.disabled = true; btn.textContent = '…';
+  const r = await post('admin_alertas_politicas_save', { sistema_codigo: codigo, politicas });
+  btn.disabled = false; btn.textContent = 'Salvar políticas deste sistema';
+  if (r.ok) {
+    toast('Políticas salvas', 'ok');
+    const d = await api(`admin_alertas_get&sistema=${codigo}`);
+    if (d && !d.error) scPopulatePoliticasFromApi(d);
+  } else toast(r.error || 'Erro', 'err');
+}
 
 function scSwitchTab(t) {
   ['geral','alertas','mcx','ficha'].forEach(n => {
@@ -372,6 +550,15 @@ async function openSistemaConfig(codigo, tab) {
   scSwitchTab(tab);
   openModal('modalSistemaConfig');
 
+  _scPoliticasCache = [];
+  _scPoliticasTabelaOk = undefined;
+  const tbPol = document.getElementById('sc_al_pol_tbody');
+  if (tbPol) tbPol.innerHTML = '';
+  const secPol = document.getElementById('sc_al_politicas_section');
+  if (secPol) secPol.style.display = 'none';
+  const detDef = document.getElementById('sc_al_details_defaults');
+  if (detDef) detDef.style.display = 'none';
+
   // Load all data in parallel (fire & forget — populate fields when ready)
   api(`admin_alertas_get&sistema=${codigo}`).then(d => {
     if (!d || d.error) return;
@@ -396,6 +583,7 @@ async function openSistemaConfig(codigo, tab) {
     document.getElementById('sc_al_consumo_diario').value    = d.consumo_diario_m3   ?? '';
     document.getElementById('sc_al_aut_aviso').value         = d.autonomia_aviso_h   ?? 12;
     document.getElementById('sc_al_aut_critico').value       = d.autonomia_critico_h ?? 6;
+    scPopulatePoliticasFromApi(d);
   }).catch(() => {});
 
   if (isMcx) {
@@ -1031,16 +1219,23 @@ async function buscarAlertasHistorico() {
 function renderHAlertKpis(d) {
   const kpiEl = document.getElementById('hAlertKpis');
   const TIPO_LABELS = {
-    sup_critico:'Sup Crítico', sup_aviso:'Sup Aviso', inf_critico:'Inf Crítico', inf_aviso:'Inf Aviso',
+    sup_critico:'Sup Crítico', sup_aviso:'Sup abaixo do mínimo', sup_ultrapassagem:'Sup >100%',
+    inf_critico:'Inf Crítico', inf_aviso:'Inf abaixo do mínimo', inf_ultrapassagem:'Inf >100%',
     sup_transbordo:'Sup Transbordo', inf_transbordo:'Inf Transbordo',
     vazamento_noturno:'Vazamento Noturno', consumo_anomalo_diario:'Consumo Anômalo',
     dados_sem_retorno:'Sem Retorno', dados_congelados:'Dados Congelados',
     wan_offline:'WAN Offline',
   };
+  const topTipoLbl = (t) => {
+    if (!t) return '—';
+    if (t.startsWith('bomba') && t.endsWith('_falha')) return 'Bomba Falha';
+    if (t.startsWith('bomba') && t.endsWith('_surto')) return 'Bomba Surto';
+    return TIPO_LABELS[t] || t;
+  };
   const kpis = [
     { label:'Total', val: d.total, color:'var(--cyan)' },
     { label:'Não visualizados', val: d.nao_vis, color: d.nao_vis > 0 ? 'var(--yellow)' : 'var(--txt3)' },
-    { label:'Tipo mais frequente', val: TIPO_LABELS[d.top_tipo] || d.top_tipo || '—', color:'var(--txt)' },
+    { label:'Tipo mais frequente', val: topTipoLbl(d.top_tipo), color:'var(--txt)' },
     { label:'Sistema mais crítico', val: d.top_sis || '—', color:'var(--txt)', small: true },
   ];
   kpiEl.innerHTML = kpis.map(k => `
@@ -1053,9 +1248,11 @@ function renderHAlertKpis(d) {
 function _hAlertTipoBadge(tipo) {
   const map = {
     sup_critico:          { label:'Sup Crítico',       bg:'rgba(255,50,50,.18)',    color:'#ff6b6b' },
-    sup_aviso:            { label:'Sup Aviso',          bg:'rgba(255,180,0,.18)',    color:'#ffc107' },
+    sup_aviso:            { label:'Sup abaixo mín.',  bg:'rgba(255,180,0,.18)',    color:'#ffc107' },
+    sup_ultrapassagem:    { label:'Sup >100%',        bg:'rgba(0,120,255,.22)',    color:'#5bc0ff' },
     inf_critico:          { label:'Inf Crítico',        bg:'rgba(255,50,50,.18)',    color:'#ff6b6b' },
-    inf_aviso:            { label:'Inf Aviso',          bg:'rgba(255,180,0,.18)',    color:'#ffc107' },
+    inf_aviso:            { label:'Inf abaixo mín.',    bg:'rgba(255,180,0,.18)',    color:'#ffc107' },
+    inf_ultrapassagem:    { label:'Inf >100%',          bg:'rgba(0,120,255,.22)',    color:'#5bc0ff' },
     sup_transbordo:       { label:'Transbordo Sup',     bg:'rgba(0,120,255,.18)',    color:'#5bc0ff' },
     inf_transbordo:       { label:'Transbordo Inf',     bg:'rgba(0,120,255,.18)',    color:'#5bc0ff' },
     vazamento_noturno:    { label:'Vazamento Noturno',  bg:'rgba(0,220,180,.15)',    color:'#00dca0' },

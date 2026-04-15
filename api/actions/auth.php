@@ -51,6 +51,61 @@ if ($action === 'me') {
     json_out(['logged' => true, 'nome' => $_SESSION['aq_nome'], 'admin' => $_SESSION['aq_admin'], 'vendedor' => (bool)($_SESSION['aq_vendedor'] ?? false), 'demo' => (bool)($_SESSION['aq_demo'] ?? false), 'id' => $_SESSION['aq_id'], 'csrf' => $_SESSION['csrf_token']]);
 }
 
+if ($action === 'cliente_whatsapp_get') {
+    $user = session_cliente();
+    $pdo  = db();
+    $out  = ['schema' => false, 'alertas_whatsapp' => 0, 'telefone_whatsapp' => null];
+    try {
+        $n = (int) $pdo->query("
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aq_clientes'
+              AND COLUMN_NAME IN ('alertas_whatsapp','telefone_whatsapp')
+        ")->fetchColumn();
+        if ($n >= 2) {
+            $out['schema'] = true;
+            $st = $pdo->prepare('SELECT alertas_whatsapp, telefone_whatsapp FROM aq_clientes WHERE id = ? LIMIT 1');
+            $st->execute([$user['id']]);
+            $r = $st->fetch(PDO::FETCH_ASSOC);
+            if ($r) {
+                $out['alertas_whatsapp']   = (int) ($r['alertas_whatsapp'] ?? 0);
+                $out['telefone_whatsapp'] = $r['telefone_whatsapp'] !== null && (string) $r['telefone_whatsapp'] !== ''
+                    ? (string) $r['telefone_whatsapp'] : null;
+            }
+        }
+    } catch (Throwable $e) {
+    }
+    json_out($out);
+}
+
+if ($action === 'cliente_whatsapp_save') {
+    $user = session_cliente();
+    require_not_demo();
+    $pdo = db();
+    try {
+        $n = (int) $pdo->query("
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aq_clientes'
+              AND COLUMN_NAME IN ('alertas_whatsapp','telefone_whatsapp')
+        ")->fetchColumn();
+        if ($n < 2) {
+            json_out(['error' => 'WhatsApp para alertas não está disponível nesta instalação (migração em falta).'], 503);
+        }
+    } catch (Throwable $e) {
+        json_out(['error' => 'Erro ao verificar colunas WhatsApp.'], 503);
+    }
+    $raw = is_string($input['telefone_whatsapp'] ?? null) ? $input['telefone_whatsapp'] : '';
+    $d   = preg_replace('/\D+/', '', $raw);
+    if ($d === '' || strlen($d) < 10) {
+        $pdo->prepare('UPDATE aq_clientes SET alertas_whatsapp = 0, telefone_whatsapp = NULL WHERE id = ?')->execute([$user['id']]);
+    } elseif (strlen($d) > 24) {
+        json_out(['error' => 'Número inválido (máx. 24 dígitos com DDI).'], 400);
+    } else {
+        $pdo->prepare('UPDATE aq_clientes SET alertas_whatsapp = 1, telefone_whatsapp = ? WHERE id = ?')->execute([$d, $user['id']]);
+    }
+    audit_log(['id' => $user['id'], 'nome' => $user['nome']], 'cliente_whatsapp_save', 'cliente', (string) $user['id'], '');
+    json_out(['ok' => true]);
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // PORTAL DO CLIENTE — Sistemas permitidos + dados Monitron
 // ═══════════════════════════════════════════════════════════════════════════

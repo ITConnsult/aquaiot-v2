@@ -1059,6 +1059,11 @@
     <div class="form-grid">
       <div class="form-group"><label>Nome completo *</label><input id="fc_nome" placeholder="João Silva" required></div>
       <div class="form-group"><label>Telefone *</label><input id="fc_tel" placeholder="(48) 99999-9999" required></div>
+      <div class="form-group" id="fc_whatsapp_row" style="grid-column:1/-1">
+        <label>WhatsApp (alertas operacionais)</label>
+        <input id="fc_whatsapp" type="tel" placeholder="5511999999999 (DDI + dígitos; vazio = desativar)" inputmode="numeric" autocomplete="tel">
+        <span style="font-size:.72rem;color:var(--txt3);display:block;margin-top:.35rem">Só dígitos, com DDI. Ao guardar número válido, os alertas por WhatsApp ficam ativos; em branco remove o número e desativa.</span>
+      </div>
       <div class="form-group"><label>Email *</label><input id="fc_email" type="email" placeholder="joao@email.com" required></div>
       <div class="form-group">
         <label>Senha * <span id="fc_senha_hint" style="color:var(--txt3);display:none">(em branco = não alterar)</span></label>
@@ -1586,7 +1591,7 @@
     <!-- Tab bar -->
     <div style="display:flex;border-bottom:1px solid var(--rim);margin-bottom:1.1rem">
       <button class="sc-tab active" id="scTabGeral"   onclick="scSwitchTab('geral')">Geral</button>
-      <button class="sc-tab"        id="scTabAlertas" onclick="scSwitchTab('alertas')">Alertas</button>
+      <button class="sc-tab"        id="scTabAlertas" onclick="scSwitchTab('alertas')">Alertas &amp; canais</button>
       <button class="sc-tab"        id="scTabMcx"     onclick="scSwitchTab('mcx')" style="display:none">MCX/MDR</button>
       <button class="sc-tab"        id="scTabFicha"   onclick="scSwitchTab('ficha')">Ficha</button>
     </div>
@@ -1637,6 +1642,11 @@
 
     <!-- ── TAB ALERTAS ────────────────────────────────────────────────── -->
     <div id="scPaneAlertas" style="display:none;max-height:60vh;overflow-y:auto;padding-right:.2rem">
+
+      <div style="font-size:.62rem;color:var(--txt2);background:rgba(0,180,255,.06);border:1px solid rgba(0,180,255,.2);border-radius:8px;padding:.55rem .65rem;margin-bottom:.65rem;line-height:1.45">
+        <strong style="display:block;margin-bottom:.25rem;font-size:.68rem">Configuração de alertas</strong>
+        <span style="color:var(--txt3)">Abaixo: <strong>limiares e regras</strong> deste sistema (gravar com “Salvar Alertas”). <strong>Padrões globais</strong> = fallback de % e cooldown genérico. <strong>Política por tipo</strong> = intervalo entre <em>disparos</em> do mesmo tipo (push/WhatsApp), ex. WAN offline 120 min — evita repetir WhatsApp a cada minuto do coletor. O valor <code>CRON_ALERTAS_COOLDOWN_MIN</code> no <code>.env</code> só influencia o fallback quando a política deixa o CD em branco; <strong>não substitui</strong> o CD por tipo na grelha.</span>
+      </div>
 
       <!-- Linha 1: Nível Superior + Inferior + Autonomia -->
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.65rem;margin-bottom:.65rem">
@@ -1743,7 +1753,47 @@
         </div>
       </div>
 
-      <div style="display:flex;justify-content:flex-end">
+      <!-- Política por tipo: acima dos padrões globais para ficar visível ao scroll -->
+      <div id="sc_al_politicas_section" style="display:none;margin-top:.85rem;margin-bottom:.45rem;border:1px solid var(--rim);border-radius:8px;padding:.6rem .65rem;background:rgba(0,180,255,.03)">
+        <div style="font-size:.72rem;font-weight:700;margin-bottom:.25rem">Política por tipo (este sistema)</div>
+        <div style="font-size:.58rem;color:var(--txt3);margin-bottom:.45rem"><strong>CD (min)</strong> = tempo mínimo entre dois registos do mesmo tipo (cron + coletor). Vazio = usar legado do script ou cooldown global. <strong>Push / WA</strong> ligam ou cortam só esse canal. “Herdar global” apaga o override e volta ao modelo <code>sistema_codigo=0</code>. <strong>Título / Corpo</strong> (opcional): placeholders <code>{nome}</code> <code>{codigo}</code> <code>{valor}</code>; WAN <code>{offline_min}</code>; sem API <code>{h}</code>; congelados <code>{h}</code> <code>{txt_sup}</code> <code>{txt_inf}</code>; níveis <code>{sup}</code> <code>{inf}</code> <code>{sup_warn}</code> <code>{sup_crit}</code> <code>{inf_warn}</code> <code>{inf_crit}</code>; transbordo <code>{ea1}</code> <code>{ea2}</code> <code>{ea_max_sup}</code> <code>{ea_max_inf}</code> <code>{pct_txt}</code>; vazamento <code>{vazao_lh}</code> <code>{limite_lh}</code>; consumo diário <code>{consumo_hoje}</code> <code>{media_diaria}</code> <code>{fator}</code>; bomba <code>{bomba_nome}</code> <code>{indice}</code>. Vazio = texto padrão do sistema.</div>
+        <div style="overflow-x:auto;max-height:340px;overflow-y:auto;margin-bottom:.5rem">
+          <table style="width:100%;border-collapse:collapse;font-size:.62rem">
+            <thead>
+              <tr style="text-align:left;color:var(--txt3)">
+                <th style="padding:.25rem .35rem">Tipo</th>
+                <th style="padding:.25rem .35rem">Ativo</th>
+                <th style="padding:.25rem .35rem">CD (min)</th>
+                <th style="padding:.25rem .35rem">Push</th>
+                <th style="padding:.25rem .35rem">WA</th>
+                <th style="padding:.25rem .35rem">Herdar</th>
+              </tr>
+            </thead>
+            <tbody id="sc_al_pol_tbody"></tbody>
+          </table>
+        </div>
+        <button type="button" class="btn btn-outline" id="scBtnSalvarPoliticas" onclick="scSalvarPoliticasAlertas()">Salvar políticas deste sistema</button>
+      </div>
+
+      <details id="sc_al_details_defaults" style="margin-top:.85rem;margin-bottom:.45rem;border:1px solid var(--rim);border-radius:8px;padding:.55rem .65rem;background:rgba(255,255,255,.02)">
+        <summary style="cursor:pointer;font-size:.72rem;font-weight:600;color:var(--txt2);user-select:none">Padrões globais da plataforma</summary>
+        <div style="font-size:.58rem;color:var(--txt3);margin:.35rem 0 .5rem">Cooldown quando a política deixa o intervalo em branco. Os % abaixo aplicam-se quando o sistema não tem linha em <code>aq_alertas</code> ou os níveis vêm vazios; valores preenchidos em “Salvar Alertas” têm prioridade. Afeta toda a instalação.</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.45rem;margin-bottom:.5rem">
+          <div><label style="font-size:.6rem;color:var(--txt3)">Cooldown padrão (min)</label>
+            <input type="number" id="sc_al_def_cd" min="0" max="10080" value="30" style="width:100%;font-size:.78rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .45rem;color:var(--txt);outline:none"></div>
+          <div><label style="font-size:.6rem;color:var(--txt3)">Sup. aviso %</label>
+            <input type="number" id="sc_al_def_sup_warn" min="1" max="99" value="25" style="width:100%;font-size:.78rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .45rem;color:var(--txt);outline:none"></div>
+          <div><label style="font-size:.6rem;color:var(--txt3)">Sup. crítico %</label>
+            <input type="number" id="sc_al_def_sup_crit" min="1" max="99" value="15" style="width:100%;font-size:.78rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .45rem;color:var(--txt);outline:none"></div>
+          <div><label style="font-size:.6rem;color:var(--txt3)">Inf. aviso %</label>
+            <input type="number" id="sc_al_def_inf_warn" min="1" max="99" value="25" style="width:100%;font-size:.78rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .45rem;color:var(--txt);outline:none"></div>
+          <div><label style="font-size:.6rem;color:var(--txt3)">Inf. crítico %</label>
+            <input type="number" id="sc_al_def_inf_crit" min="1" max="99" value="15" style="width:100%;font-size:.78rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .45rem;color:var(--txt);outline:none"></div>
+        </div>
+        <button type="button" class="btn btn-outline" id="scBtnSalvarAlertasDefaults" onclick="scSalvarAlertasDefaultsGlobais()">Salvar padrões globais</button>
+      </details>
+
+      <div style="display:flex;justify-content:flex-end;margin-top:.75rem">
         <button class="btn btn-primary" id="scBtnSalvarAlertas" onclick="scSalvarAlertas()">🔔 Salvar Alertas</button>
       </div>
     </div>

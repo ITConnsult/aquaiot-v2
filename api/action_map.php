@@ -8,6 +8,7 @@ declare(strict_types=1);
 $groups = [
     'auth' => [
         'login', 'logout', 'me', 'meus_sistemas', 'cliente_trocar_senha',
+        'cliente_whatsapp_get', 'cliente_whatsapp_save',
         'esqueci_senha', 'verificar_token_reset', 'redefinir_senha',
     ],
     'client' => [
@@ -28,7 +29,7 @@ $groups = [
     'admin_sistemas' => [
         'admin_sistemas_monitron', 'admin_locais', 'admin_permissoes', 'admin_salvar_permissoes',
         'admin_sistema_alterar', 'admin_local_alterar', 'admin_status_all', 'admin_sistema_status',
-        'monitron_status', 'admin_perfis_listar', 'admin_perfil_salvar', 'admin_perfil_excluir',
+        'monitron_status', 'admin_monitron_api_health', 'admin_mqtt_ingest_health', 'admin_perfis_listar', 'admin_perfil_salvar', 'admin_perfil_excluir',
         'admin_scores_get', 'admin_sync_hardware', 'mcx_dispositivo_get', 'mcx_dispositivo_save',
         'admin_sistema_alias_save', 'admin_sistema_ativo_save',
     ],
@@ -36,7 +37,7 @@ $groups = [
         'admin_config_get', 'admin_config_update', 'admin_zerar_bomba', 'admin_calibracao_update',
         'admin_manutencao_get', 'admin_manutencao_configurar', 'admin_backup_salvar',
         'admin_backup_listar', 'admin_backup_restaurar', 'admin_backup_excluir',
-        'admin_io_config_save', 'admin_alertas_get', 'admin_alertas_save', 'admin_alertas_historico',
+        'admin_io_config_save', 'admin_alertas_get', 'admin_alertas_save', 'admin_alertas_defaults_save', 'admin_alertas_politicas_save', 'admin_alertas_historico',
     ],
     'push' => [
         'push_subscribe', 'push_unsubscribe', 'push_status', 'push_test',

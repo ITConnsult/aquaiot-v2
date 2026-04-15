@@ -56,9 +56,19 @@ define('APP_URL',   $_ENV['APP_URL']   ?? 'https://aquaiot.com.br');
 define('APP_ENV',   $_ENV['APP_ENV']   ?? 'production');
 define('MAIL_FROM', $_ENV['MAIL_FROM'] ?? 'noreply@aquaiot.com.br');
 
+/** Fallback (min) quando política e cron não fixam cooldown por tipo. 0 = sem espera só nesses casos; não anula CD em aq_alertas_politica. */
+define('CRON_ALERTAS_COOLDOWN_MIN', max(0, (int)($_ENV['CRON_ALERTAS_COOLDOWN_MIN'] ?? 30)));
+
 // ── PWA — WEB PUSH (VAPID) ────────────────────────────────────
 define('VAPID_PUBLIC_KEY',  $_ENV['VAPID_PUBLIC_KEY']  ?? '');
 define('VAPID_PRIVATE_KEY', $_ENV['VAPID_PRIVATE_KEY'] ?? '');
+
+// ── WHATSAPP (Z-API / futuro Meta) — preferir .env; override opcional em aq_config ──
+define('WHATSAPP_PROVIDER', strtolower(trim((string)($_ENV['WHATSAPP_PROVIDER'] ?? 'none')))); // none | zapi | meta
+define('ZAPI_BASE_URL', rtrim((string)($_ENV['ZAPI_BASE_URL'] ?? 'https://api.z-api.io'), '/'));
+define('ZAPI_INSTANCE_ID', (string)($_ENV['ZAPI_INSTANCE_ID'] ?? ''));
+define('ZAPI_INSTANCE_TOKEN', (string)($_ENV['ZAPI_INSTANCE_TOKEN'] ?? ''));
+define('ZAPI_CLIENT_TOKEN', (string)($_ENV['ZAPI_CLIENT_TOKEN'] ?? ''));
 
 // ── STORAGE (dentro do public_html, acesso web bloqueado via .htaccess) ──────
 define('STORAGE_PATH', __DIR__ . '/storage');
@@ -66,6 +76,9 @@ define('STORAGE_PATH', __DIR__ . '/storage');
 // ── MÓDULO ORÇAMENTO ──────────────────────────────────────────────────────────
 // sistema_codigo reservado para o módulo interno de orçamentos/vendas
 define('SISTEMA_ORC', 9001);
+
+// Conta demo@demo.com: único sistema que o portal lista e autoriza (override: AQUAIOT_DEMO_SISTEMA_CODIGO no .env)
+define('AQUAIOT_DEMO_SISTEMA_CODIGO', (int)($_ENV['AQUAIOT_DEMO_SISTEMA_CODIGO'] ?? 817));
 
 if (APP_ENV === 'development') {
     ini_set('display_errors', 1);
@@ -846,6 +859,50 @@ function monitron_token(): string {
 
         $token  = $r['data']['token'];
         // Expira_em vinda da API tem prioridade; fallback de 25 dias se não vier
+        $expiraTs = !empty($r['data']['expira_em']) ? strtotime($r['data']['expira_em']) : time() + 25 * 86400;
+        $expira   = date('Y-m-d H:i:s', $expiraTs);
+
+        $pdo->prepare("
+            INSERT INTO aq_config (chave, token, expira_em)
+            VALUES ('monitron_token', ?, ?)
+            ON DUPLICATE KEY UPDATE token = VALUES(token), expira_em = VALUES(expira_em)
+        ")->execute([$token, $expira]);
+
+        return $token;
+    } finally {
+        $pdo->query("SELECT RELEASE_LOCK('monitron_token_refresh')");
+    }
+}
+
+/**
+ * Token Monitron para CLI/cron: mesma origem que monitron_token() (aq_config + lock),
+ * mas sem http_response_code()/die() — devolve '' se não houver token utilizável.
+ */
+function monitron_token_cli(): string
+{
+    $pdo = db();
+    $row = $pdo->query("SELECT token, expira_em FROM aq_config WHERE chave = 'monitron_token' LIMIT 1")->fetch();
+    if ($row && strtotime($row['expira_em']) > time() && !empty($row['token'])) {
+        return (string) $row['token'];
+    }
+
+    $locked = $pdo->query("SELECT GET_LOCK('monitron_token_refresh', 8)")->fetchColumn();
+    if (!$locked) {
+        return ($row && !empty($row['token'])) ? (string) $row['token'] : '';
+    }
+
+    try {
+        $row = $pdo->query("SELECT token, expira_em FROM aq_config WHERE chave = 'monitron_token' LIMIT 1")->fetch();
+        if ($row && strtotime($row['expira_em']) > time() && !empty($row['token'])) {
+            return (string) $row['token'];
+        }
+
+        $r = monitron('POST', '/autenticar', ['email' => MONITRON_EMAIL, 'senha' => MONITRON_SENHA]);
+        if (!$r['ok'] || empty($r['data']['token'])) {
+            return ($row && !empty($row['token'])) ? (string) $row['token'] : '';
+        }
+
+        $token    = (string) $r['data']['token'];
         $expiraTs = !empty($r['data']['expira_em']) ? strtotime($r['data']['expira_em']) : time() + 25 * 86400;
         $expira   = date('Y-m-d H:i:s', $expiraTs);
 

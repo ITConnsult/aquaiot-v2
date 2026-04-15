@@ -3,6 +3,41 @@
 // ÁREA ADMIN — Gerenciar clientes e permissões
 // ═══════════════════════════════════════════════════════════════════════════
 
+/**
+ * Colunas alertas_whatsapp + telefone_whatsapp em aq_clientes (migração migration_whatsapp_alertas.sql).
+ */
+function aquaiot_admin_clientes_colunas_whatsapp(?PDO $pdo = null): bool
+{
+    static $v = null;
+    if ($v !== null) {
+        return $v;
+    }
+    $v = false;
+    $pdo = $pdo ?? db();
+    try {
+        $n = (int) $pdo->query("
+            SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aq_clientes'
+              AND COLUMN_NAME IN ('alertas_whatsapp','telefone_whatsapp')
+        ")->fetchColumn();
+        $v = $n >= 2;
+    } catch (Throwable $e) {
+    }
+
+    return $v;
+}
+
+/** @return array{0:int,1:?string} [alertas_whatsapp 0|1, telefone_whatsapp digits ou null] */
+function aquaiot_admin_normalizar_whatsapp_alerta(?string $raw): array
+{
+    $d = preg_replace('/\D+/', '', (string) $raw);
+    if ($d === '' || strlen($d) < 10 || strlen($d) > 24) {
+        return [0, null];
+    }
+
+    return [1, $d];
+}
+
 // Proxy ViaCEP — evita bloqueio de CSP/extensões no browser
 if ($action === 'buscar_cep') {
     require_admin();
@@ -22,7 +57,14 @@ if ($action === 'buscar_cep') {
 // Listar todos os clientes
 if ($action === 'admin_clientes') {
     require_admin();
-    $rows = db()->query('SELECT id, nome, email, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, ativo, admin, vendedor, criado_em, ultimo_login FROM aq_clientes ORDER BY nome')->fetchAll();
+    $pdo = db();
+    $wa  = aquaiot_admin_clientes_colunas_whatsapp($pdo);
+    $sql = 'SELECT id, nome, email, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, ativo, admin, vendedor, criado_em, ultimo_login';
+    if ($wa) {
+        $sql .= ', alertas_whatsapp, telefone_whatsapp';
+    }
+    $sql .= ' FROM aq_clientes ORDER BY nome';
+    $rows = $pdo->query($sql)->fetchAll();
     json_out(['clientes' => $rows]);
 }
 
@@ -49,9 +91,17 @@ if ($action === 'admin_criar_cliente') {
     if (strlen($senha) < 8) json_out(['error' => 'Senha deve ter ao menos 8 caracteres'], 400);
 
     try {
-        $stmt = db()->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
-        $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor]);
-        $id = db()->lastInsertId();
+        $pdo = db();
+        $wa  = aquaiot_admin_clientes_colunas_whatsapp($pdo);
+        [$wOpt, $wTel] = aquaiot_admin_normalizar_whatsapp_alerta($input['telefone_whatsapp'] ?? '');
+        if ($wa) {
+            $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor, alertas_whatsapp, telefone_whatsapp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor, $wOpt, $wTel]);
+        } else {
+            $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor]);
+        }
+        $id = $pdo->lastInsertId();
         audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'criar_cliente', 'cliente', (string)$id, $nome);
         json_out(['ok' => true, 'id' => $id, 'message' => 'Cliente criado com sucesso']);
     } catch (PDOException $e) {
@@ -98,10 +148,18 @@ if ($action === 'admin_editar_cliente') {
         $sets[] = 'senha_hash = ?';
         $vals[] = password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]);
     }
+    $pdo = db();
+    if (aquaiot_admin_clientes_colunas_whatsapp($pdo) && array_key_exists('telefone_whatsapp', $input)) {
+        [$wOpt, $wTel] = aquaiot_admin_normalizar_whatsapp_alerta(is_string($input['telefone_whatsapp'] ?? null) ? $input['telefone_whatsapp'] : '');
+        $sets[] = 'alertas_whatsapp = ?';
+        $vals[] = $wOpt;
+        $sets[] = 'telefone_whatsapp = ?';
+        $vals[] = $wTel;
+    }
     if (!$sets) json_out(['error' => 'Nada a atualizar'], 400);
 
     $vals[] = $id;
-    db()->prepare('UPDATE aq_clientes SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
+    $pdo->prepare('UPDATE aq_clientes SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
     audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'editar_cliente', 'cliente', (string)$id, $nome ?: "id:{$id}");
     json_out(['ok' => true]);
 }

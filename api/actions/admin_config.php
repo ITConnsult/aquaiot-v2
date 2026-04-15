@@ -212,7 +212,7 @@ if ($action === 'admin_alertas_get') {
         autonomia_aviso_h, autonomia_critico_h
         FROM aq_alertas WHERE sistema_codigo = ?');
     $stmt->execute([$codigo]);
-    $row = $stmt->fetch() ?: [
+    $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [
         'nivel_sup_warn' => 25, 'nivel_sup_crit' => 15, 'nivel_inf_warn' => 25, 'nivel_inf_crit' => 15,
         'vazamento_noturno_ativo' => 1, 'vazamento_noturno_lh' => 20,
         'vazamento_diario_ativo'  => 1, 'vazamento_diario_fator' => '2.0',
@@ -221,12 +221,33 @@ if ($action === 'admin_alertas_get') {
         'dados_parados_ativo' => 1, 'capacidade_m3_sup' => null, 'capacidade_m3_inf' => null,
         'consumo_diario_m3' => null, 'autonomia_aviso_h' => 12, 'autonomia_critico_h' => 6,
     ];
+    require_once __DIR__ . '/../../lib/AlertasPolitica.php';
+    $row = aquaiot_alertas_mescla_niveis_com_defaults(db(), $row);
     // Verifica se tem Mikrotik vinculado
     $stMik = db()->prepare('SELECT COUNT(*) FROM rede_dispositivos d
         JOIN rede_dispositivos_sistemas ds ON ds.dispositivo_id = d.id
         WHERE ds.sistema_codigo = ? AND d.ativo = 1');
     $stMik->execute([$codigo]);
     $row['tem_mikrotik'] = (int)$stMik->fetchColumn() > 0;
+
+    $pdo = db();
+    $row['alertas_politicas_efetivas']   = [];
+    $row['alertas_politicas_tabela_ok'] = false;
+    $row['alertas_defaults_globais']    = null;
+    try {
+        if ((bool) $pdo->query("SHOW TABLES LIKE 'aq_alertas_politica'")->fetchColumn()) {
+            $row['alertas_politicas_tabela_ok'] = true;
+            $row['alertas_politicas_efetivas']  = aquaiot_alertas_politica_para_admin($pdo, $codigo);
+        }
+        if ((bool) $pdo->query("SHOW TABLES LIKE 'aq_alertas_defaults'")->fetchColumn()) {
+            $stDef = $pdo->query('SELECT cooldown_min_padrao, nivel_sup_warn, nivel_sup_crit, nivel_inf_warn, nivel_inf_crit FROM aq_alertas_defaults WHERE id = 1 LIMIT 1');
+            if ($stDef) {
+                $row['alertas_defaults_globais'] = $stDef->fetch(PDO::FETCH_ASSOC) ?: null;
+            }
+        }
+    } catch (Throwable $e) {
+    }
+
     json_out(['ok' => true] + $row);
 }
 
@@ -237,6 +258,12 @@ if ($action === 'admin_alertas_save') {
     $sup_crit      = max(1, min(99, intval($input['nivel_sup_crit'] ?? 15)));
     $inf_warn      = max(1, min(99, intval($input['nivel_inf_warn'] ?? 25)));
     $inf_crit      = max(1, min(99, intval($input['nivel_inf_crit'] ?? 15)));
+    if ($sup_crit >= $sup_warn) {
+        json_out(['error' => 'Reservatório superior: o crítico deve ser menor que o aviso (% crítico < % aviso).'], 400);
+    }
+    if ($inf_crit >= $inf_warn) {
+        json_out(['error' => 'Reservatório inferior: o crítico deve ser menor que o aviso (% crítico < % aviso).'], 400);
+    }
     $vaz_not_ativo = empty($input['vazamento_noturno_ativo']) ? 0 : 1;
     $vaz_not_lh    = max(1, min(9999, intval($input['vazamento_noturno_lh'] ?? 20)));
     $vaz_dia_ativo = empty($input['vazamento_diario_ativo'])  ? 0 : 1;
@@ -289,6 +316,106 @@ if ($action === 'admin_alertas_save') {
     audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'alertas_save', 'sistema', (string)$codigo, '',
         ['sup_warn' => $sup_warn, 'sup_crit' => $sup_crit, 'inf_warn' => $inf_warn, 'inf_crit' => $inf_crit,
          'vaz_not_lh' => $vaz_not_lh, 'vaz_dia_fator' => $vaz_dia_fator]);
+    json_out(['ok' => true]);
+}
+
+if ($action === 'admin_alertas_defaults_save') {
+    require_admin();
+    $cdPad = max(0, min(10080, intval($input['cooldown_min_padrao'] ?? 30)));
+    $sup_warn = max(1, min(99, intval($input['nivel_sup_warn'] ?? 25)));
+    $sup_crit = max(1, min(99, intval($input['nivel_sup_crit'] ?? 15)));
+    $inf_warn = max(1, min(99, intval($input['nivel_inf_warn'] ?? 25)));
+    $inf_crit = max(1, min(99, intval($input['nivel_inf_crit'] ?? 15)));
+    if ($sup_crit >= $sup_warn) {
+        json_out(['error' => 'Reservatório superior: o crítico deve ser menor que o aviso.'], 400);
+    }
+    if ($inf_crit >= $inf_warn) {
+        json_out(['error' => 'Reservatório inferior: o crítico deve ser menor que o aviso.'], 400);
+    }
+    $pdo = db();
+    try {
+        if (!(bool) $pdo->query("SHOW TABLES LIKE 'aq_alertas_defaults'")->fetchColumn()) {
+            json_out(['error' => 'Tabela aq_alertas_defaults inexistente. Execute a migração SQL.'], 503);
+        }
+    } catch (Throwable $e) {
+        json_out(['error' => 'Erro ao verificar tabela de defaults.'], 503);
+    }
+    $pdo->prepare('UPDATE aq_alertas_defaults SET cooldown_min_padrao = ?, nivel_sup_warn = ?, nivel_sup_crit = ?, nivel_inf_warn = ?, nivel_inf_crit = ? WHERE id = 1')
+        ->execute([$cdPad, $sup_warn, $sup_crit, $inf_warn, $inf_crit]);
+    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'alertas_defaults_save', 'global', '1', '',
+        ['cooldown_min_padrao' => $cdPad, 'nivel_sup_warn' => $sup_warn, 'nivel_sup_crit' => $sup_crit, 'nivel_inf_warn' => $inf_warn, 'nivel_inf_crit' => $inf_crit]);
+    json_out(['ok' => true]);
+}
+
+if ($action === 'admin_alertas_politicas_save') {
+    require_admin();
+    require_once __DIR__ . '/../../lib/AlertasPolitica.php';
+    $codigo = intval($input['sistema_codigo'] ?? 0);
+    if ($codigo <= 0) {
+        json_out(['error' => 'Código de sistema inválido'], 400);
+    }
+    $lista = $input['politicas'] ?? null;
+    if (!is_array($lista)) {
+        json_out(['error' => 'Lista de políticas inválida'], 400);
+    }
+    $allowed = array_flip(aquaiot_alertas_politica_catalogo_tipos());
+    $pdo     = db();
+    try {
+        if (!(bool) $pdo->query("SHOW TABLES LIKE 'aq_alertas_politica'")->fetchColumn()) {
+            json_out(['error' => 'Tabela aq_alertas_politica inexistente. Execute a migração SQL.'], 503);
+        }
+    } catch (Throwable $e) {
+        json_out(['error' => 'Erro ao verificar tabela de políticas.'], 503);
+    }
+    $stDel = $pdo->prepare('DELETE FROM aq_alertas_politica WHERE sistema_codigo = ? AND tipo = ?');
+    $temTpl = aquaiot_alertas_politica_colunas_mensagem($pdo);
+    $stUp   = $temTpl
+        ? $pdo->prepare('INSERT INTO aq_alertas_politica (sistema_codigo, tipo, ativo, cooldown_min, push_ativo, whatsapp_ativo, titulo_template, corpo_template)
+            VALUES (?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE ativo = VALUES(ativo), cooldown_min = VALUES(cooldown_min), push_ativo = VALUES(push_ativo), whatsapp_ativo = VALUES(whatsapp_ativo),
+                titulo_template = VALUES(titulo_template), corpo_template = VALUES(corpo_template)')
+        : $pdo->prepare('INSERT INTO aq_alertas_politica (sistema_codigo, tipo, ativo, cooldown_min, push_ativo, whatsapp_ativo)
+            VALUES (?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE ativo = VALUES(ativo), cooldown_min = VALUES(cooldown_min), push_ativo = VALUES(push_ativo), whatsapp_ativo = VALUES(whatsapp_ativo)');
+    foreach ($lista as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+        $tipo = trim((string) ($item['tipo'] ?? ''));
+        if ($tipo === '' || !isset($allowed[$tipo])) {
+            continue;
+        }
+        if (!empty($item['herda_global'])) {
+            $stDel->execute([$codigo, $tipo]);
+            continue;
+        }
+        $ativo        = empty($item['ativo']) ? 0 : 1;
+        $push         = empty($item['push_ativo']) ? 0 : 1;
+        $wa           = empty($item['whatsapp_ativo']) ? 0 : 1;
+        $cdRaw        = $item['cooldown_min'] ?? null;
+        $cooldownMin  = null;
+        if ($cdRaw !== null && $cdRaw !== '') {
+            $cooldownMin = max(0, min(10080, (int) $cdRaw));
+        }
+        if ($temTpl) {
+            $titTpl = isset($item['titulo_template']) ? trim((string) $item['titulo_template']) : '';
+            $corpTpl = isset($item['corpo_template']) ? trim((string) $item['corpo_template']) : '';
+            if ($titTpl !== '') {
+                $titTpl = mb_substr($titTpl, 0, 200, 'UTF-8');
+            } else {
+                $titTpl = null;
+            }
+            if ($corpTpl !== '') {
+                $corpTpl = mb_substr($corpTpl, 0, 2000, 'UTF-8');
+            } else {
+                $corpTpl = null;
+            }
+            $stUp->execute([$codigo, $tipo, $ativo, $cooldownMin, $push, $wa, $titTpl, $corpTpl]);
+        } else {
+            $stUp->execute([$codigo, $tipo, $ativo, $cooldownMin, $push, $wa]);
+        }
+    }
+    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'alertas_politicas_save', 'sistema', (string) $codigo, '', ['n' => count($lista)]);
     json_out(['ok' => true]);
 }
 

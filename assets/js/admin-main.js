@@ -67,6 +67,10 @@ function switchTab(n) {
   }
   _pollChamados();
   setInterval(_pollChamados, 60000);
+  setInterval(() => {
+    const tab = document.getElementById('tab-visaogeral');
+    if (tab && tab.classList.contains('active')) loadMonitronApiCard().catch(() => {});
+  }, 75000);
 
   // CEP: formatar ao digitar e buscar ao completar 8 dígitos
   document.getElementById('fc_cep').addEventListener('input', function() {
@@ -153,10 +157,11 @@ function renderAdmins() {
     el.innerHTML = '<div class="empty-state"><div class="empty-icon">🔐</div><div class="empty-text">Nenhum administrador adicional</div><div class="empty-sub">Crie uma conta com acesso total ao painel admin</div></div>';
     return;
   }
-  el.innerHTML = `<table><thead><tr><th>Administrador</th><th>Telefone</th><th>Status</th><th>Último acesso</th><th>Ações</th></tr></thead><tbody>`
+  el.innerHTML = `<table><thead><tr><th>Administrador</th><th>Telefone</th><th>WhatsApp alertas</th><th>Status</th><th>Último acesso</th><th>Ações</th></tr></thead><tbody>`
     + rows.map((c,i) => `<tr>
       <td><div class="user-cell"><div class="user-av ${AV_COLORS[i%4]}">${initials(c.nome)}</div><div><div class="user-name">${esc(c.nome)} <span class="status-chip sc-admin" style="font-size:.58rem;padding:.1rem .42rem;vertical-align:middle;margin-left:.3rem">ADMIN</span></div><div class="user-email">${esc(c.email)}</div></div></div></td>
       <td style="color:var(--txt2);font-family:'JetBrains Mono',monospace;font-size:.7rem">${esc(c.telefone||'—')}</td>
+      <td style="color:var(--txt2);font-family:'JetBrains Mono',monospace;font-size:.65rem">${(+c.alertas_whatsapp && c.telefone_whatsapp) ? esc(String(c.telefone_whatsapp)) : '—'}</td>
       <td><span class="status-chip ${c.ativo?'sc-active':'sc-inactive'}"><span class="dot"></span>${c.ativo?'Ativo':'Inativo'}</span></td>
       <td style="color:var(--txt2);font-size:.7rem;font-family:'JetBrains Mono',monospace">${c.ultimo_login?(c.ultimo_login+'').substring(0,16).replace('T',' '):'Nunca'}</td>
       <td>
@@ -173,17 +178,18 @@ function renderClientes() {
   if (clienteFilter === 'inativos') rows = rows.filter(c => !c.ativo);
   if (clienteSearch) {
     const q = clienteSearch.toLowerCase();
-    rows = rows.filter(c => (c.nome||'').toLowerCase().includes(q) || (c.email||'').toLowerCase().includes(q) || (c.telefone||'').toLowerCase().includes(q));
+    rows = rows.filter(c => (c.nome||'').toLowerCase().includes(q) || (c.email||'').toLowerCase().includes(q) || (c.telefone||'').toLowerCase().includes(q) || (String(c.telefone_whatsapp||'')).toLowerCase().includes(q));
   }
   document.getElementById('badgeClientes').textContent = rows.length + ' registros';
   if (!rows.length) {
     el.innerHTML = '<div class="empty-state"><div class="empty-icon">👥</div><div class="empty-text">Nenhum cliente encontrado</div><div class="empty-sub">Crie um novo cliente com o botão acima</div></div>';
     return;
   }
-  const tableHTML = `<table><thead><tr><th>Cliente</th><th>Telefone</th><th>Status</th><th>Último acesso</th><th>Ações</th></tr></thead><tbody>`
+  const tableHTML = `<table><thead><tr><th>Cliente</th><th>Telefone</th><th>WhatsApp alertas</th><th>Status</th><th>Último acesso</th><th>Ações</th></tr></thead><tbody>`
     + rows.map((c,i) => `<tr>
       <td><div class="user-cell"><div class="user-av ${AV_COLORS[i%4]}">${initials(c.nome)}</div><div><div class="user-name">${esc(c.nome)}</div><div class="user-email">${esc(c.email)}</div></div></div></td>
       <td style="color:var(--txt2);font-family:'JetBrains Mono',monospace;font-size:.7rem">${esc(c.telefone||'—')}</td>
+      <td style="color:var(--txt2);font-family:'JetBrains Mono',monospace;font-size:.65rem">${(+c.alertas_whatsapp && c.telefone_whatsapp) ? esc(String(c.telefone_whatsapp)) : '—'}</td>
       <td><span class="status-chip ${c.ativo?'sc-active':'sc-inactive'}"><span class="dot"></span>${c.ativo?'Ativo':'Inativo'}</span></td>
       <td style="color:var(--txt2);font-size:.7rem;font-family:'JetBrains Mono',monospace">${c.ultimo_login?(c.ultimo_login+'').substring(0,16).replace('T',' '):'Nunca'}</td>
       <td>
@@ -583,7 +589,7 @@ function renderAtividadeVG() {
 const FC_ADDR = ['fc_cep','fc_logradouro','fc_numero','fc_complemento','fc_bairro','fc_cidade','fc_estado'];
 
 function openNovoCliente() {
-  ['fc_id','fc_nome','fc_email','fc_tel','fc_senha',...FC_ADDR].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  ['fc_id','fc_nome','fc_email','fc_tel','fc_whatsapp','fc_senha',...FC_ADDR].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
   document.getElementById('fc_admin').checked    = false;
   document.getElementById('fc_vendedor').checked = false;
   document.getElementById('fc_email').disabled = false;
@@ -597,6 +603,8 @@ function openEditar(id) {
   document.getElementById('fc_nome').value        = c.nome||'';
   document.getElementById('fc_email').value       = c.email||'';
   document.getElementById('fc_tel').value         = c.telefone||'';
+  const waIn = document.getElementById('fc_whatsapp');
+  if (waIn) waIn.value = (c.telefone_whatsapp != null && String(c.telefone_whatsapp) !== '') ? String(c.telefone_whatsapp) : '';
   document.getElementById('fc_senha').value       = '';
   document.getElementById('fc_cep').value         = c.cep ? formatCep(c.cep) : '';
   document.getElementById('fc_logradouro').value  = c.logradouro||'';
@@ -627,6 +635,7 @@ async function salvarCliente() {
 
   const body = { nome, email, senha, telefone, cep, logradouro, numero,
     complemento: get('fc_complemento'), bairro, cidade, estado,
+    telefone_whatsapp: get('fc_whatsapp'),
     admin:    document.getElementById('fc_admin').checked,
     vendedor: document.getElementById('fc_vendedor').checked };
   if (id) body.id = parseInt(id);
@@ -2275,6 +2284,88 @@ async function loadContratosVG() {
   } catch(e) { console.error('loadContratosVG:', e); }
 }
 
+// ── API MONITRON (Visão Geral) ────────────────────────────────────────────────
+async function loadMonitronApiCard() {
+  const root = document.getElementById('monitronApiCardRoot');
+  if (!root) return;
+  const badge = document.getElementById('monApiBadge');
+  const meta = document.getElementById('monApiMeta');
+  const statusLine = document.getElementById('monApiStatusLine');
+  const latLine = document.getElementById('monApiLatencyLine');
+  const list = document.getElementById('monApiOutagesList');
+  if (!list) return;
+  try {
+    const d = await api('admin_monitron_api_health');
+    if (!d || d.error) {
+      if (badge) { badge.textContent = 'Erro'; badge.style.cssText = 'background:rgba(239,68,68,.12);color:#f87171;border-color:rgba(239,68,68,.25)'; }
+      if (statusLine) statusLine.textContent = d && d.error ? String(d.error) : 'Sem resposta';
+      if (latLine) latLine.textContent = '';
+      if (meta) meta.textContent = '';
+      list.innerHTML = '<div style="color:var(--txt3);padding:.4rem 0">Não foi possível obter o estado da API.</div>';
+      return;
+    }
+    const online = d.status === 'online';
+    if (badge) {
+      badge.textContent = online ? 'Operacional' : 'Indisponível';
+      badge.style.cssText = online
+        ? 'background:rgba(34,197,94,.1);color:#4ade80;border-color:rgba(34,197,94,.25)'
+        : 'background:rgba(239,68,68,.12);color:#f87171;border-color:rgba(239,68,68,.25)';
+    }
+    if (statusLine) {
+      statusLine.textContent = online ? 'Ligação OK — GET /sistema/lista' : 'Falha na ligação ou resposta inválida';
+    }
+    if (latLine) {
+      const ms = d.latency_ms != null ? `${d.latency_ms} ms` : '—';
+      const code = d.http_code != null ? ` · HTTP ${d.http_code}` : '';
+      latLine.textContent = `Latência ${ms}${code}`;
+    }
+    if (meta) {
+      const chk = d.last_checked_at ? d.last_checked_at.replace('T', ' ').substring(0, 19) : '—';
+      meta.textContent = (d.cached ? 'Cache · ' : '') + `Última verificação (UTC): ${chk}`;
+    }
+    const outs = Array.isArray(d.outages) ? d.outages : [];
+    if (!outs.length) {
+      list.innerHTML = '<div style="color:var(--txt3);padding:.35rem 0">Nenhuma queda registada neste histórico.</div>';
+      return;
+    }
+    const fmtIso = (s) => {
+      if (!s) return '—';
+      try {
+        const x = new Date(s);
+        return isNaN(x.getTime()) ? esc(String(s)) : x.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      } catch (e) { return esc(String(s)); }
+    };
+    const dur = (sec) => {
+      if (sec == null || sec === '') return '—';
+      const n = parseInt(sec, 10);
+      if (!n) return '< 1 min';
+      if (n < 60) return `${n}s`;
+      const m = Math.floor(n / 60);
+      if (m < 120) return `${m} min`;
+      const h = Math.floor(m / 60);
+      return `${h}h ${m % 60}m`;
+    };
+    list.innerHTML = '<div style="display:flex;flex-direction:column;gap:.35rem">' + outs.slice(0, 25).map((o) => {
+      const open = !o.up_at;
+      const bg = open ? 'rgba(239,68,68,.06)' : 'transparent';
+      const border = open ? 'rgba(239,68,68,.2)' : 'var(--rim)';
+      const st = open ? '<span style="color:#f87171;font-weight:700">Em curso</span>' : `<span style="color:var(--txt3)">Duração ${dur(o.duration_sec)}</span>`;
+      return `<div style="padding:.45rem .55rem;border-radius:8px;border:1px solid ${border};background:${bg}">
+        <div style="display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:.68rem;color:var(--txt)">↓ ${fmtIso(o.down_at)}</span>
+          ${o.up_at ? `<span style="font-family:'JetBrains Mono',monospace;font-size:.68rem;color:var(--txt3)">↑ ${fmtIso(o.up_at)}</span>` : ''}
+        </div>
+        <div style="margin-top:.25rem;display:flex;justify-content:space-between;gap:.4rem;align-items:flex-start;flex-wrap:wrap">
+          <span style="flex:1;min-width:0;word-break:break-word">${esc(o.summary || '—')}</span>
+          ${st}
+        </div>
+      </div>`;
+    }).join('') + '</div>';
+  } catch (e) {
+    list.innerHTML = '<div style="color:var(--txt3)">Erro ao carregar.</div>';
+  }
+}
+
 // ── CARDS EXTRA DA VISÃO GERAL ────────────────────────────────────────────────
 async function loadVgExtraCards() {
   const s = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
@@ -2335,6 +2426,8 @@ async function loadVgExtraCards() {
 
   // Calendário de Vencimentos
   loadVgCalendario();
+
+  loadMonitronApiCard().catch(() => {});
 }
 
 async function loadVgCalendario() {

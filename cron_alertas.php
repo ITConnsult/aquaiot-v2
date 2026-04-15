@@ -12,7 +12,18 @@
  * Heartbeat operacional: `hb_cron_alertas` em `aq_config` (ver `api/health.php`).
  *
  * Lock de ficheiro (`flock`) evita sobreposição se o cron estiver duplicado ou
- * uma execução demorar mais de 5 minutos (ver plano B2.1).
+ * uma execução demorar mais de 5 minutos (ver plano B2.1). Libertação em `finally`.
+ *
+ * Token Monitron: `monitron_token_cli()` (aq_config, sem die no CLI). Plano de evolução:
+ * `docs/ALERTAS-MELHORIAS-PLANO.md`.
+ *
+ * Debug Web Push (log): definir no `.env` ou na linha do cron, p.ex.
+ *   AQ_DEBUG_PUSH_SISTEMAS=431
+ * Isto regista, para cada sistema listado, níveis/cooldown no fim do ciclo e,
+ * sempre que `enviarParaSistema` correr, contagem de subscrições e OK/FALHA por host.
+ *
+ * Trace de tempo no ciclo (sem push): `AQ_CRON_TRACE_SISTEMAS=431` — marcas após
+ * query MCX, telemetria, WAN (útil se o log parar em "→ sistema 431").
  */
 
 // Garante que só rode via CLI
@@ -22,6 +33,10 @@ define('CRON_START', microtime(true));
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/OpsHeartbeat.php';
 require_once __DIR__ . '/lib/PushNotification.php';
+require_once __DIR__ . '/lib/WhatsApp/CronWhatsAppHelper.php';
+require_once __DIR__ . '/lib/WanOfflineHelper.php';
+require_once __DIR__ . '/lib/AlertasPolitica.php';
+require_once __DIR__ . '/lib/MonitronCronHelpers.php';
 
 // ── File lock: evita execuções sobrepostas ───────────────────────────────────
 $lockFile = sys_get_temp_dir() . '/aquaiot_cron_alertas.lock';
@@ -33,10 +48,72 @@ if (!$lockFp || !flock($lockFp, LOCK_EX | LOCK_NB)) {
 
 $log = function(string $msg): void {
     echo '[' . date('Y-m-d H:i:s') . '] ' . $msg . PHP_EOL;
+    // Com saída redirecionada para ficheiro, o PHP pode bufferizar blocos grandes — sem isto o tail -f parece “parado” no último echo antes de um bloqueio longo.
+    if (\defined('STDOUT') && \is_resource(\STDOUT)) {
+        @fflush(\STDOUT);
+    }
+};
+
+register_shutdown_function(static function () use ($log): void {
+    $err = error_get_last();
+    if ($err === null) {
+        return;
+    }
+    $fatal = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR];
+    if (!\in_array($err['type'], $fatal, true)) {
+        return;
+    }
+    $line = 'CRASH PHP: ' . $err['message'] . ' @' . $err['file'] . ':' . $err['line'];
+    @fwrite(\STDERR, '[' . date('Y-m-d H:i:s') . '] ' . $line . PHP_EOL);
+    try {
+        $log($line);
+    } catch (\Throwable $e) {
+    }
+});
+
+// Debug push: `AQ_DEBUG_PUSH_SISTEMAS=431` no .env ou `VAR=... php cron_alertas.php`
+$_rawPushDbg = trim((string)($_ENV['AQ_DEBUG_PUSH_SISTEMAS'] ?? getenv('AQ_DEBUG_PUSH_SISTEMAS') ?: ''));
+$cronPushDebugCodes = [];
+if ($_rawPushDbg !== '') {
+    $cronPushDebugCodes = array_values(array_unique(array_filter(array_map(
+        static fn ($s) => (int) trim((string) $s),
+        explode(',', $_rawPushDbg)
+    ))));
+    if (!empty($cronPushDebugCodes)) {
+        PushNotification::enableCronPushDebug($log, $cronPushDebugCodes);
+        $log('[push-debug] AQ_DEBUG_PUSH_SISTEMAS=' . implode(',', $cronPushDebugCodes));
+    }
+}
+unset($_rawPushDbg);
+
+$pushDebugLogSistema = function (int $c, string $msg) use ($log, $cronPushDebugCodes): void {
+    if (!empty($cronPushDebugCodes) && in_array($c, $cronPushDebugCodes, true)) {
+        $log("  [push-debug] sistema {$c}: {$msg}");
+    }
+};
+
+$_rawTrace = trim((string)($_ENV['AQ_CRON_TRACE_SISTEMAS'] ?? getenv('AQ_CRON_TRACE_SISTEMAS') ?: ''));
+$cronTraceCodes = [];
+if ($_rawTrace !== '') {
+    $cronTraceCodes = array_values(array_unique(array_filter(array_map(
+        static fn ($s) => (int) trim((string) $s),
+        explode(',', $_rawTrace)
+    ))));
+    if (!empty($cronTraceCodes)) {
+        $log('[cron-trace] AQ_CRON_TRACE_SISTEMAS=' . implode(',', $cronTraceCodes));
+    }
+}
+unset($_rawTrace);
+
+$cronTraceMark = function (int $c, string $label) use ($log, $cronTraceCodes): void {
+    if (!empty($cronTraceCodes) && in_array($c, $cronTraceCodes, true)) {
+        $ms = (int) round((microtime(true) - CRON_START) * 1000);
+        $log("  [cron-trace] sistema {$c}: {$label} (+{$ms} ms)");
+    }
 };
 
 // ── Constantes ───────────────────────────────────────────────────────────────
-const COOLDOWN_MINUTOS = 30;       // Não repete o mesmo alerta por X minutos
+// Cooldown por tipo: aq_alertas_politica + legado no cron; .env CRON_ALERTAS_COOLDOWN_MIN só como fallback em defaults.
 const NIVEL_SUP_WARN   = 25.0;     // % default warning reservatório superior
 const NIVEL_SUP_CRIT   = 15.0;     // % default crítico reservatório superior
 const NIVEL_INF_WARN   = 25.0;     // % default warning reservatório inferior
@@ -45,25 +122,53 @@ const NIVEL_INF_CRIT   = 15.0;     // % default crítico reservatório inferior
 $pdo = db();
 
 // ── Busca todos os sistemas ativos (independente de ter push subscription) ─────
-// Usa aq_permissoes para ter o local_nome; fallback para aq_condominio_sistemas sem nome
+// Inclui sistemas só vinculados ao MikroTik (rede_dispositivos_sistemas) mas ainda
+// não associados a um condomínio — o dashboard/rede_wan já os vê; sem isto o WAN
+// em cron_alertas nunca corria e não havia linha em aq_alertas_disparados.
 $sistemas = $pdo->query("
-    SELECT cs.sistema_codigo,
-           cs.tipo_hardware,
-           COALESCE(
-               (SELECT local_nome FROM aq_permissoes WHERE sistema_codigo = cs.sistema_codigo AND local_nome IS NOT NULL LIMIT 1),
-               CONCAT('Sistema ', cs.sistema_codigo)
-           ) AS local_nome
-    FROM aq_condominio_sistemas cs
-    WHERE cs.sistema_codigo IS NOT NULL
-    GROUP BY cs.sistema_codigo
-    ORDER BY cs.sistema_codigo
+    SELECT sistema_codigo, tipo_hardware, local_nome FROM (
+        SELECT cs.sistema_codigo,
+               cs.tipo_hardware,
+               COALESCE(
+                   (SELECT local_nome FROM aq_permissoes WHERE sistema_codigo = cs.sistema_codigo AND local_nome IS NOT NULL LIMIT 1),
+                   CONCAT('Sistema ', cs.sistema_codigo)
+               ) AS local_nome
+        FROM aq_condominio_sistemas cs
+        WHERE cs.sistema_codigo IS NOT NULL
+        GROUP BY cs.sistema_codigo
+
+        UNION
+
+        SELECT rds.sistema_codigo AS sistema_codigo,
+               COALESCE(
+                   (SELECT cs3.tipo_hardware FROM aq_condominio_sistemas cs3 WHERE cs3.sistema_codigo = rds.sistema_codigo LIMIT 1),
+                   'monitron'
+               ) AS tipo_hardware,
+               COALESCE(
+                   (SELECT local_nome FROM aq_permissoes WHERE sistema_codigo = rds.sistema_codigo AND local_nome IS NOT NULL LIMIT 1),
+                   CONCAT('Sistema ', rds.sistema_codigo)
+               ) AS local_nome
+        FROM rede_dispositivos_sistemas rds
+        INNER JOIN rede_dispositivos d ON d.id = rds.dispositivo_id AND d.ativo = 1
+        WHERE rds.sistema_codigo IS NOT NULL
+          AND rds.sistema_codigo NOT IN (
+              SELECT DISTINCT cs2.sistema_codigo FROM aq_condominio_sistemas cs2 WHERE cs2.sistema_codigo IS NOT NULL
+          )
+    ) u
+    ORDER BY sistema_codigo
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 if (empty($sistemas)) {
     $log('Nenhum sistema cadastrado. Encerrando.');
     aquaiot_ops_heartbeat('cron_alertas', ['note' => 'empty_sistemas']);
+    if (isset($lockFp) && is_resource($lockFp)) {
+        flock($lockFp, LOCK_UN);
+        fclose($lockFp);
+    }
     exit(0);
 }
+
+try {
 
 // Pré-carrega quais sistemas têm subscriptions para notificação push
 $comPush = $pdo->query("
@@ -82,66 +187,33 @@ $comPush = array_flip($comPush); // lookup O(1)
 
 $log('Verificando ' . count($sistemas) . ' sistema(s) (' . count($comPush) . ' com push ativo)...');
 
-// ── Token Monitron ─────────────────────────────────────────────────────────
-function getMonitronToken(): ?string {
-    $tokenFile = __DIR__ . '/data/monitron_token.json';
-    if (is_readable($tokenFile)) {
-        $data = json_decode(file_get_contents($tokenFile), true);
-        if (!empty($data['token']) && (!isset($data['expira']) || time() < $data['expira'])) {
-            return $data['token'];
-        }
-    }
-
-    $ch = curl_init(MONITRON_BASE . '/auth/login');
-    curl_setopt_array($ch, [
-        CURLOPT_POST           => true,
-        CURLOPT_POSTFIELDS     => json_encode(['email' => MONITRON_EMAIL, 'senha' => MONITRON_SENHA]),
-        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 10,
-        CURLOPT_SSL_VERIFYPEER => true,
-    ]);
-    $resp = curl_exec($ch);
-    curl_close($ch);
-    $data = json_decode($resp ?? '', true);
-    $token = $data['token'] ?? $data['access_token'] ?? null;
-    if ($token) {
-        @file_put_contents($tokenFile, json_encode(['token' => $token, 'expira' => time() + 3600]));
-    }
-    return $token;
-}
-
-// ── Busca status de um sistema via Monitron API ───────────────────────────────
+// ── Monitron: status e calibração (helper monitron() com retry) ──────────────
 function getStatus(int $codigo, string $token): ?array {
-    $ch = curl_init(MONITRON_BASE . '/sistemas/' . $codigo . '/status');
-    curl_setopt_array($ch, [
-        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $token, 'Accept: application/json'],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 8,
-        CURLOPT_SSL_VERIFYPEER => true,
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    return ($code === 200 && $resp) ? json_decode($resp, true) : null;
+    $r = monitron('GET', '/status/' . $codigo, [], $token);
+    if (!$r['ok']) {
+        return null;
+    }
+    $data = $r['data'] ?? null;
+
+    return is_array($data) ? $data : null;
 }
 
-// ── Busca calibração de um sistema via Monitron API (/config/{codigo}) ──────
-// Retorna ['ea_max_sup' => float|null, 'ea_max_inf' => float|null]
+// Retorna EA máx. calibrado + % máximo (config) para transbordo alinhado ao nível % (só acima do máximo, não ao atingir).
 function getCalibracaoEA(int $codigo, string $token): array {
-    $ch = curl_init(MONITRON_BASE . '/config/' . $codigo);
-    curl_setopt_array($ch, [
-        CURLOPT_HTTPHEADER     => ['Authorization: Bearer ' . $token, 'Accept: application/json'],
-        CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT        => 8,
-        CURLOPT_SSL_VERIFYPEER => true,
-    ]);
-    $resp = curl_exec($ch);
-    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    curl_close($ch);
-    if ($code !== 200 || !$resp) return ['ea_max_sup' => null, 'ea_max_inf' => null];
-
-    $data = json_decode($resp, true);
+    $empty = [
+        'ea_max_sup'      => null,
+        'ea_max_inf'      => null,
+        'nivel_max_sup'   => null,
+        'nivel_max_inf'   => null,
+    ];
+    $r = monitron('GET', '/config/' . $codigo, [], $token);
+    if (!$r['ok']) {
+        return $empty;
+    }
+    $data = $r['data'] ?? [];
+    if (!is_array($data)) {
+        return $empty;
+    }
     $cs   = $data['config_sistema'] ?? [];
     // Suporta formato aninhado e plano
     $calib = $cs['calibracao'] ?? (isset($cs['configuracao']) ? null : ($cs['calibracao'] ?? null));
@@ -153,21 +225,36 @@ function getCalibracaoEA(int $codigo, string $token): array {
         ? (float)$calib['reservatorioSuperior']['ValorEntradaAnalogica'] : null;
     $eaMaxInf = isset($calib['reservatorioInferior']['ValorEntradaAnalogica'])
         ? (float)$calib['reservatorioInferior']['ValorEntradaAnalogica'] : null;
-    return ['ea_max_sup' => $eaMaxSup, 'ea_max_inf' => $eaMaxInf];
+
+    $conf = $cs['configuracao'] ?? [];
+    $nivelMaxSup = null;
+    $nivelMaxInf = null;
+    if (isset($conf['reservatorioSuperior']['nivelMaximo']) && is_numeric($conf['reservatorioSuperior']['nivelMaximo'])) {
+        $nivelMaxSup = (float)$conf['reservatorioSuperior']['nivelMaximo'];
+    }
+    if (isset($conf['reservatorioInferior']['nivelMaximo']) && is_numeric($conf['reservatorioInferior']['nivelMaximo'])) {
+        $nivelMaxInf = (float)$conf['reservatorioInferior']['nivelMaximo'];
+    }
+    // Formato plano em config_sistema (ex.: sync Monitron)
+    if ($nivelMaxSup === null && isset($cs['nivelMaximo']) && is_numeric($cs['nivelMaximo'])) {
+        $nivelMaxSup = (float)$cs['nivelMaximo'];
+    }
+    if ($nivelMaxInf === null && isset($cs['nivelMaximoInferior']) && is_numeric($cs['nivelMaximoInferior'])) {
+        $nivelMaxInf = (float)$cs['nivelMaximoInferior'];
+    }
+
+    return [
+        'ea_max_sup'    => $eaMaxSup,
+        'ea_max_inf'    => $eaMaxInf,
+        'nivel_max_sup' => $nivelMaxSup,
+        'nivel_max_inf' => $nivelMaxInf,
+    ];
 }
 
-// ── Verifica cooldown — retorna true se pode disparar o alerta ────────────────
-function podisparar(PDO $pdo, int $sistemaCodigo, string $tipo, int $cooldownMin = COOLDOWN_MINUTOS): bool {
-    $st = $pdo->prepare("
-        SELECT criado_em FROM aq_alertas_disparados
-        WHERE sistema_codigo = ? AND tipo = ?
-        ORDER BY criado_em DESC LIMIT 1
-    ");
-    $st->execute([$sistemaCodigo, $tipo]);
-    $row = $st->fetch();
-    if (!$row) return true;
-    $diff = (time() - strtotime($row['criado_em'])) / 60;
-    return $diff >= $cooldownMin;
+// ── Verifica cooldown / política por tipo (aq_alertas_politica + modelo global) ─
+function podisparar(PDO $pdo, int $sistemaCodigo, string $tipo, ?int $cooldownMin, array $polMap): bool
+{
+    return aquaiot_cron_podisparar($pdo, $sistemaCodigo, $tipo, $polMap, $cooldownMin);
 }
 
 // ── Registra alerta no log ────────────────────────────────────────────────────
@@ -176,6 +263,28 @@ function registrarAlerta(PDO $pdo, int $sistemaCodigo, string $tipo, float $valo
         INSERT INTO aq_alertas_disparados (sistema_codigo, tipo, valor, notificados)
         VALUES (?,?,?,?)
     ")->execute([$sistemaCodigo, $tipo, $valor, $notificados]);
+}
+
+function cron_alertas_push_sistema(array $polMap, string $tipo, int $codigo, string $titulo, string $msg, string $url, bool $urg, ?string $webPushTag = null): array {
+    if (!aquaiot_alertas_politica_push($polMap, $tipo)) {
+        return ['enviados' => 0];
+    }
+
+    return PushNotification::enviarParaSistema($codigo, $titulo, $msg, $url, $urg, $webPushTag);
+}
+
+function cron_alertas_push_cliente(array $polMap, string $tipo, int $clienteId, string $titulo, string $mensagem, string $url, bool $urgente = false, ?int $excluirSistemaCodigo = null, ?string $webPushTag = null): void {
+    if (!aquaiot_alertas_politica_push($polMap, $tipo)) {
+        return;
+    }
+    PushNotification::enviarParaCliente($clienteId, $titulo, $mensagem, $url, $urgente, $excluirSistemaCodigo, $webPushTag);
+}
+
+function cron_alertas_wa_sistema(array $polMap, string $tipo, callable $log, PDO $pdo, int $codigo, array $adminIds, string $titulo, string $msg): void {
+    if (!aquaiot_alertas_politica_whatsapp($polMap, $tipo)) {
+        return;
+    }
+    aquaiot_cron_whatsapp_para_sistema($log, $pdo, $codigo, $adminIds, $titulo, $msg);
 }
 
 // ── Busca ID do dispositivo Mikrotik vinculado ao sistema ─────────────────────
@@ -189,45 +298,6 @@ function getDispositivoId(PDO $pdo, int $sistemaCodigo): ?int {
     $st->execute([$sistemaCodigo]);
     $row = $st->fetch();
     return $row ? (int)$row['id'] : null;
-}
-
-// ── Retorna minutos de queda WAN contínua (ou null se online/sem dados) ────────
-function getWanOfflineMinutos(PDO $pdo, int $dispositivoId): ?int {
-    // Último registro online (dentro de 4h)
-    $stOn = $pdo->prepare('
-        SELECT MAX(coletado_em) AS ultimo_online
-        FROM rede_metricas
-        WHERE dispositivo_id = ? AND wan_status = 1
-          AND coletado_em >= DATE_SUB(NOW(), INTERVAL 4 HOUR)
-    ');
-    $stOn->execute([$dispositivoId]);
-    $ultimoOnline = $stOn->fetchColumn();
-
-    // Início do período offline atual (após último online)
-    $where = $ultimoOnline
-        ? 'AND coletado_em > ?'
-        : 'AND coletado_em >= DATE_SUB(NOW(), INTERVAL 4 HOUR)';
-    $sql = "
-        SELECT TIMESTAMPDIFF(MINUTE, MIN(coletado_em), NOW()) AS offline_min,
-               MAX(coletado_em) AS ultima_leitura
-        FROM rede_metricas
-        WHERE dispositivo_id = ? AND wan_status = 0
-          AND coletado_em >= DATE_SUB(NOW(), INTERVAL 4 HOUR)
-          {$where}
-    ";
-    $stOff = $pdo->prepare($sql);
-    $params = $ultimoOnline ? [$dispositivoId, $ultimoOnline] : [$dispositivoId];
-    $stOff->execute($params);
-    $row = $stOff->fetch(PDO::FETCH_ASSOC);
-    if (!$row || $row['offline_min'] === null) return null;
-
-    // Verifica se a última leitura é recente (< 15 min) para evitar alarme falso de sensor inativo
-    $ultimaLeitura = $row['ultima_leitura'];
-    if (!$ultimaLeitura) return null;
-    $minutosDesdeUltima = (time() - strtotime($ultimaLeitura)) / 60;
-    if ($minutosDesdeUltima > 15) return null; // sensor parou de reportar
-
-    return (int)$row['offline_min'];
 }
 
 // ── A3: Busca IDs de todos os admins para notificações globais ────────────────
@@ -253,6 +323,7 @@ $adminIds = $pdo->query("SELECT id FROM aq_clientes WHERE admin=1 AND ativo=1")-
         foreach ($adminIds as $adminId) {
             PushNotification::enviarParaCliente((int)$adminId, '📋 Vencimento de Contrato', $msg, '/aquaiot-v2/admin.php', true);
         }
+        aquaiot_cron_whatsapp_para_admins($log, $pdo, $adminIds, '📋 Vencimento de Contrato', $msg);
         $log("S10 VENCIMENTO contrato \"{$c['nome']}\" em {$c['vence_em']} ({$diasRestantes} dias)");
     }
 })();
@@ -316,6 +387,7 @@ $adminIds = $pdo->query("SELECT id FROM aq_clientes WHERE admin=1 AND ativo=1")-
         foreach ($adminIds as $aid) {
             PushNotification::enviarParaCliente((int)$aid, '🔧 Manutenção Agendada', $msgPush, '/aquaiot-v2/admin.php', false);
         }
+        aquaiot_cron_whatsapp_para_admins($log, $pdo, $adminIds, '🔧 Manutenção Agendada', $msgPush);
         $log("M1 AUTO-LANCAMENTO {$mc['tipo_nome']} — {$mc['condominio_nome']} (próxima: " . ($proxima ?: 'N/A') . ')');
     }
 
@@ -335,13 +407,28 @@ $adminIds = $pdo->query("SELECT id FROM aq_clientes WHERE admin=1 AND ativo=1")-
             PushNotification::enviarParaCliente((int)$aid, '📅 Manutenção em 7 dias',
                 "{$av['tipo_nome']} — {$av['condominio_nome']} em {$av['proxima_data']}", '/aquaiot-v2/admin.php', false);
         }
+        aquaiot_cron_whatsapp_para_admins($log, $pdo, $adminIds, '📅 Manutenção em 7 dias', "{$av['tipo_nome']} — {$av['condominio_nome']} em {$av['proxima_data']}");
         $log("M1 AVISO 7d {$av['tipo_nome']} — {$av['condominio_nome']} em {$av['proxima_data']}");
     }
 })();
 
+$log('Pré-checks (contratos / manutenções) concluídos.');
+
 // ── Lógica principal ──────────────────────────────────────────────────────────
-$token = getMonitronToken();
-if (!$token) { $log('ERRO: falha ao obter token Monitron.'); exit(1); }
+$token = monitron_token_cli();
+if ($token === '') {
+    $log('ERRO: falha ao obter token Monitron (monitron_token_cli vazio).');
+    exit(1);
+}
+$log('Token Monitron obtido; a iniciar verificação por sistema...');
+
+/** Tag Web Push estável por sistema+tipo (substitui notificação anterior no mesmo dispositivo). */
+$alertPushTag = static function (int $cod, string $tipo): string {
+    $t = preg_replace('/[^a-zA-Z0-9_.-]+/', '-', $tipo);
+    $base = 'aqt-' . $cod . '-' . $t;
+
+    return strlen($base) > 64 ? substr($base, 0, 64) : $base;
+};
 
 // Thresholds personalizados por sistema
 $stAlerta = $pdo->prepare('SELECT * FROM aq_alertas WHERE sistema_codigo = ?');
@@ -351,9 +438,15 @@ $totalAlertas = 0;
 foreach ($sistemas as $sis) {
     $codigo = (int)$sis['sistema_codigo'];
     $nome   = $sis['local_nome'] ?? "Sistema #{$codigo}";
+    $hw     = $sis['tipo_hardware'] ?? 'monitron';
+    $url    = '/aquaiot-v2/' . (($hw === 'mcx30' || $hw === 'mdr') ? 'dashboard_nivel.php' : 'dashboard.php') . '?sistema=' . $codigo;
+    $log("  → sistema {$codigo} ({$nome}) [{$hw}]");
+    try {
+    $cronTraceMark($codigo, 'início iteração');
+
+    $polMap = aquaiot_alertas_politica_mapa($pdo, $codigo);
 
     // ── Branch MCX/MDR: busca última leitura do banco local ──────────────────
-    $hw = $sis['tipo_hardware'] ?? 'monitron';
     if ($hw === 'mcx30' || $hw === 'mdr') {
         $mcxRow = $pdo->prepare("
             SELECT l.coletado_em, l.ai01, l.di01, l.di02, l.di03,
@@ -366,23 +459,35 @@ foreach ($sistemas as $sis) {
         ");
         $mcxRow->execute([$codigo]);
         $mcx = $mcxRow->fetch(PDO::FETCH_ASSOC);
+        $cronTraceMark($codigo, $mcx ? 'após SELECT mcx_leituras (1 linha)' : 'após SELECT mcx_leituras (0 linhas)');
 
         if ($mcx) {
             // Calibração de dois pontos: ai01 (raw) → altura em cm → porcentagem
+            // Condições alinhadas a api/actions/client.php (nível MCX): não exigir cal_altura1/2 —
+            // se estiverem NULL o cast a float equivale a 0, como no painel; antes o cron anulava % e deixava de disparar sup_aviso/sup_critico.
             $pct = null;
             if ($mcx['cal_valor1'] !== null && $mcx['cal_valor2'] !== null
-                && $mcx['cal_altura1'] !== null && $mcx['cal_altura2'] !== null
                 && $mcx['reservatorio_altura'] !== null
                 && (float)$mcx['cal_valor2'] != (float)$mcx['cal_valor1']
                 && (float)$mcx['reservatorio_altura'] > 0) {
-                $altura = (float)$mcx['cal_altura1']
+                $a1 = (float)($mcx['cal_altura1'] ?? 0);
+                $a2 = (float)($mcx['cal_altura2'] ?? 0);
+                $altura = $a1
                     + ((float)$mcx['ai01'] - (float)$mcx['cal_valor1'])
-                    * ((float)$mcx['cal_altura2'] - (float)$mcx['cal_altura1'])
+                    * ($a2 - $a1)
                     / ((float)$mcx['cal_valor2'] - (float)$mcx['cal_valor1']);
+                // Sem clamp 0–100: valores >100 disparam alerta de ultrapassagem (alinhado ao Monitron).
                 $pct = round($altura / (float)$mcx['reservatorio_altura'] * 100, 1);
-                $pct = max(0, min(100, $pct));
             }
             $isSup = ($mcx['ai01_reservatorio'] !== 'inferior');
+            $coletadoEm = $mcx['coletado_em'] ?? null;
+            $staleMin   = 0;
+            if ($coletadoEm !== null && $coletadoEm !== '') {
+                $tsLeitura = strtotime((string) $coletadoEm);
+                if ($tsLeitura !== false) {
+                    $staleMin = (int) ((time() - $tsLeitura) / 60);
+                }
+            }
             // Normalizar para o shape esperado pelo cron
             $status = [
                 'nivel_superior'    => $isSup  ? $pct : null,
@@ -390,19 +495,49 @@ foreach ($sistemas as $sis) {
                 'entradaAnalogica1' => $mcx['ai01'],
                 'entradaAnalogica2' => null,
                 '_coletado_em'      => $mcx['coletado_em'],
-                '_stale_min'        => (int)((time() - strtotime($mcx['coletado_em'])) / 60),
+                '_stale_min'        => $staleMin,
             ];
         } else {
             $status = null;
         }
     } else {
-    // ── Branch Monitron (padrão) ─────────────────────────────────────────────
-    $status = getStatus($codigo, $token);
+        // ── Branch Monitron (padrão) ─────────────────────────────────────────
+        $status = cron_alertas_normaliza_monitron_status(getStatus($codigo, $token));
     } // end branch
+    $cronTraceMark($codigo, 'após telemetria (MCX/MDR ou Monitron)');
 
     // Busca thresholds personalizados ou usa defaults
     $stAlerta->execute([$codigo]);
-    $thresh = $stAlerta->fetch(PDO::FETCH_ASSOC);
+    $thresh = $stAlerta->fetch(PDO::FETCH_ASSOC) ?: [];
+    $thresh = aquaiot_alertas_mescla_niveis_com_defaults($pdo, $thresh);
+
+    // ── WAN offline (Mikrotik) — antes de qualquer `continue` em !$status ──
+    // Sem telemetria Monitron/MCX (ex.: internet do local caiu), o fluxo antigo
+    // saltava para "Sem dados" e nunca chegava ao bloco WAN no fim do loop, logo
+    // não havia linha em aq_alertas_disparados (Histórico → Alertas disparados).
+    if (!aquaiot_thresh_em_manutencao($thresh)) {
+        $wanAtivo     = (bool)($thresh['wan_offline_ativo']       ?? 1);
+        $wanMinThresh = (int)($thresh['wan_offline_duration_min'] ?? 10);
+        if ($wanAtivo) {
+            $dispId = getDispositivoId($pdo, $codigo);
+            if ($dispId !== null) {
+                $offlineMin = aquaiot_wan_offline_minutos($pdo, $dispId);
+                if ($offlineMin !== null && $offlineMin >= $wanMinThresh
+                    && podisparar($pdo, $codigo, 'wan_offline', 120, $polMap)
+                ) {
+                    $msg = "📡 Internet offline há {$offlineMin} minutos no local.\nSistema: {$nome}";
+                    $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'offline_min' => (string) $offlineMin, 'valor' => (string) $offlineMin];
+                    $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'wan_offline', '🔴 Internet Offline', '🔴 Internet Offline', $msg, $vars);
+                    $res = cron_alertas_push_sistema($polMap, 'wan_offline', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'wan_offline'));
+                    registrarAlerta($pdo, $codigo, 'wan_offline', (float)$offlineMin, $res['enviados']);
+                    cron_alertas_wa_sistema($polMap, 'wan_offline', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], $txt['corpo']);
+                    $log("  [{$nome}] ALERTA wan_offline {$offlineMin}min → {$res['enviados']} notificados");
+                    $totalAlertas++;
+                }
+            }
+        }
+    }
+    $cronTraceMark($codigo, 'após bloco WAN');
 
     // ── Alerta: API sem retorno ou dados parados por 1h ───────────────────
     $dadosParadosAtivo = (bool)($thresh['dados_parados_ativo'] ?? 1);
@@ -415,17 +550,23 @@ foreach ($sistemas as $sis) {
             // API não respondeu — verifica quanto tempo sem resposta
             if ($estDados && $estDados['ultimo_api_ok']) {
                 $minSemApi = (time() - strtotime($estDados['ultimo_api_ok'])) / 60;
-                if ($minSemApi >= 60 && podisparar($pdo, $codigo, 'dados_sem_retorno', 120)) {
+                if ($minSemApi >= 60 && podisparar($pdo, $codigo, 'dados_sem_retorno', 120, $polMap)) {
                     $h = round($minSemApi / 60, 1);
                     $msg = "❌ Sistema sem resposta da API há {$h}h.\nVerifique a conexão com o equipamento.\nSistema: {$nome}";
-                    $res = PushNotification::enviarParaSistema($codigo, '❌ Sem Dados', $msg, $url, true);
+                    $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'h' => (string) $h, 'valor' => (string) round($minSemApi)];
+                    $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'dados_sem_retorno', '❌ Sem Dados', '❌ Sem Dados', $msg, $vars);
+                    $res = cron_alertas_push_sistema($polMap, 'dados_sem_retorno', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'dados_sem_retorno'));
                     registrarAlerta($pdo, $codigo, 'dados_sem_retorno', (float)round($minSemApi), $res['enviados']);
-                    foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '❌ Sem Dados', "{$nome}: " . $msg, $url, true); }
+                    foreach ($adminIds as $aid) {
+                        cron_alertas_push_cliente($polMap, 'dados_sem_retorno', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'dados_sem_retorno'));
+                    }
+                    cron_alertas_wa_sistema($polMap, 'dados_sem_retorno', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
                     $log("  [{$nome}] ALERTA dados_sem_retorno {$h}h → {$res['enviados']} notificados");
                     $totalAlertas++;
                 }
             }
             $log("  [{$nome}] Sem dados do Monitron.");
+            $pushDebugLogSistema($codigo, 'sai cedo: sem $status (sem telemetria Monitron/MCX neste ciclo)');
             continue;
         }
 
@@ -439,16 +580,41 @@ foreach ($sistemas as $sis) {
         $infMudou = ($estDados && $estDados['ultimo_inf'] !== null && abs((float)$estDados['ultimo_inf'] - ($infAtual ?? 0)) < 0.01)
             ? ($estDados['ultimo_inf_mudou'] ?? $agora2) : $agora2;
 
-        // Verifica dados congelados por >= 1h (só quando ambos os sensores têm valores e estão iguais)
-        if ($supAtual !== null && $infAtual !== null && $estDados) {
+        // Verifica dados congelados por >= 1h (dois tanques: ambos parados; um tanque: só esse)
+        $dispararCongelados = false;
+        $minCongelado       = 0.0;
+        if ($estDados) {
             $minSupParado = ($estDados['ultimo_sup_mudou']) ? (time() - strtotime($estDados['ultimo_sup_mudou'])) / 60 : 0;
             $minInfParado = ($estDados['ultimo_inf_mudou']) ? (time() - strtotime($estDados['ultimo_inf_mudou'])) / 60 : 0;
-            if ($minSupParado >= 60 && $minInfParado >= 60 && podisparar($pdo, $codigo, 'dados_congelados', 120)) {
-                $h = round(max($minSupParado, $minInfParado) / 60, 1);
-                $msg = "🔄 Nenhuma variação nos sensores há {$h}h (sup:{$supAtual}% inf:{$infAtual}%).\nEquipamento pode estar offline ou com falha de leitura.\nSistema: {$nome}";
-                $res = PushNotification::enviarParaSistema($codigo, '⚠️ Dados Congelados', $msg, $url, true);
-                registrarAlerta($pdo, $codigo, 'dados_congelados', (float)round(max($minSupParado, $minInfParado)), $res['enviados']);
-                foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Dados Congelados', "{$nome}: " . $msg, $url, true); }
+            if ($supAtual !== null && $infAtual !== null) {
+                if ($minSupParado >= 60 && $minInfParado >= 60) {
+                    $dispararCongelados = true;
+                    $minCongelado       = max($minSupParado, $minInfParado);
+                }
+            } elseif ($supAtual !== null && $infAtual === null && $minSupParado >= 60) {
+                $dispararCongelados = true;
+                $minCongelado       = $minSupParado;
+            } elseif ($infAtual !== null && $supAtual === null && $minInfParado >= 60) {
+                $dispararCongelados = true;
+                $minCongelado       = $minInfParado;
+            }
+            if ($dispararCongelados && podisparar($pdo, $codigo, 'dados_congelados', 120, $polMap)) {
+                $h = round($minCongelado / 60, 1);
+                $txtSup = $supAtual !== null ? (string) $supAtual : '—';
+                $txtInf = $infAtual !== null ? (string) $infAtual : '—';
+                $msg = "🔄 Nenhuma variação nos sensores há {$h}h (sup:{$txtSup}% inf:{$txtInf}%).\nEquipamento pode estar offline ou com falha de leitura.\nSistema: {$nome}";
+                $vars = [
+                    'nome' => $nome, 'codigo' => (string) $codigo, 'h' => (string) $h,
+                    'sup' => $supAtual !== null ? (string) $supAtual : '', 'inf' => $infAtual !== null ? (string) $infAtual : '',
+                    'txt_sup' => $txtSup, 'txt_inf' => $txtInf, 'valor' => (string) round($minCongelado),
+                ];
+                $txt = aquaiot_alertas_politica_texto_notificacao($polMap, 'dados_congelados', '⚠️ Dados Congelados', '⚠️ Dados Congelados', $msg, $vars);
+                $res = cron_alertas_push_sistema($polMap, 'dados_congelados', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'dados_congelados'));
+                registrarAlerta($pdo, $codigo, 'dados_congelados', (float)round($minCongelado), $res['enviados']);
+                foreach ($adminIds as $aid) {
+                    cron_alertas_push_cliente($polMap, 'dados_congelados', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'dados_congelados'));
+                }
+                cron_alertas_wa_sistema($polMap, 'dados_congelados', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
                 $log("  [{$nome}] ALERTA dados_congelados {$h}h → {$res['enviados']} notificados");
                 $totalAlertas++;
             }
@@ -467,8 +633,11 @@ foreach ($sistemas as $sis) {
         ')->execute([$codigo, $agora2, $supAtual, $infAtual, $supMudou, $infMudou]);
     } elseif (!$status) {
         $log("  [{$nome}] Sem dados do Monitron.");
+        $pushDebugLogSistema($codigo, 'sai cedo: sem $status (dados_parados_ativo=0 neste ramo)');
         continue;
     }
+
+    $cronTraceMark($codigo, 'após bloco dados parados / aq_vazamento_estado');
 
     // ── S2: Modo Manutenção — suspende todos os alertas do sistema ────────────
     if (!empty($thresh['manutencao_ativo'])) {
@@ -481,6 +650,7 @@ foreach ($sistemas as $sis) {
             || (!$manInicio && $manFim && $agora <= $manFim);
         if ($emManutencao) {
             $log("  [{$nome}] Modo manutenção ativo — alertas suspensos.");
+            $pushDebugLogSistema($codigo, 'sai cedo: modo manutenção (sem alertas nem push de nível)');
             continue;
         }
     }
@@ -498,69 +668,135 @@ foreach ($sistemas as $sis) {
     $ea1 = isset($status['entradaAnalogica1']) ? (float)$status['entradaAnalogica1'] : null;
     $ea2 = isset($status['entradaAnalogica2']) ? (float)$status['entradaAnalogica2'] : null;
 
-    $urlBase = ($hw === 'mcx30' || $hw === 'mdr') ? 'dashboard_nivel.php' : 'dashboard.php';
-    $url = '/aquaiot-v2/' . $urlBase . '?sistema=' . $codigo;
-
-    // ── Transbordo — compara EA com valor de calibração "tanque cheio" ────
-    // Só dispara se os valores brutos do sensor existirem e superarem o limite calibrado
-    if ($ea1 !== null || $ea2 !== null) {
+    // ── Transbordo — Monitron: compara EA com calibração API. MCX: sem EA de tanque separado aqui (evita falso positivo com /config Monitron).
+    if ($hw !== 'mcx30' && $hw !== 'mdr' && ($ea1 !== null || $ea2 !== null)) {
         $calib = getCalibracaoEA($codigo, $token);
-        $eaMaxSup = $calib['ea_max_sup'];
-        $eaMaxInf = $calib['ea_max_inf'];
+        $eaMaxSup    = $calib['ea_max_sup'];
+        $eaMaxInf    = $calib['ea_max_inf'];
+        $nivelMaxSup = $calib['nivel_max_sup'];
+        $nivelMaxInf = $calib['nivel_max_inf'];
+        // Transbordo: EA acima do calibrado e nível % estritamente acima do máximo (como aviso/crítico usam bandas sem disparar “no limite”).
+        $transbordoSupOk = $ea1 !== null && $eaMaxSup !== null && $ea1 > $eaMaxSup
+            && ($nivelMaxSup === null || ($sup !== null && $sup > $nivelMaxSup));
+        $transbordoInfOk = $ea2 !== null && $eaMaxInf !== null && $ea2 > $eaMaxInf
+            && ($nivelMaxInf === null || ($inf !== null && $inf > $nivelMaxInf));
 
-        if ($ea1 !== null && $eaMaxSup !== null && $ea1 > $eaMaxSup && podisparar($pdo, $codigo, 'sup_transbordo', 60)) {
-            $msg = "🌊 Reservatório superior — sensor EA1 em {$ea1} (máx. calibrado: {$eaMaxSup}) — RISCO DE TRANSBORDO!\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '🌊 Risco de Transbordo', $msg, $url, true);
+        if ($transbordoSupOk && podisparar($pdo, $codigo, 'sup_transbordo', 60, $polMap)) {
+            $pctTxt = ($sup !== null && $nivelMaxSup !== null) ? " — nível {$sup}% (máx. {$nivelMaxSup}%)" : '';
+            $msg = "🌊 Reservatório superior — sensor EA1 em {$ea1} (máx. calibrado: {$eaMaxSup}){$pctTxt} — RISCO DE TRANSBORDO!\nSistema: {$nome}";
+            $vars = [
+                'nome' => $nome, 'codigo' => (string) $codigo, 'ea1' => (string) $ea1, 'ea_max_sup' => (string) $eaMaxSup,
+                'sup' => $sup !== null ? (string) $sup : '', 'nivel_max_sup' => $nivelMaxSup !== null ? (string) $nivelMaxSup : '',
+                'pct_txt' => $pctTxt, 'valor' => (string) $ea1,
+            ];
+            $txt = aquaiot_alertas_politica_texto_notificacao($polMap, 'sup_transbordo', '🌊 Risco de Transbordo', '🌊 Transbordo', $msg, $vars);
+            $res = cron_alertas_push_sistema($polMap, 'sup_transbordo', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'sup_transbordo'));
             registrarAlerta($pdo, $codigo, 'sup_transbordo', $ea1, $res['enviados']);
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '🌊 Transbordo', "{$nome}: {$msg}", $url, true); }
-            $log("  [{$nome}] ALERTA sup_transbordo EA1={$ea1} > {$eaMaxSup} → {$res['enviados']} notificados");
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'sup_transbordo', (int)$aid, $txt['titulo_cliente'], "{$nome}: {$txt['corpo']}", $url, true, null, $alertPushTag($codigo, 'sup_transbordo'));
+            }
+            cron_alertas_wa_sistema($polMap, 'sup_transbordo', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
+            $log("  [{$nome}] ALERTA sup_transbordo EA1={$ea1} > {$eaMaxSup}" . ($nivelMaxSup !== null ? " e sup%={$sup} > {$nivelMaxSup}" : '') . " → {$res['enviados']} notificados");
             $totalAlertas++;
         }
 
-        if ($ea2 !== null && $eaMaxInf !== null && $ea2 > $eaMaxInf && podisparar($pdo, $codigo, 'inf_transbordo', 60)) {
-            $msg = "🌊 Reservatório inferior — sensor EA2 em {$ea2} (máx. calibrado: {$eaMaxInf}) — RISCO DE TRANSBORDO!\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '🌊 Risco de Transbordo', $msg, $url, true);
+        if ($transbordoInfOk && podisparar($pdo, $codigo, 'inf_transbordo', 60, $polMap)) {
+            $pctTxt = ($inf !== null && $nivelMaxInf !== null) ? " — nível {$inf}% (máx. {$nivelMaxInf}%)" : '';
+            $msg = "🌊 Reservatório inferior — sensor EA2 em {$ea2} (máx. calibrado: {$eaMaxInf}){$pctTxt} — RISCO DE TRANSBORDO!\nSistema: {$nome}";
+            $vars = [
+                'nome' => $nome, 'codigo' => (string) $codigo, 'ea2' => (string) $ea2, 'ea_max_inf' => (string) $eaMaxInf,
+                'inf' => $inf !== null ? (string) $inf : '', 'nivel_max_inf' => $nivelMaxInf !== null ? (string) $nivelMaxInf : '',
+                'pct_txt' => $pctTxt, 'valor' => (string) $ea2,
+            ];
+            $txt = aquaiot_alertas_politica_texto_notificacao($polMap, 'inf_transbordo', '🌊 Risco de Transbordo', '🌊 Transbordo', $msg, $vars);
+            $res = cron_alertas_push_sistema($polMap, 'inf_transbordo', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'inf_transbordo'));
             registrarAlerta($pdo, $codigo, 'inf_transbordo', $ea2, $res['enviados']);
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '🌊 Transbordo', "{$nome}: {$msg}", $url, true); }
-            $log("  [{$nome}] ALERTA inf_transbordo EA2={$ea2} > {$eaMaxInf} → {$res['enviados']} notificados");
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'inf_transbordo', (int)$aid, $txt['titulo_cliente'], "{$nome}: {$txt['corpo']}", $url, true, null, $alertPushTag($codigo, 'inf_transbordo'));
+            }
+            cron_alertas_wa_sistema($polMap, 'inf_transbordo', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
+            $log("  [{$nome}] ALERTA inf_transbordo EA2={$ea2} > {$eaMaxInf}" . ($nivelMaxInf !== null ? " e inf%={$inf} > {$nivelMaxInf}" : '') . " → {$res['enviados']} notificados");
             $totalAlertas++;
         }
     }
 
-    // ── Reservatório superior ──────────────────────────────────────────────
+    // ── Reservatório superior — ultrapassagem (>100%) > crítico (≤crit) > abaixo do “mínimo” (≤warn e >crit) ──
     if ($sup !== null) {
-        if ($sup <= $supCrit && podisparar($pdo, $codigo, 'sup_critico')) {
-            $msg = "🚨 Reservatório superior em {$sup}% — nível CRÍTICO!\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Crítico', $msg, $url, true);
+        if ($sup > 100.0 && podisparar($pdo, $codigo, 'sup_ultrapassagem', 60, $polMap)) {
+            $msg = "🌊 Reservatório superior em {$sup}% — acima de 100% (ultrapassagem ou calibração).\nSistema: {$nome}";
+            $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'sup' => (string) $sup, 'valor' => (string) $sup];
+            $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'sup_ultrapassagem', '🌊 Ultrapassagem (sup)', '🌊 Ultrapassagem (sup)', $msg, $vars, '🌊 Ultrapassagem reservatório superior');
+            $res = cron_alertas_push_sistema($polMap, 'sup_ultrapassagem', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'sup_ultrapassagem'));
+            registrarAlerta($pdo, $codigo, 'sup_ultrapassagem', $sup, $res['enviados']);
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'sup_ultrapassagem', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'sup_ultrapassagem'));
+            }
+            cron_alertas_wa_sistema($polMap, 'sup_ultrapassagem', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
+            $log("  [{$nome}] ALERTA sup_ultrapassagem {$sup}% → {$res['enviados']} notificados");
+            $totalAlertas++;
+        } elseif ($sup <= $supCrit && podisparar($pdo, $codigo, 'sup_critico', null, $polMap)) {
+            $msg = "🚨 Reservatório superior em {$sup}% — nível CRÍTICO (≤ {$supCrit}%).\nSistema: {$nome}";
+            $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'sup' => (string) $sup, 'sup_crit' => (string) $supCrit, 'valor' => (string) $sup];
+            $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'sup_critico', '⚠️ Nível Crítico', '⚠️ Nível Crítico', $msg, $vars, '⚠️ Nível crítico (sup)');
+            $res = cron_alertas_push_sistema($polMap, 'sup_critico', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'sup_critico'));
             registrarAlerta($pdo, $codigo, 'sup_critico', $sup, $res['enviados']);
-            // A3: notificar todos os admins (admin recebe alertas de todos os sistemas)
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Crítico', "{$nome}: " . $msg, $url, true); }
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'sup_critico', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'sup_critico'));
+            }
+            cron_alertas_wa_sistema($polMap, 'sup_critico', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
             $log("  [{$nome}] ALERTA sup_critico {$sup}% → {$res['enviados']} notificados");
             $totalAlertas++;
-        } elseif ($sup <= $supWarn && $sup > $supCrit && podisparar($pdo, $codigo, 'sup_aviso')) {
-            $msg = "⚠️ Reservatório superior em {$sup}% — nível baixo.\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Baixo', $msg, $url, true);
+        } elseif ($sup <= $supWarn && $sup > $supCrit && podisparar($pdo, $codigo, 'sup_aviso', null, $polMap)) {
+            $msg = "⚠️ Reservatório superior em {$sup}% — abaixo do mínimo configurado ({$supWarn}%).\nSistema: {$nome}";
+            $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'sup' => (string) $sup, 'sup_warn' => (string) $supWarn, 'valor' => (string) $sup];
+            $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'sup_aviso', '⚠️ Abaixo do mínimo (sup)', '⚠️ Abaixo do mínimo (sup)', $msg, $vars);
+            $res = cron_alertas_push_sistema($polMap, 'sup_aviso', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'sup_aviso'));
             registrarAlerta($pdo, $codigo, 'sup_aviso', $sup, $res['enviados']);
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Baixo', "{$nome}: " . $msg, $url, true); }
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'sup_aviso', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'sup_aviso'));
+            }
+            cron_alertas_wa_sistema($polMap, 'sup_aviso', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
             $log("  [{$nome}] ALERTA sup_aviso {$sup}% → {$res['enviados']} notificados");
             $totalAlertas++;
         }
     }
 
-    // ── Reservatório inferior ──────────────────────────────────────────────
+    // ── Reservatório inferior — mesma prioridade: >100% > crítico > abaixo do mínimo ──
     if ($inf !== null) {
-        if ($inf <= $infCrit && podisparar($pdo, $codigo, 'inf_critico')) {
-            $msg = "🚨 Reservatório inferior em {$inf}% — nível CRÍTICO!\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Crítico', $msg, $url, true);
+        if ($inf > 100.0 && podisparar($pdo, $codigo, 'inf_ultrapassagem', 60, $polMap)) {
+            $msg = "🌊 Reservatório inferior em {$inf}% — acima de 100% (ultrapassagem ou calibração).\nSistema: {$nome}";
+            $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'inf' => (string) $inf, 'valor' => (string) $inf];
+            $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'inf_ultrapassagem', '🌊 Ultrapassagem (inf)', '🌊 Ultrapassagem (inf)', $msg, $vars, '🌊 Ultrapassagem reservatório inferior');
+            $res = cron_alertas_push_sistema($polMap, 'inf_ultrapassagem', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'inf_ultrapassagem'));
+            registrarAlerta($pdo, $codigo, 'inf_ultrapassagem', $inf, $res['enviados']);
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'inf_ultrapassagem', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'inf_ultrapassagem'));
+            }
+            cron_alertas_wa_sistema($polMap, 'inf_ultrapassagem', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
+            $log("  [{$nome}] ALERTA inf_ultrapassagem {$inf}% → {$res['enviados']} notificados");
+            $totalAlertas++;
+        } elseif ($inf <= $infCrit && podisparar($pdo, $codigo, 'inf_critico', null, $polMap)) {
+            $msg = "🚨 Reservatório inferior em {$inf}% — nível CRÍTICO (≤ {$infCrit}%).\nSistema: {$nome}";
+            $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'inf' => (string) $inf, 'inf_crit' => (string) $infCrit, 'valor' => (string) $inf];
+            $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'inf_critico', '⚠️ Nível Crítico', '⚠️ Nível Crítico', $msg, $vars, '⚠️ Nível crítico (inf)');
+            $res = cron_alertas_push_sistema($polMap, 'inf_critico', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'inf_critico'));
             registrarAlerta($pdo, $codigo, 'inf_critico', $inf, $res['enviados']);
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Crítico', "{$nome}: " . $msg, $url, true); }
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'inf_critico', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'inf_critico'));
+            }
+            cron_alertas_wa_sistema($polMap, 'inf_critico', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
             $log("  [{$nome}] ALERTA inf_critico {$inf}% → {$res['enviados']} notificados");
             $totalAlertas++;
-        } elseif ($inf <= $infWarn && $inf > $infCrit && podisparar($pdo, $codigo, 'inf_aviso')) {
-            $msg = "⚠️ Reservatório inferior em {$inf}% — nível baixo.\nSistema: {$nome}";
-            $res = PushNotification::enviarParaSistema($codigo, '⚠️ Nível Baixo', $msg, $url, true);
+        } elseif ($inf <= $infWarn && $inf > $infCrit && podisparar($pdo, $codigo, 'inf_aviso', null, $polMap)) {
+            $msg = "⚠️ Reservatório inferior em {$inf}% — abaixo do mínimo configurado ({$infWarn}%).\nSistema: {$nome}";
+            $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'inf' => (string) $inf, 'inf_warn' => (string) $infWarn, 'valor' => (string) $inf];
+            $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'inf_aviso', '⚠️ Abaixo do mínimo (inf)', '⚠️ Abaixo do mínimo (inf)', $msg, $vars);
+            $res = cron_alertas_push_sistema($polMap, 'inf_aviso', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'inf_aviso'));
             registrarAlerta($pdo, $codigo, 'inf_aviso', $inf, $res['enviados']);
-            foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Nível Baixo', "{$nome}: " . $msg, $url, true); }
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'inf_aviso', (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'inf_aviso'));
+            }
+            cron_alertas_wa_sistema($polMap, 'inf_aviso', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
             $log("  [{$nome}] ALERTA inf_aviso {$inf}% → {$res['enviados']} notificados");
             $totalAlertas++;
         }
@@ -597,10 +833,13 @@ foreach ($sistemas as $sis) {
                 // Só calcula se delta de tempo for válido (< 30 min = no máx 6 crons perdidos)
                 if ($deltaM3 > 0 && $deltaHora > 0 && $deltaHora < 0.5) {
                     $vazaoLh = round($deltaM3 / $deltaHora * 1000, 1);
-                    if ($vazaoLh >= $noturnoLh && podisparar($pdo, $codigo, 'vazamento_noturno', 240)) {
+                    if ($vazaoLh >= $noturnoLh && podisparar($pdo, $codigo, 'vazamento_noturno', 240, $polMap)) {
                         $msg = "Consumo noturno: {$vazaoLh} L/h (limite: {$noturnoLh} L/h)\nSistema: {$nome}";
-                        $res = PushNotification::enviarParaSistema($codigo, '💧 Possível Vazamento', $msg, $url, true);
+                        $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'vazao_lh' => (string) $vazaoLh, 'limite_lh' => (string) $noturnoLh, 'valor' => (string) $vazaoLh];
+                        $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'vazamento_noturno', '💧 Possível Vazamento', '💧 Possível Vazamento', $msg, $vars);
+                        $res = cron_alertas_push_sistema($polMap, 'vazamento_noturno', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'vazamento_noturno'));
                         registrarAlerta($pdo, $codigo, 'vazamento_noturno', $vazaoLh, $res['enviados']);
+                        cron_alertas_wa_sistema($polMap, 'vazamento_noturno', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], $txt['corpo']);
                         $log("  [{$nome}] ALERTA vazamento_noturno {$vazaoLh} L/h → {$res['enviados']} notificados");
                         $totalAlertas++;
                     }
@@ -630,12 +869,18 @@ foreach ($sistemas as $sis) {
                     $mediaDiaria = (float)($stMedia->fetchColumn() ?? 0);
 
                     if ($mediaDiaria > 0 && $consumoHoje >= $mediaDiaria * $diarioFator) {
-                        if (podisparar($pdo, $codigo, 'consumo_anomalo_diario', 1440)) {
+                        if (podisparar($pdo, $codigo, 'consumo_anomalo_diario', 1440, $polMap)) {
                             $cHF = round($consumoHoje, 2);
                             $mDF = round($mediaDiaria, 2);
                             $msg = "Consumo hoje: {$cHF} m³ ({$diarioFator}x acima da média de {$mDF} m³/dia)\nSistema: {$nome}";
-                            $res = PushNotification::enviarParaSistema($codigo, '📊 Consumo Anômalo', $msg, $url, true);
+                            $vars = [
+                                'nome' => $nome, 'codigo' => (string) $codigo, 'consumo_hoje' => (string) $cHF, 'media_diaria' => (string) $mDF,
+                                'fator' => (string) $diarioFator, 'valor' => (string) $consumoHoje,
+                            ];
+                            $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'consumo_anomalo_diario', '📊 Consumo Anômalo', '📊 Consumo Anômalo', $msg, $vars);
+                            $res = cron_alertas_push_sistema($polMap, 'consumo_anomalo_diario', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'consumo_anomalo_diario'));
                             registrarAlerta($pdo, $codigo, 'consumo_anomalo_diario', $consumoHoje, $res['enviados']);
+                            cron_alertas_wa_sistema($polMap, 'consumo_anomalo_diario', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], $txt['corpo']);
                             $log("  [{$nome}] ALERTA consumo_anomalo_diario {$cHF}m³ (média {$mDF}m³/dia) → {$res['enviados']} notificados");
                             $totalAlertas++;
                         }
@@ -672,21 +917,33 @@ foreach ($sistemas as $sis) {
             $estado = (int)$val;
             if ($estado === 3) {
                 // S8: Surto elétrico (estado=3 distinção hardware)
-                if (podisparar($pdo, $codigo, "bomba{$i}_surto", 60)) {
+                if (podisparar($pdo, $codigo, "bomba{$i}_surto", 60, $polMap)) {
                     $msg = "⚡ {$nomesB[$i]} detectou SURTO ELÉTRICO.\nDesligue e verifique a proteção elétrica.\nSistema: {$nome}";
-                    $res = PushNotification::enviarParaSistema($codigo, '⚡ Surto Elétrico', $msg, $url, true);
-                    registrarAlerta($pdo, $codigo, "bomba{$i}_surto", (float)$i, $res['enviados']);
-                    foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚡ Surto Elétrico', "{$nome}: " . $msg, $url, true); }
+                    $tipoSurto = "bomba{$i}_surto";
+                    $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'bomba_nome' => $nomesB[$i], 'indice' => (string) $i, 'valor' => (string) $i];
+                    $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, $tipoSurto, '⚡ Surto Elétrico', '⚡ Surto Elétrico', $msg, $vars);
+                    $res = cron_alertas_push_sistema($polMap, $tipoSurto, $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, $tipoSurto));
+                    registrarAlerta($pdo, $codigo, $tipoSurto, (float)$i, $res['enviados']);
+                    foreach ($adminIds as $aid) {
+                        cron_alertas_push_cliente($polMap, $tipoSurto, (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, $tipoSurto));
+                    }
+                    cron_alertas_wa_sistema($polMap, $tipoSurto, $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
                     $log("  [{$nome}] ALERTA bomba{$i}_surto → {$res['enviados']} notificados");
                     $totalAlertas++;
                 }
             } elseif ($estado === 2) {
                 // Falha elétrica genérica
-                if (podisparar($pdo, $codigo, "bomba{$i}_falha", 60)) {
+                if (podisparar($pdo, $codigo, "bomba{$i}_falha", 60, $polMap)) {
                     $msg = "🔧 {$nomesB[$i]} reportou falha elétrica.\nVerifique o painel.\nSistema: {$nome}";
-                    $res = PushNotification::enviarParaSistema($codigo, '⚠️ Falha de Bomba', $msg, $url, true);
-                    registrarAlerta($pdo, $codigo, "bomba{$i}_falha", (float)$i, $res['enviados']);
-                    foreach ($adminIds as $aid) { PushNotification::enviarParaCliente((int)$aid, '⚠️ Falha de Bomba', "{$nome}: " . $msg, $url, true); }
+                    $tipoFalha = "bomba{$i}_falha";
+                    $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'bomba_nome' => $nomesB[$i], 'indice' => (string) $i, 'valor' => (string) $i];
+                    $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, $tipoFalha, '⚠️ Falha de Bomba', '⚠️ Falha de Bomba', $msg, $vars);
+                    $res = cron_alertas_push_sistema($polMap, $tipoFalha, $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, $tipoFalha));
+                    registrarAlerta($pdo, $codigo, $tipoFalha, (float)$i, $res['enviados']);
+                    foreach ($adminIds as $aid) {
+                        cron_alertas_push_cliente($polMap, $tipoFalha, (int)$aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, $tipoFalha));
+                    }
+                    cron_alertas_wa_sistema($polMap, $tipoFalha, $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
                     $log("  [{$nome}] ALERTA bomba{$i}_falha → {$res['enviados']} notificados");
                     $totalAlertas++;
                 }
@@ -694,27 +951,41 @@ foreach ($sistemas as $sis) {
         }
     }
 
-    // ── WAN offline (Mikrotik) ─────────────────────────────────────────────
-    $wanAtivo      = (bool)($thresh['wan_offline_ativo']        ?? 1);
-    $wanMinThresh  = (int)($thresh['wan_offline_duration_min']   ?? 10);
-    if ($wanAtivo) {
-        $dispId = getDispositivoId($pdo, $codigo);
-        if ($dispId !== null) {
-            $offlineMin = getWanOfflineMinutos($pdo, $dispId);
-            if ($offlineMin !== null && $offlineMin >= $wanMinThresh
-                && podisparar($pdo, $codigo, 'wan_offline', 120)
-            ) {
-                $msg = "📡 Internet offline há {$offlineMin} minutos no local.\nSistema: {$nome}";
-                $res = PushNotification::enviarParaSistema($codigo, '🔴 Internet Offline', $msg, $url, true);
-                registrarAlerta($pdo, $codigo, 'wan_offline', (float)$offlineMin, $res['enviados']);
-                $log("  [{$nome}] ALERTA wan_offline {$offlineMin}min → {$res['enviados']} notificados");
-                $totalAlertas++;
-            }
-        }
+    if (!empty($cronPushDebugCodes) && in_array($codigo, $cronPushDebugCodes, true)
+        && isset($status) && is_array($status)
+    ) {
+        $emPushMap = isset($comPush[$codigo]) ? 'sim' : 'não';
+        $stale     = isset($status['_stale_min']) ? (string) (int) $status['_stale_min'] : '—';
+        $supS      = isset($sup) && $sup !== null ? (string) $sup : 'null';
+        $infS      = isset($inf) && $inf !== null ? (string) $inf : 'null';
+        $podSupAviso  = podisparar($pdo, $codigo, 'sup_aviso', null, $polMap);
+        $podSupCrit   = podisparar($pdo, $codigo, 'sup_critico', null, $polMap);
+        $podSupUltra  = podisparar($pdo, $codigo, 'sup_ultrapassagem', 60, $polMap);
+        $podInfAviso  = podisparar($pdo, $codigo, 'inf_aviso', null, $polMap);
+        $podInfCrit   = podisparar($pdo, $codigo, 'inf_critico', null, $polMap);
+        $podInfUltra  = podisparar($pdo, $codigo, 'inf_ultrapassagem', 60, $polMap);
+        $yn          = static fn (bool $b): string => $b ? 'sim' : 'não';
+        $log("  [push-debug] sistema {$codigo}: com_push={$emPushMap} stale_min={$stale} sup%={$supS} inf%={$infS} "
+            . "limiares sup_warn={$supWarn} sup_crit={$supCrit} inf_warn={$infWarn} inf_crit={$infCrit} "
+            . "podisparar sup_ultra={$yn($podSupUltra)} sup_crit={$yn($podSupCrit)} sup_aviso={$yn($podSupAviso)} "
+            . "inf_ultra={$yn($podInfUltra)} inf_crit={$yn($podInfCrit)} inf_aviso={$yn($podInfAviso)}");
+    }
+
+    $log("  ← fim sistema {$codigo}");
+    } catch (\Throwable $e) {
+        $log('  ✗ exceção sistema ' . $codigo . ': ' . $e->getMessage() . ' @' . $e->getFile() . ':' . $e->getLine());
     }
 }
 
 $elapsed = round((microtime(true) - CRON_START) * 1000);
 $log("Concluído. {$totalAlertas} alerta(s) disparado(s). ({$elapsed}ms)");
 aquaiot_ops_heartbeat('cron_alertas', ['alertas' => $totalAlertas, 'ms' => (int) $elapsed]);
+
+} finally {
+    if (isset($lockFp) && is_resource($lockFp)) {
+        flock($lockFp, LOCK_UN);
+        fclose($lockFp);
+    }
+}
+
 exit(0);

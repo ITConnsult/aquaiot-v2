@@ -86,6 +86,10 @@ if ($base === '') {
 }
 
 $healthUrl = $base . '/api/health.php';
+$healthSecret = trim((string) (getenv('AQ_SMOKE_HEALTHCHECK_SECRET') ?: ''));
+if ($healthSecret !== '') {
+    $healthUrl .= '?secret=' . rawurlencode($healthSecret);
+}
 $r         = aq_http('GET', $healthUrl, null);
 if ($r['code'] !== 200) {
     aq_fail("health.php HTTP {$r['code']}");
@@ -128,6 +132,12 @@ if ($r['code'] !== 200 || empty($r['body']['logged'])) {
 }
 aq_ok('GET me');
 
+$r = aq_http('GET', $api . 'admin_clientes', $cookie);
+if (!in_array($r['code'], [401, 403], true)) {
+    aq_fail('GET admin_clientes com conta cliente deveria ser 401/403; recebido HTTP ' . $r['code']);
+}
+aq_ok('GET admin_clientes bloqueado para cliente');
+
 if ($sistema > 0) {
     $r = aq_http('GET', $api . 'alertas_get&sistema=' . $sistema, $cookie);
     if ($r['code'] !== 200 || empty($r['body']['ok'])) {
@@ -137,6 +147,12 @@ if ($sistema > 0) {
 } else {
     fwrite(STDOUT, "SKIP — alertas_get (defina AQ_SMOKE_SISTEMA=código numérico)\n");
 }
+
+$r = aq_http('POST', $api . 'logout', $cookie, [], '{}');
+if ($r['code'] !== 403) {
+    aq_fail('POST logout sem CSRF deveria falhar com 403; recebido HTTP ' . $r['code']);
+}
+aq_ok('POST logout sem CSRF bloqueado');
 
 $r = aq_http('POST', $api . 'logout', $cookie, ['X-CSRF-Token: ' . $csrf], '{}');
 if ($r['code'] !== 200 || empty($r['body']['ok'])) {

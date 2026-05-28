@@ -87,7 +87,12 @@ main{padding:.9rem 1.4rem;max-width:1600px;margin:0 auto;position:relative;z-ind
 .wave-sup-2{animation:waveSup2 3.8s linear infinite}
 .wave-cis-1{animation:waveCis1 3.2s linear infinite}
 .wave-cis-2{animation:waveCis2 4.4s linear infinite}
-.wave-paused path{animation-play-state:paused}
+.wave-paused path,
+.wave-paused .wave-sup-1,
+.wave-paused .wave-sup-2,
+.wave-paused .wave-cis-1,
+.wave-paused .wave-cis-2{animation-play-state:paused !important}
+.tank-wave-paused .tank-bubble{animation-play-state:paused !important}
 .bomba-row{display:flex;align-items:center;gap:.7rem;background:var(--bg2);border:1px solid var(--bdr);border-radius:9px;padding:.65rem .8rem;margin-bottom:.42rem;position:relative;overflow:hidden;transition:border-color .2s}
 .bomba-row:last-child{margin-bottom:0}
 .bomba-row.on{border-color:rgba(0,230,118,.22);background:rgba(0,230,118,.02)}
@@ -1299,21 +1304,24 @@ function browserNotify(title, body) {
   }
 }
 
-function checkAlerts(nSup, nInf, saidas, entradas, ea1 = null, ea2 = null, eaMaxSup = null, eaMaxInf = null) {
+function checkAlerts(nSup, nInf, saidas, entradas, ea1 = null, ea2 = null, eaMaxSup = null, eaMaxInf = null, nivelMaxSupPct = null, nivelMaxInfPct = null) {
   const t = _alertThresholds;
-  // Transbordo — Reservatório Superior: EA1 atual > valor sensor EA1 (nível cheio da calibração)
-  const transbSup = eaMaxSup !== null && ea1 !== null && ea1 > eaMaxSup;
+  // Transbordo: EA acima do calibrado e nível % estritamente acima do máximo configurado (não dispara só ao “bater” o % máximo).
+  const pctOkSup = nivelMaxSupPct == null || (nSup != null && !Number.isNaN(nSup) && nSup > nivelMaxSupPct);
+  const pctOkInf = nivelMaxInfPct == null || (nInf != null && !Number.isNaN(nInf) && nInf > nivelMaxInfPct);
+  const transbSup = eaMaxSup !== null && ea1 !== null && ea1 > eaMaxSup && pctOkSup;
   if (transbSup && !_alertState['sup_transb']) {
     _alertState['sup_transb'] = true;
-    showToast('Risco de Transbordo — Superior', `Sensor EA1 em ${ea1} (limite: ${eaMaxSup}) — reservatório acima do nível máximo`, 'crit', 0);
+    const pctHint = (nSup != null && nivelMaxSupPct != null) ? ` — ${nSup}% (máx. ${nivelMaxSupPct}%)` : '';
+    showToast('Risco de Transbordo — Superior', `Sensor EA1 em ${ea1} (limite EA: ${eaMaxSup})${pctHint}`, 'crit', 0);
     browserNotify('AquaIOT — Transbordo Superior', `Reservatório Superior acima do limite (EA1: ${ea1})`);
   } else if (!transbSup) { delete _alertState['sup_transb']; }
 
-  // Transbordo — Reservatório Inferior: EA2 atual > valor sensor EA2 (nível cheio da calibração)
-  const transbInf = eaMaxInf !== null && ea2 !== null && ea2 > eaMaxInf;
+  const transbInf = eaMaxInf !== null && ea2 !== null && ea2 > eaMaxInf && pctOkInf;
   if (transbInf && !_alertState['inf_transb']) {
     _alertState['inf_transb'] = true;
-    showToast('Risco de Transbordo — Inferior', `Sensor EA2 em ${ea2} (limite: ${eaMaxInf}) — reservatório acima do nível máximo`, 'crit', 0);
+    const pctHint = (nInf != null && nivelMaxInfPct != null) ? ` — ${nInf}% (máx. ${nivelMaxInfPct}%)` : '';
+    showToast('Risco de Transbordo — Inferior', `Sensor EA2 em ${ea2} (limite EA: ${eaMaxInf})${pctHint}`, 'crit', 0);
     browserNotify('AquaIOT — Transbordo Inferior', `Reservatório Inferior acima do limite (EA2: ${ea2})`);
   } else if (!transbInf) { delete _alertState['inf_transb']; }
 
@@ -1376,6 +1384,37 @@ function checkAlerts(nSup, nInf, saidas, entradas, ea1 = null, ea2 = null, eaMax
 })();
 
 
+// Ondas da água — caixa anima com qualquer nível > 0; cisterna só pausa em 100% sem bomba ligada
+function bombasLigadas(saidas) {
+  return saidas[0] === 1 || saidas[1] === 1 || saidas[2] === 1;
+}
+function ondasCaixaAtivas(nSup) {
+  return nSup > 0;
+}
+function ondasCisternaAtivas(nInf, bombasOn) {
+  if (nInf <= 0) return false;
+  if (nInf >= 100 && !bombasOn) return false;
+  return true;
+}
+function setWavePaused(el, paused) {
+  if (el) el.classList.toggle('wave-paused', paused);
+}
+function setTankClipAnimPaused(waveEl, paused) {
+  const clip = waveEl && waveEl.parentElement;
+  if (!clip) return;
+  clip.classList.toggle('tank-wave-paused', paused);
+  clip.querySelectorAll('animate, animateTransform').forEach((a) => {
+    if (paused) {
+      if (!a.hasAttribute('data-aq-rc')) {
+        a.setAttribute('data-aq-rc', a.getAttribute('repeatCount') || 'indefinite');
+      }
+      a.setAttribute('repeatCount', '0');
+    } else {
+      a.setAttribute('repeatCount', a.getAttribute('data-aq-rc') || 'indefinite');
+    }
+  });
+}
+
 // DIAGRAMA SVG — sincronização com API
 function updateDiagrama(saidas, nSup, nInf, h1Final){
   // Caixa d'água (superior): clipSup y=81 h=98 → bottom=179
@@ -1393,15 +1432,17 @@ function updateDiagrama(saidas, nSup, nInf, h1Final){
   if(iF){iF.setAttribute('y',yI);iF.setAttribute('height',hI);}
   // Onda path: desloca verticalmente para acompanhar o nível (base y=471, bottom=506)
   if(iW)iW.setAttribute("transform",`translate(0,${yI-471})`);
-  // Pausa onda: nível em 0% ou 100% (sem movimento), ou hidrômetro sem alteração >1h
-  const _waveStagnant=_lastHidroChange>0&&(Date.now()-_lastHidroChange)>=1800000;
-  if(sW)sW.classList.toggle('wave-paused',!(nSup>0&&nSup<100&&!_waveStagnant));
-  if(iW)iW.classList.toggle('wave-paused',!(nInf>0&&nInf<100&&!_waveStagnant));
   if(iP)iP.textContent=nInf+'%';
   const cLv=document.getElementById('cisLvBar');
   if(cLv){const bH=Math.round((hI/70)*62);cLv.setAttribute('y',502-bH);cLv.setAttribute('height',bH);}
+  const anyOn = bombasLigadas(saidas);
+  const supWaves = ondasCaixaAtivas(nSup);
+  const cisWaves = ondasCisternaAtivas(nInf, anyOn);
+  setWavePaused(sW, !supWaves);
+  setWavePaused(iW, !cisWaves);
+  setTankClipAnimPaused(document.getElementById('tankSupWaveG'), !supWaves);
+  setTankClipAnimPaused(document.getElementById('tankInfWaveG'), !cisWaves);
   // Bombas via saidasDigitais
-  const anyOn=saidas[0]===1||saidas[1]===1||saidas[2]===1;
   [0,1,2].forEach(i=>{
     const n=i+1;
     const on=saidas[i]===1, fail=saidas[i]===2;
@@ -1806,7 +1847,13 @@ async function init(){
     const nav=document.querySelector('nav');
     if(nav) nav.parentNode.insertBefore(b,nav); else document.body.prepend(b);
   }
-  const [sys, ioCfgRes]=await Promise.all([api('meus_sistemas'), api('io_config_get')]);
+  let [sys, ioCfgRes] = await Promise.all([api('meus_sistemas'), api('io_config_get')]);
+  // Primeira chamada pode falhar (Monitron lento, JSON inválido → {}) ou cache admin vazio; tenta de novo uma vez
+  const sysVazio = !sys || !Object.keys(sys).length || sys.error || !Array.isArray(sys.sistemas) || sys.sistemas.length === 0;
+  if (sysVazio) {
+    await new Promise((r) => setTimeout(r, 450));
+    sys = await api('meus_sistemas');
+  }
   if(ioCfgRes.config) ioConfig=ioCfgRes.config;
   // Mapa codigo → {slug, acoes[]} para controle de UI por perfil
   window._perfilMap = {};
@@ -2441,7 +2488,15 @@ function renderStatus(data){
     const calibInf = configSistema?.calibracao?.reservatorioInferior ?? {};
     const eaMaxSup = calibSup.ValorEntradaAnalogica != null ? parseFloat(calibSup.ValorEntradaAnalogica) : null;
     const eaMaxInf = calibInf.ValorEntradaAnalogica != null ? parseFloat(calibInf.ValorEntradaAnalogica) : null;
-    checkAlerts(nSup, nInf, saidas, entradas, parseFloat(ea1??0), parseFloat(ea2??0), eaMaxSup, eaMaxInf);
+    const parseEa = (v) => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const nmSup = cfgSup2.nivelMaximo != null && cfgSup2.nivelMaximo !== '' ? parseFloat(cfgSup2.nivelMaximo) : null;
+    const nmInf = cfgInf2.nivelMaximo != null && cfgInf2.nivelMaximo !== '' ? parseFloat(cfgInf2.nivelMaximo) : null;
+    checkAlerts(nSup, nInf, saidas, entradas, parseEa(ea1), parseEa(ea2), eaMaxSup, eaMaxInf,
+      Number.isFinite(nmSup) ? nmSup : null, Number.isFinite(nmInf) ? nmInf : null);
     checkAbastecimento(nInf, saidas);
     renderEquipamentos(saidas,nomes,tempos,habilitadas,entradas);
     setTimeout(()=>{
@@ -2689,7 +2744,7 @@ async function togglePush() {
     });
 
     atualizarBtnPush(true);
-    toast('🔔 Alertas ativados! Você receberá notificações de nível crítico.', 'success');
+    toast('🔔 Alertas ativados! Push com app/PWA fechado: WAN, níveis e demais alertas do sistema selecionado.', 'success');
 
     // Envia notificação de teste para confirmar
     setTimeout(async () => {

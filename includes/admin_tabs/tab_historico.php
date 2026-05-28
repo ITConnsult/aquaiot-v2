@@ -146,9 +146,11 @@
               <select id="hAlertTipo" style="background:var(--bg2);border:1px solid var(--rim);border-radius:7px;padding:.5rem .8rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.82rem;outline:none">
                 <option value="todos">— Todos —</option>
                 <option value="sup_critico">Sup Crítico</option>
-                <option value="sup_aviso">Sup Aviso</option>
+                <option value="sup_aviso">Sup abaixo do mínimo</option>
+                <option value="sup_ultrapassagem">Sup acima de 100%</option>
                 <option value="inf_critico">Inf Crítico</option>
-                <option value="inf_aviso">Inf Aviso</option>
+                <option value="inf_aviso">Inf abaixo do mínimo</option>
+                <option value="inf_ultrapassagem">Inf acima de 100%</option>
                 <option value="sup_transbordo">Sup Transbordo</option>
                 <option value="inf_transbordo">Inf Transbordo</option>
                 <option value="vazamento_noturno">Vazamento Noturno</option>
@@ -156,8 +158,8 @@
                 <option value="dados_sem_retorno">Sem Retorno</option>
                 <option value="dados_congelados">Dados Congelados</option>
                 <option value="wan_offline">WAN Offline</option>
-                <option value="bomba0_falha,bomba1_falha,bomba2_falha">Bomba Falha</option>
-                <option value="bomba0_surto,bomba1_surto,bomba2_surto">Bomba Surto</option>
+                <option value="bomba0_falha,bomba1_falha,bomba2_falha,bomba3_falha,bomba4_falha,bomba5_falha">Bomba Falha</option>
+                <option value="bomba0_surto,bomba1_surto,bomba2_surto,bomba3_surto,bomba4_surto,bomba5_surto">Bomba Surto</option>
               </select>
             </div>
             <div style="display:flex;flex-direction:column;gap:.3rem">

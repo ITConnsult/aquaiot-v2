@@ -1,4 +1,7 @@
 <?php
+
+require_once __DIR__ . '/../../lib/AdminPainelAcl.php';
+
 if ($action === 'login') {
     $email = strtolower(trim($input['email'] ?? ''));
     $senha = $input['senha'] ?? '';
@@ -10,7 +13,12 @@ if ($action === 'login') {
     $ip_key  = 'ip_' . md5($real_ip);
     rl_check($ip_key, 10, 900, $real_ip);
 
-    $stmt = db()->prepare('SELECT id, nome, senha_hash, admin, vendedor, ativo FROM aq_clientes WHERE email = ?');
+    $pdo  = db();
+    $cols = 'id, nome, senha_hash, admin, vendedor, ativo';
+    if (aquaiot_admin_painel_tabs_column_exists($pdo)) {
+        $cols .= ', admin_painel_tabs';
+    }
+    $stmt = $pdo->prepare("SELECT {$cols} FROM aq_clientes WHERE email = ?");
     $stmt->execute([$email]);
     $user = $stmt->fetch();
 
@@ -31,6 +39,12 @@ if ($action === 'login') {
     $_SESSION['aq_admin']    = (bool)$user['admin'];
     $_SESSION['aq_vendedor'] = (bool)$user['vendedor'];
     $_SESSION['aq_demo']     = ($email === 'demo@demo.com');
+    if (!empty($user['admin'])) {
+        $rawTabs = array_key_exists('admin_painel_tabs', $user) ? $user['admin_painel_tabs'] : null;
+        $_SESSION['aq_admin_tabs'] = aquaiot_admin_painel_tabs_normalize($rawTabs, true);
+    } else {
+        unset($_SESSION['aq_admin_tabs']);
+    }
     // Gera novo CSRF token na sessão após login
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 
@@ -48,7 +62,31 @@ if ($action === 'logout') {
 
 if ($action === 'me') {
     if (empty($_SESSION['aq_id'])) json_out(['logged' => false]);
-    json_out(['logged' => true, 'nome' => $_SESSION['aq_nome'], 'admin' => $_SESSION['aq_admin'], 'vendedor' => (bool)($_SESSION['aq_vendedor'] ?? false), 'demo' => (bool)($_SESSION['aq_demo'] ?? false), 'id' => $_SESSION['aq_id'], 'csrf' => $_SESSION['csrf_token']]);
+    $adminTabsOut = null;
+    if (!empty($_SESSION['aq_admin'])) {
+        $pdo       = db();
+        $adminTabs = ['*'];
+        if (aquaiot_admin_painel_tabs_column_exists($pdo)) {
+            $st = $pdo->prepare('SELECT admin_painel_tabs FROM aq_clientes WHERE id = ? LIMIT 1');
+            $st->execute([(int) $_SESSION['aq_id']]);
+            $raw = $st->fetchColumn();
+            $adminTabs = aquaiot_admin_painel_tabs_normalize(is_string($raw) ? $raw : null, true);
+        }
+        $_SESSION['aq_admin_tabs'] = $adminTabs;
+        $adminTabsOut = $adminTabs;
+    } else {
+        unset($_SESSION['aq_admin_tabs']);
+    }
+    json_out([
+        'logged'     => true,
+        'nome'       => $_SESSION['aq_nome'],
+        'admin'      => $_SESSION['aq_admin'],
+        'vendedor'   => (bool) ($_SESSION['aq_vendedor'] ?? false),
+        'demo'       => (bool) ($_SESSION['aq_demo'] ?? false),
+        'id'         => $_SESSION['aq_id'],
+        'csrf'       => $_SESSION['csrf_token'],
+        'admin_tabs' => $adminTabsOut,
+    ]);
 }
 
 if ($action === 'cliente_whatsapp_get') {

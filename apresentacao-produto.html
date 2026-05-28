@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaIOT — Site, soluções e portal</title>
+<meta name="description" content="Apresentação AquaIOT: empresa, soluções para condomínios e portal do cliente.">
+<link rel="icon" type="image/png" href="/aquaiot-v2/icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#050b16;--bg2:#060d18;--surf:rgba(9,20,34,.92);--bdr:rgba(0,180,255,.14);
+  --cyan:#00cfff;--green:#00e676;--txt:#cdd8f0;--muted:#5a7a9a;--gray:#94a8c4;
+  --font:'Outfit',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  font-family:var(--font);font-size:16px;color:var(--txt);background:var(--bg);
+  line-height:1.6;font-stretch:normal;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  -webkit-print-color-adjust:exact;print-color-adjust:exact;
+}
+body::before{content:'';position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse 50% 40% at 10% 0%,rgba(0,100,200,.08),transparent 70%)}
+
+.shell{position:relative;z-index:1;display:flex;min-height:100vh}
+.sidebar{width:220px;flex-shrink:0;position:sticky;top:0;height:100vh;overflow-y:auto;padding:4.2rem .65rem 1rem;border-right:1px solid var(--bdr);background:rgba(5,11,22,.96)}
+.sidebar h2{font-size:.65rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:1rem 0 .35rem .4rem}
+.sidebar a{display:block;padding:.4rem .65rem;border-radius:8px;font-size:.82rem;font-weight:500;color:var(--gray);text-decoration:none;margin-bottom:.12rem;letter-spacing:normal}
+.sidebar a:hover,.sidebar a.active{background:rgba(0,207,255,.08);color:var(--cyan)}
+.deck{flex:1;padding:4.2rem 1.5rem 2rem;max-width:960px}
+
+.toolbar{position:fixed;top:0;left:0;right:0;z-index:200;height:3.25rem;display:flex;align-items:center;justify-content:space-between;padding:0 1rem;background:rgba(5,11,22,.95);border-bottom:1px solid var(--bdr)}
+.toolbar-brand{font-family:var(--font);font-weight:800;font-size:.95rem;letter-spacing:.02em}
+.toolbar-brand span{color:var(--cyan)}
+.tb{border:none;border-radius:8px;padding:.42rem .85rem;font-family:inherit;font-size:.78rem;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+.tb-pri{background:linear-gradient(135deg,#0e52ad,var(--cyan));color:#fff}
+.tb-sec{background:rgba(255,255,255,.04);border:1px solid var(--bdr);color:var(--txt)}
+
+.slide{margin-bottom:2rem;padding:2.1rem 1.85rem;background:var(--surf);border:1px solid var(--bdr);border-radius:14px;scroll-margin-top:4.5rem}
+.slide--hero{text-align:center;padding:2.75rem 2rem 2.5rem;background:linear-gradient(155deg,rgba(9,20,34,.98),rgba(14,40,70,.92));border-color:rgba(0,207,255,.22)}
+.sn{font-size:.65rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:.65rem}
+.slide h1{
+  font-family:var(--font);font-size:2rem;font-weight:800;line-height:1.35;
+  letter-spacing:normal;font-stretch:normal;margin-bottom:.65rem;
+}
+.slide--hero h1{
+  font-size:clamp(1.85rem,4.5vw,2.45rem);line-height:1.35;
+  max-width:11em;margin-left:auto;margin-right:auto;
+}
+.slide h1 em{font-style:normal;font-weight:800;color:var(--cyan)}
+.slide h2{
+  font-family:var(--font);font-size:1.2rem;font-weight:700;line-height:1.35;
+  letter-spacing:normal;margin-bottom:.75rem;
+}
+.slide h3{font-size:1rem;font-weight:600;color:var(--cyan);margin:1.1rem 0 .4rem;letter-spacing:normal}
+.lead{color:var(--gray);font-size:1rem;line-height:1.65;margin-bottom:1rem;max-width:42em}
+.lead.center{margin-left:auto;margin-right:auto}
+
+.big-idea{
+  font-size:1rem;color:var(--txt);font-weight:500;line-height:1.6;
+  margin:1rem 0;padding:1rem 1.15rem;background:rgba(0,207,255,.06);
+  border-left:3px solid var(--cyan);border-radius:0 10px 10px 0;
+}
+
+.demo-box{background:rgba(0,207,255,.06);border:1px solid rgba(0,207,255,.22);border-radius:12px;padding:1.1rem;margin:1rem 0}
+.demo-row{display:flex;flex-wrap:wrap;gap:1rem;margin-top:.75rem}
+.demo-item{flex:1;min-width:140px}
+.demo-item .lbl{font-size:.7rem;color:var(--muted);margin-bottom:.15rem}
+.demo-item .val{font-size:.95rem;font-weight:700;color:var(--green)}
+
+.bul{list-style:none}.bul li{font-size:.92rem;line-height:1.55;color:var(--gray);padding:.4rem 0 .4rem 1.15rem;position:relative}
+.bul li::before{content:'✓';position:absolute;left:0;color:var(--cyan);font-weight:700;font-size:.75rem}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem}
+@media(max-width:900px){.sidebar{display:none}.deck{padding-top:4rem;max-width:none}.grid2,.grid3{grid-template-columns:1fr}}
+
+.card-f{background:var(--bg2);border:1px solid var(--bdr);border-radius:10px;padding:1rem;text-align:center}
+.card-f .ico{font-size:1.6rem;margin-bottom:.35rem}
+.card-f strong{display:block;font-size:.88rem;margin-bottom:.25rem}
+.card-f p{font-size:.8rem;color:var(--muted);margin:0;line-height:1.4}
+
+.shot{margin:1rem 0;border-radius:12px;overflow:hidden;border:1px solid rgba(0,207,255,.2)}
+.shot img{width:100%;height:auto;display:block}
+.shot-cap{font-size:.78rem;color:var(--muted);padding:.55rem .8rem;background:rgba(0,0,0,.3);text-align:center}
+
+.three-cols{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem;margin-top:1rem}
+.three-cols div{background:var(--bg2);border-radius:10px;padding:.85rem;border:1px solid var(--bdr)}
+.three-cols h4{font-size:.8rem;color:var(--cyan);margin-bottom:.35rem}
+.three-cols p{font-size:.78rem;color:var(--muted);margin:0}
+@media(max-width:700px){.three-cols{grid-template-columns:1fr}}
+
+.ia-box{border-radius:10px;padding:1rem;border:1px solid rgba(0,207,255,.2);background:rgba(0,207,255,.04);margin-top:1rem}
+.ia-ok{display:inline-block;font-size:.7rem;font-weight:700;padding:.2rem .55rem;border-radius:12px;background:rgba(0,230,118,.12);color:var(--green);margin-bottom:.5rem}
+
+.cta-row{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-top:1.25rem}
+.cta-pri{background:linear-gradient(135deg,#0e52ad,var(--cyan));color:#fff}
+.cta-sec{border:1px solid var(--bdr);color:var(--cyan)}
+
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;margin:1rem 0}
+@media(max-width:650px){.compare{grid-template-columns:1fr}}
+.compare-bad,.compare-good{border-radius:10px;padding:1rem}
+.compare-bad{background:rgba(255,68,68,.06);border:1px solid rgba(255,68,68,.2)}
+.compare-good{background:rgba(0,207,255,.05);border:1px solid rgba(0,207,255,.2)}
+.compare h4{font-size:.85rem;margin-bottom:.5rem}
+.compare-bad h4{color:#ff8080}
+.compare-good h4{color:var(--cyan)}
+.compare ul{list-style:none}.compare li{font-size:.8rem;color:var(--gray);padding:.25rem 0 .25rem 1rem;position:relative}
+.compare-bad li::before{content:'×';position:absolute;left:0;color:#ff8080;font-weight:700}
+.compare-good li::before{content:'✓';position:absolute;left:0;color:var(--cyan);font-weight:700}
+
+.feat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.5rem;margin-top:.75rem}
+@media(max-width:600px){.feat-grid{grid-template-columns:1fr}}
+.feat-item{background:var(--bg2);border:1px solid var(--bdr);border-radius:8px;padding:.65rem .75rem;font-size:.8rem;color:var(--gray)}
+.feat-item strong{color:var(--txt);display:block;font-size:.82rem;margin-bottom:.15rem}
+
+.plan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.65rem;margin-top:.75rem}
+@media(max-width:650px){.plan-grid{grid-template-columns:1fr}}
+.plan-card{background:var(--bg2);border:1px solid var(--bdr);border-radius:10px;padding:1rem;position:relative}
+.plan-card.destaque{border-color:rgba(0,207,255,.35);box-shadow:0 0 20px rgba(0,207,255,.08)}
+.plan-badge{font-size:.6rem;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--cyan);margin-bottom:.35rem}
+.plan-card h4{font-size:1rem;font-weight:700;letter-spacing:normal;margin-bottom:.3rem}
+.plan-card p{font-size:.78rem;color:var(--muted);margin:0;line-height:1.4}
+
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin:1rem 0}
+@media(max-width:700px){.stats-row{grid-template-columns:repeat(2,1fr)}}
+.stat-box{text-align:center;padding:.75rem .5rem;background:rgba(0,207,255,.06);border-radius:10px;border:1px solid rgba(0,207,255,.15)}
+.stat-box .n{font-family:var(--font);font-size:1.45rem;font-weight:800;letter-spacing:normal;color:var(--cyan)}
+.stat-box .t{font-size:.72rem;line-height:1.35;color:var(--muted);margin-top:.25rem}
+
+.divider-slide{text-align:center;padding:1.5rem;margin:0 0 2rem;background:rgba(0,207,255,.08);border:1px dashed rgba(0,207,255,.3);border-radius:12px}
+.divider-slide p{margin:0;font-size:1rem;font-weight:700;color:var(--cyan)}
+
+@page{size:A4 landscape;margin:10mm}
+@media(max-width:600px){
+  .slide h1{font-size:1.65rem}
+  .slide--hero h1{font-size:1.75rem}
+}
+@media print{
+  .toolbar,.sidebar,.no-print{display:none!important}
+  .shell{display:block}.deck{padding:0;max-width:none}
+  .slide{page-break-after:always;margin:0;border-radius:0;min-height:calc(100vh - 20mm)}
+  .slide:last-child{page-break-after:auto}
+  .slide h1{font-size:1.85rem}
+}
+</style>
+</head>
+<body>
+
+<header class="toolbar no-print">
+  <div class="toolbar-brand">AQUA<span>IOT</span></div>
+  <div style="display:flex;gap:.45rem;flex-wrap:wrap">
+    <a class="tb tb-sec" href="https://aquaiot.com.br" target="_blank" rel="noopener">Site</a>
+    <a class="tb tb-sec" href="https://aquaiot.com.br/aquaiot-v2/login.php" target="_blank" rel="noopener">Portal demo</a>
+    <button type="button" class="tb tb-pri" onclick="window.print()">Salvar em PDF</button>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar no-print">
+    <div style="font-weight:900;padding:.2rem .4rem .6rem;font-size:.85rem">Sumário</div>
+    <h2>Começo</h2>
+    <a href="#s1">Apresentação</a>
+    <h2>Site aquaiot.com.br</h2>
+    <a href="#s2">O site</a>
+    <a href="#s3">Quem somos</a>
+    <a href="#s4">Nossa solução</a>
+    <a href="#s5">Planos</a>
+    <h2>Portal do cliente</h2>
+    <a href="#s6">Teste grátis</a>
+    <a href="#s7">Tela principal</a>
+    <a href="#s8">O que você vê</a>
+    <a href="#s9">Avisos no celular</a>
+    <a href="#s10">Histórico</a>
+    <a href="#s11">IA · conta de água</a>
+    <a href="#s12">IA · dia a dia</a>
+    <h2>Fim</h2>
+    <a href="#s13">Vantagens</a>
+    <a href="#s14">Contato</a>
+  </aside>
+
+  <main class="deck">
+
+    <section class="slide slide--hero" id="s1">
+      <div class="sn">AquaIOT para condomínios</div>
+      <h1>Água do condomínio<br>na palma da <em>mão</em></h1>
+      <p class="lead center">Esta apresentação mostra o <strong>site</strong> (quem somos e o que oferecemos) e o <strong>portal do cliente</strong> (onde o síndico acompanha tudo no dia a dia).</p>
+      <div class="grid3" style="max-width:560px;margin:1.5rem auto 0">
+        <div class="card-f"><div class="ico">🌐</div><strong>Site</strong><p>Empresa e soluções</p></div>
+        <div class="card-f"><div class="ico">📡</div><strong>Portal</strong><p>Painel ao vivo</p></div>
+        <div class="card-f"><div class="ico">🤖</div><strong>IA</strong><p>Ajuda com a conta</p></div>
+      </div>
+    </section>
+
+    <section class="slide" id="s2">
+      <div class="sn">Site institucional</div>
+      <h2>🌐 aquaiot.com.br</h2>
+      <p class="lead">É a porta de entrada: explica o problema dos condomínios, apresenta a AquaIOT, os planos e como pedir orçamento — antes de entrar no painel.</p>
+      <ul class="bul">
+        <li>«Monitore a água do seu condomínio em tempo real»</li>
+        <li>Chega de surpresa com falta d'água — sensores e alertas no celular</li>
+        <li>Botões para <strong>pedir orçamento</strong> pelo WhatsApp e ver os planos</li>
+        <li>Depoimentos, perguntas frequentes, blog e link para a <strong>Área do cliente</strong></li>
+      </ul>
+      <p class="big-idea">O site convence e informa; o portal é onde o condomínio <em>usa</em> o sistema depois de contratado.</p>
+      <p style="margin-top:.75rem"><a href="https://aquaiot.com.br" target="_blank" rel="noopener" style="color:var(--cyan);font-weight:700">→ Abrir aquaiot.com.br</a></p>
+    </section>
+
+    <section class="slide" id="s3">
+      <div class="sn">Sobre a empresa</div>
+      <h2>🏢 Quem é a AquaIOT</h2>
+      <p class="lead">Empresa de Santa Catarina dedicada a tecnologia para condomínios — para facilitar o controle da água e evitar problemas caros.</p>
+      <p style="color:var(--gray);font-size:.92rem;margin-bottom:1rem">
+        Integra tecnologia ao monitoramento de caixas d'água e bombas, com foco em <strong style="color:var(--txt)">inovação, precisão e sustentabilidade</strong>.
+      </p>
+      <div class="stats-row">
+        <div class="stat-box"><div class="n">+80</div><div class="t">Condomínios em SC</div></div>
+        <div class="stat-box"><div class="n">24/7</div><div class="t">Monitoramento contínuo</div></div>
+        <div class="stat-box"><div class="n">SC</div><div class="t">Suporte local</div></div>
+        <div class="stat-box"><div class="n">IoT</div><div class="t">Sensores conectados</div></div>
+      </div>
+      <h3>Equipe</h3>
+      <div class="grid2">
+        <div class="card-f" style="text-align:left"><strong>Reginaldo Prates</strong><p>Responsável comercial</p></div>
+        <div class="card-f" style="text-align:left"><strong>Leandro Oliveira</strong><p>Responsável técnico</p></div>
+      </div>
+    </section>
+
+    <section class="slide" id="s4">
+      <div class="sn">Nossa solução</div>
+      <h2>💡 O que a AquaIOT resolve</h2>
+      <p class="lead">Troca o modelo antigo (só boia e vistoria de vez em quando) por sensores na internet. Você vê tudo no celular ou no computador.</p>
+      <div class="compare">
+        <div class="compare-bad">
+          <h4>Sem monitoramento</h4>
+          <ul>
+            <li>Falta d'água de surpresa</li>
+            <li>Bomba quebra sem ninguém perceber</li>
+            <li>Vistorias manuais caras</li>
+            <li>Água desperdiçada</li>
+          </ul>
+        </div>
+        <div class="compare-good">
+          <h4>Com AquaIOT</h4>
+          <ul>
+            <li>Aviso antes de faltar água</li>
+            <li>Bombas visíveis na hora</li>
+            <li>Relatórios automáticos</li>
+            <li>Conta conferida com inteligência artificial</li>
+            <li>Menos susto, menos gasto extra</li>
+          </ul>
+        </div>
+      </div>
+      <h3>O que dá para acompanhar</h3>
+      <div class="feat-grid">
+        <div class="feat-item"><strong>Nível das caixas</strong>Superior e inferior, com alerta se estiver baixo</div>
+        <div class="feat-item"><strong>Status das bombas</strong>Ligada, desligada ou com defeito</div>
+        <div class="feat-item"><strong>Consumo de água</strong>Gráficos e relatórios mensais</div>
+        <div class="feat-item"><strong>Vazamento</strong>Alerta se o consumo à noite estiver estranho</div>
+        <div class="feat-item"><strong>Quanto tempo ainda dura</strong>Estimativa de dias de água nas caixas</div>
+        <div class="feat-item"><strong>Falta d'água da rua</strong>Se a companhia parou de encher a cisterna</div>
+        <div class="feat-item"><strong>Por apartamento</strong>Medição individual e rateio justo (novo)</div>
+        <div class="feat-item"><strong>App no celular</strong>Instala na tela inicial, com avisos</div>
+      </div>
+    </section>
+
+    <section class="slide" id="s5">
+      <div class="sn">Planos e serviços</div>
+      <h2>📦 Escolha o pacote ideal</h2>
+      <p class="lead">No site, cada condomínio vê opções claras. Os valores são personalizados — pedimos orçamento sem compromisso.</p>
+      <div class="plan-grid">
+        <div class="plan-card">
+          <div class="plan-badge">Novo</div>
+          <h4>Individualização</h4>
+          <p>Medidor em cada apartamento, consumo no app e divisão justa da conta. Acaba o conflito na assembleia.</p>
+        </div>
+        <div class="plan-card destaque">
+          <div class="plan-badge">Mais popular</div>
+          <h4>Kit Nível Básico</h4>
+          <p>Monitora as caixas d'água e manda alertas no celular — o essencial para começar.</p>
+        </div>
+        <div class="plan-card">
+          <div class="plan-badge">Intermediário</div>
+          <h4>Kit Médio</h4>
+          <p>Caixas + controle das bombas, revezamento e comando à distância.</p>
+        </div>
+        <div class="plan-card">
+          <div class="plan-badge">Completo</div>
+          <h4>Kit Completo</h4>
+          <p>Tudo incluso: vazamento, previsão de água, IA na fatura e análise inteligente do consumo.</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="divider-slide no-print">
+      <p>↓ Agora: o portal onde o síndico usa o sistema no dia a dia ↓</p>
+    </div>
+
+    <section class="slide" id="s6">
+      <div class="sn">Portal do cliente</div>
+      <h2>🔑 Teste o painel grátis</h2>
+      <p class="lead">Versão de demonstração com dados reais. Acesse, entre com e-mail e senha e explore.</p>
+      <div class="demo-box">
+        <p style="margin-bottom:.5rem"><strong style="color:var(--cyan)">Entrada:</strong>
+          <a href="https://aquaiot.com.br/aquaiot-v2/login.php" target="_blank" rel="noopener" style="color:var(--cyan)">aquaiot.com.br → Área do cliente</a>
+        </p>
+        <div class="demo-row">
+          <div class="demo-item"><div class="lbl">E-mail</div><div class="val">demo@demo.com</div></div>
+          <div class="demo-item"><div class="lbl">Senha</div><div class="val">Demo@2026</div></div>
+        </div>
+        <p style="font-size:.85rem;color:var(--muted);margin-top:.85rem">Escolha o condomínio no topo. Os números atualizam sozinhos a cada minuto.</p>
+      </div>
+    </section>
+
+    <section class="slide" id="s7">
+      <div class="sn">Painel principal</div>
+      <h2>📺 Uma tela com tudo o que importa</h2>
+      <p class="lead">É a primeira tela depois do login. Não precisa ligar para ninguém para saber se tem água na caixa ou se a bomba está ligada.</p>
+      <figure class="shot">
+        <img src="assets/img/apresentacao-dashboard-demo.png" alt="Painel AquaIOT mostrando caixas d'água, bombas, desenho do fluxo da água e gráficos de consumo">
+        <figcaption class="shot-cap">Exemplo real do painel AquaIOT — como o síndico ou zelador enxerga o condomínio</figcaption>
+      </figure>
+      <p class="big-idea">Pense em três blocos: à esquerda, resumo do dia; no meio, as caixas e as bombas; à direita, o que aconteceu recentemente e quanto se gastou nos últimos 30 dias.</p>
+    </section>
+
+    <section class="slide" id="s8">
+      <div class="sn">O que cada parte mostra</div>
+      <h2>💧 Entenda em linguagem simples</h2>
+      <div class="three-cols">
+        <div>
+          <h4>Resumo do dia</h4>
+          <p>Se o sistema está ligado, quando foi a última atualização, se há algum problema, quanto de água foi usada hoje e quanta água ainda há guardada nas caixas.</p>
+        </div>
+        <div>
+          <h4>Caixas e bombas</h4>
+          <p>Quanto está cheia a caixa de cima e a de baixo (em %). Se cada bomba está ligada, desligada ou com defeito. Há quanto tempo cada bomba está trabalhando.</p>
+        </div>
+        <div>
+          <h4>Desenho da água</h4>
+          <p>Um esquema fácil: de onde vem a água, passa pelas bombas, enche as caixas e chega aos apartamentos — com os mesmos níveis da tela.</p>
+        </div>
+      </div>
+      <div class="grid2" style="margin-top:1rem">
+        <div>
+          <h3>Mais detalhes que ajudam</h3>
+          <ul class="bul">
+            <li>Entrada de água do poço ou da rua</li>
+            <li>Medidor de consumo (hidrômetro) em litros</li>
+            <li>Se a energia e o quadro elétrico estão normais</li>
+            <li>Se a internet do local está funcionando</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Histórico rápido na mesma tela</h3>
+          <ul class="bul">
+            <li>Lista do que aconteceu (ex.: ficou offline, voltou)</li>
+            <li>Gráfico de quanto a caixa de cima consumiu no mês</li>
+            <li>Gráfico da caixa de baixo no mesmo período</li>
+          </ul>
+        </div>
+      </div>
+      <p style="font-size:.88rem;color:var(--muted);margin-top:1rem">Também há atalhos no menu: <strong>Histórico</strong> (mais detalhes), <strong>Assembleia</strong> (relatório para reunião) e <strong>IA</strong> (conta de água).</p>
+    </section>
+
+    <section class="slide" id="s9">
+      <div class="sn">Fique tranquilo</div>
+      <h2>🔔 Avisos quando algo sai do normal</h2>
+      <p class="lead">O sistema avisa antes da situação virar emergência — falta de água, bomba com problema ou nível muito baixo.</p>
+      <ul class="bul">
+        <li>Mensagem na tela quando algo precisa de atenção</li>
+        <li>Pode avisar no celular, como um aplicativo (basta ativar o sino 🔔 uma vez)</li>
+        <li>Dá para instalar o AquaIOT no celular, como um app, sem ir à loja</li>
+        <li>Quem cuida de vários prédios vê todos numa única «visão geral»</li>
+      </ul>
+      <p class="big-idea">Objetivo: o zelador ou síndico saber na hora — não só no dia seguinte ou quando os moradores reclamam.</p>
+    </section>
+
+    <section class="slide" id="s10">
+      <div class="sn">Histórico</div>
+      <h2>📈 Consulte o passado com calma</h2>
+      <p class="lead">Ideal para assembleia, prestação de contas ou entender um mês em que a conta veio alta.</p>
+      <ul class="bul">
+        <li>Escolha o período: hoje, ontem, última semana ou o mês inteiro</li>
+        <li>Veja gráficos de nível das caixas, consumo de água e tempo que cada bomba ficou ligada</li>
+        <li>Resumo em números: média, mínimo e máximo — sem precisar calcular na mão</li>
+        <li>Pode guardar os dados em arquivo para anexar a e-mail ou impressão</li>
+      </ul>
+      <p style="font-size:.88rem;color:var(--muted);margin-top:.75rem">Acesso pelo menu <strong>Histórico</strong> no topo do painel.</p>
+    </section>
+
+    <section class="slide" id="s11">
+      <div class="sn">Conta de água</div>
+      <h2>🤖 A IA lê a sua conta de água</h2>
+      <p class="lead">Envie a fatura da companhia de água (foto ou PDF). O sistema compara com o que foi medido no condomínio e explica em português claro.</p>
+      <div class="grid2">
+        <ul class="bul">
+          <li>«A conta cobrou mais do que o medidor registrou?»</li>
+          <li>Nível de preocupação: tranquilo, atenção ou urgente</li>
+          <li>Sugestões do que fazer (ex.: pedir revisão na concessionária)</li>
+          <li>Guarda as análises anteriores para comparar mês a mês</li>
+        </ul>
+        <div class="ia-box">
+          <span class="ia-ok">Exemplo: situação tranquila</span>
+          <p style="font-size:.88rem;color:var(--gray)">A conta veio com <strong>42 m³</strong>, mas o condomínio mediu cerca de <strong style="color:var(--green)">40 m³</strong>. A diferença é pequena; vale conferir a leitura na próxima fatura.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" id="s12">
+      <div class="sn">Sem precisar de fatura</div>
+      <h2>🧠 A IA também analisa o dia a dia</h2>
+      <p class="lead">Mesmo sem enviar conta, pode pedir uma análise dos últimos meses de uso de água e funcionamento das bombas.</p>
+      <ul class="bul">
+        <li>Escolhe 3, 6 ou 12 meses e clica em «Analisar»</li>
+        <li>Diz se o consumo está subindo, estável ou baixando</li>
+        <li>Comenta se as bombas estão em bom uso ou precisam de atenção</li>
+        <li>Estima como pode fechar o consumo do mês atual</li>
+        <li>Texto simples, com dicas práticas — não é relatório de engenheiro</li>
+      </ul>
+      <p class="big-idea">Tudo na área <strong>IA</strong> do menu, acessível pelo mesmo login do painel.</p>
+    </section>
+
+    <section class="slide" id="s13">
+      <div class="sn">Por que vale a pena</div>
+      <h2>✅ O que o condomínio ganha</h2>
+      <div class="grid3">
+        <div class="card-f"><div class="ico">👁️</div><strong>Transparência</strong><p>Moradores e síndico veem a mesma informação</p></div>
+        <div class="card-f"><div class="ico">⏰</div><strong>Menos correria</strong><p>Problema aparece antes de faltar água</p></div>
+        <div class="card-f"><div class="ico">💰</div><strong>Economia</strong><p>Conta errada ou vazamento detectados mais cedo</p></div>
+        <div class="card-f"><div class="ico">📱</div><strong>Praticidade</strong><p>Consulta no celular, a qualquer hora</p></div>
+        <div class="card-f"><div class="ico">📋</div><strong>Assembleia</strong><p>Relatório pronto para apresentar</p></div>
+        <div class="card-f"><div class="ico">🤝</div><strong>Suporte local</strong><p>Equipe AquaIOT em Santa Catarina</p></div>
+      </div>
+    </section>
+
+    <section class="slide slide--hero" id="s14">
+      <div class="sn">Fale conosco</div>
+      <h1>Quer ver no <em>seu</em> condomínio?</h1>
+      <p class="lead center">Use a demonstração online ou peça uma conversa com nossa equipe comercial.</p>
+      <div class="cta-row no-print">
+        <a class="tb cta-pri" href="https://aquaiot.com.br/aquaiot-v2/login.php" target="_blank" rel="noopener">Entrar na demonstração</a>
+        <a class="tb cta-sec" href="https://aquaiot.com.br" target="_blank" rel="noopener">Site AquaIOT</a>
+      </div>
+      <div class="demo-row" style="max-width:400px;margin:1.25rem auto 0;justify-content:center">
+        <div class="demo-item" style="text-align:center"><div class="lbl">E-mail teste</div><div class="val">demo@demo.com</div></div>
+        <div class="demo-item" style="text-align:center"><div class="lbl">Senha</div><div class="val">Demo@2026</div></div>
+      </div>
+      <p style="margin-top:1.5rem;font-size:.9rem;color:var(--gray)">
+        comercial@aquaiot.com.br · WhatsApp (48) 99862-4844
+      </p>
+      <p style="margin-top:.75rem;font-size:.75rem;color:var(--muted)" class="no-print">Para PDF: botão «Salvar em PDF» ou imprimir → Guardar como PDF</p>
+    </section>
+
+  </main>
+</div>
+
+<script>
+(function () {
+  var links = document.querySelectorAll('.sidebar a[href^="#"]');
+  var obs = new IntersectionObserver(function (entries) {
+    entries.forEach(function (e) {
+      if (!e.isIntersecting) return;
+      var id = e.target.id;
+      links.forEach(function (a) {
+        a.classList.toggle('active', a.getAttribute('href') === '#' + id);
+      });
+    });
+  }, { rootMargin: '-40% 0px -50% 0px', threshold: 0 });
+  document.querySelectorAll('.slide[id]').forEach(function (s) { obs.observe(s); });
+})();
+</script>
+</body>
+</html>

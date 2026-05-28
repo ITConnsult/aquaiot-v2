@@ -39,6 +39,49 @@ async function logout() {
 
 // ── ESCAPE ────────────────────────────────────────────────────────────
 function esc(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function btnTooltip(label) {
+  if (!label) return '';
+  return ` data-tip="${esc(label)}"`;
+}
+function orcFmtData(d) {
+  if (!d) return '—';
+  const s = String(d).trim().slice(0, 10);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
+}
+function orcIsoToInputDate(iso) {
+  if (!iso) return '';
+  const s = String(iso).trim().slice(0, 10);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
+}
+function orcInputDateToIso(v) {
+  const s = String(v || '').trim();
+  if (!s) return null;
+  const br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (br) {
+    const dd = br[1].padStart(2, '0'), mm = br[2].padStart(2, '0'), yyyy = br[3];
+    if (+mm < 1 || +mm > 12 || +dd < 1 || +dd > 31) return null;
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return null;
+}
+function orcMaskDateBrInput(el) {
+  if (!el || el.dataset.orcDateBr) return;
+  el.dataset.orcDateBr = '1';
+  el.type = 'text';
+  el.setAttribute('placeholder', 'DD-MM-AAAA');
+  el.setAttribute('inputmode', 'numeric');
+  el.setAttribute('maxlength', '10');
+  el.autocomplete = 'off';
+  el.addEventListener('input', () => {
+    let d = el.value.replace(/\D/g, '').slice(0, 8);
+    if (d.length > 4) el.value = `${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`;
+    else if (d.length > 2) el.value = `${d.slice(0, 2)}-${d.slice(2)}`;
+    else el.value = d;
+  });
+}
 const vFmt = v => 'R$ ' + parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const vParseMoeda = s => parseFloat(String(s).replace(/[^\d,.-]/g,'').replace(',','.')) || 0;
 
@@ -177,7 +220,7 @@ function vOrcRenderItensModal() {
       <td style="padding:.3rem .4rem;width:62px"><input type="number" min="0.001" step="any" value="${it.quantidade}" style="${ss};width:58px;text-align:center" oninput="_vUpdateItemQty(${it._key},this.value)"></td>
       <td style="padding:.3rem .4rem;width:92px"><input type="text" value="${parseFloat(it.valor_unitario).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}" style="${ss};width:88px;text-align:right" oninput="_vUpdateItemVal(${it._key},this.value)"></td>
       <td data-vrowtotal="${it._key}" style="padding:.3rem .5rem;text-align:right;font-size:.78rem;font-weight:600;color:var(--cyan);white-space:nowrap">${vFmt(it.quantidade*it.valor_unitario*(1-(it.desconto_item_pct||0)/100))}</td>
-      <td style="padding:.3rem .4rem"><button type="button" onclick="vOrcRemoverItemModal(${it._key})" style="background:rgba(255,60,60,.08);border:1px solid rgba(255,60,60,.2);border-radius:4px;color:var(--red);padding:.18rem .45rem;font-size:.72rem;cursor:pointer;line-height:1">✕</button></td>
+      <td style="padding:.3rem .4rem"><button type="button"${btnTooltip('Remover item')} onclick="vOrcRemoverItemModal(${it._key})" style="background:rgba(255,60,60,.08);border:1px solid rgba(255,60,60,.2);border-radius:4px;color:var(--red);padding:.18rem .45rem;font-size:.72rem;cursor:pointer;line-height:1">✕</button></td>
     </tr>`).join('');
   wrap.innerHTML = `<table style="width:100%;border-collapse:collapse">
     <thead><tr style="border-bottom:1px solid rgba(255,255,255,.1);font-size:.65rem;text-transform:uppercase;color:var(--txt3)">
@@ -262,13 +305,13 @@ async function loadVOrcamentos() {
       <td style="padding:.45rem .5rem;font-size:.82rem">${esc(o.cliente_nome)}</td>
       <td style="padding:.45rem .5rem">${BADGE[o.status]||o.status}</td>
       <td style="padding:.45rem .5rem;text-align:right;font-weight:700;font-size:.82rem">${vFmt(o.total)}</td>
-      <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${o.validade||'—'}</td>
+      <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${orcFmtData(o.validade)}</td>
       <td style="padding:.45rem .5rem;text-align:right">
         <div style="display:flex;gap:.4rem;justify-content:flex-end">
-          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem" onclick="vAbrirItens(${o.id})">Itens</button>
-          ${o.status==='rascunho'||o.status==='enviado' ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem" onclick="vEditarOrc(${o.id})">✏️</button>` : ''}
-          ${o.token_aprovacao ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.1)" onclick="vCopyLink('${esc(o.token_aprovacao)}')">🔗</button>` : ''}
-          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.08)" onclick="vAbrirProposta(${o.id},'${o.token_aprovacao||''}')" title="Ver proposta / PDF">📄</button>
+          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem"${btnTooltip('Ver e editar itens do orçamento')} onclick="vAbrirItens(${o.id})">Itens</button>
+          ${o.status==='rascunho'||o.status==='enviado' ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem"${btnTooltip('Editar orçamento')} onclick="vEditarOrc(${o.id})">✏️</button>` : ''}
+          ${o.token_aprovacao ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.1)"${btnTooltip('Copiar link de aprovação')} onclick="vCopyLink('${esc(o.token_aprovacao)}')">🔗</button>` : ''}
+          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.08)"${btnTooltip('Ver proposta comercial / PDF')} onclick="vAbrirProposta(${o.id},'${o.token_aprovacao||''}')">📄</button>
         </div>
       </td>
     </tr>`).join('');
@@ -297,7 +340,9 @@ function vNovoOrcamento() {
   document.getElementById('vOrcCondId').value = '';
   _vItensModal = []; _vFirstKitId = null; vOrcRenderItensModal();
   const v = new Date(); v.setDate(v.getDate()+30);
-  document.getElementById('vOrcValidade').value = v.toISOString().slice(0,10);
+  orcMaskDateBrInput(document.getElementById('vOrcValidade'));
+  document.getElementById('vOrcValidade').value = orcIsoToInputDate(v.toISOString().slice(0, 10));
+  document.getElementById('vOrcDiasDispEquip').value = '';
   document.getElementById('vOrcDescontoPct').value = '';
   document.getElementById('vOrcCondicao').value = '';
   document.getElementById('vOrcObsCliente').value = '';
@@ -318,7 +363,9 @@ async function vEditarOrc(id) {
   document.getElementById('vOrcClienteTelefone').value = o.cliente_telefone||'';
   document.getElementById('vOrcClienteEndereco').value = o.cliente_endereco||'';
   document.getElementById('vOrcCondId').value = o.condominio_id||'';
-  document.getElementById('vOrcValidade').value = o.validade||'';
+  orcMaskDateBrInput(document.getElementById('vOrcValidade'));
+  document.getElementById('vOrcValidade').value = orcIsoToInputDate(o.validade || '');
+  document.getElementById('vOrcDiasDispEquip').value = o.dias_disponibilidade_equipamentos > 0 ? o.dias_disponibilidade_equipamentos : '';
   document.getElementById('vOrcDescontoPct').value = o.desconto_pct>0 ? o.desconto_pct : '';
   document.getElementById('vOrcObsCliente').value = o.obs_cliente||'';
   const aviso = document.getElementById('vOrcDescontoAviso');
@@ -326,7 +373,8 @@ async function vEditarOrc(id) {
   if (!_vCondicoes.length) await _vCarregarKits(); else _vPreencherSelectCondicoes();
   document.getElementById('vOrcCondicao').value = o.condicao_pagamento||'';
   _vFirstKitId = o.kit_id || null;
-  _vItensModal = (d.itens || []).map(it => ({ _key:++_vItensModalKey, tipo:it.tipo, produto_id:it.produto_id||null, servico_id:it.servico_id||null, descricao:it.descricao, quantidade:parseFloat(it.quantidade)||1, valor_unitario:parseFloat(it.valor_unitario)||0, desconto_item_pct:parseFloat(it.desconto_item_pct)||0 }));
+  const vGet = _vUnpackGet(d);
+  _vItensModal = (vGet?.itens || []).map(it => ({ _key:++_vItensModalKey, tipo:it.tipo, produto_id:it.produto_id||null, servico_id:it.servico_id||null, descricao:it.descricao, quantidade:parseFloat(it.quantidade)||1, valor_unitario:parseFloat(it.valor_unitario)||0, desconto_item_pct:parseFloat(it.desconto_item_pct)||0 }));
   if (!_vProdutos.length || !_vServicos.length) await _vCarregarKits(); else _vPopularAddSelects();
   vOrcRenderItensModal();
   vOpenModal('vModalOrc');
@@ -345,13 +393,24 @@ async function vSalvarOrcamento() {
     condominio_id: document.getElementById('vOrcCondId').value || null,
     kit_id: _vFirstKitId,
     kit_quantidade: 1,
-    validade: document.getElementById('vOrcValidade').value || null,
+    validade: (() => {
+      const raw = document.getElementById('vOrcValidade').value.trim();
+      if (!raw) return null;
+      const iso = orcInputDateToIso(raw);
+      if (!iso) { toast('Validade inválida. Use DD-MM-AAAA', 'warn'); return '__invalid__'; }
+      return iso;
+    })(),
+    dias_disponibilidade_equipamentos: (() => {
+      const v = parseInt(document.getElementById('vOrcDiasDispEquip').value, 10);
+      return v > 0 ? v : null;
+    })(),
     desconto_pct: descPct,
     desconto_valor: 0,
     condicao_pagamento: document.getElementById('vOrcCondicao').value.trim(),
     obs_cliente: document.getElementById('vOrcObsCliente').value.trim(),
   };
   if (!body.cliente_nome) { toast('Informe o nome do cliente','warn'); btn.disabled=false; btn.textContent='💾 Salvar'; return; }
+  if (body.validade === '__invalid__') { btn.disabled=false; btn.textContent='💾 Salvar'; return; }
   const r = await post('orc_orcamento_salvar', body);
   if (r.error) { toast(r.error,'err'); btn.disabled=false; btn.textContent='💾 Salvar'; return; }
   // Salvar itens
@@ -388,9 +447,24 @@ async function vAbrirItens(orcId) {
   vOpenModal('vModalItens');
 }
 
+function _vItemTotal(it) {
+  if (it.total_item != null && it.total_item !== '') return parseFloat(it.total_item);
+  const q = parseFloat(it.quantidade) || 0;
+  const v = parseFloat(it.valor_unitario) || 0;
+  const d = parseFloat(it.desconto_item_pct) || 0;
+  return q * v * (1 - d / 100);
+}
+function _vUnpackGet(d) {
+  if (!d || d.error) return null;
+  const o = d.orcamento || d;
+  const itens = (o.itens || d.itens || []).map(it => ({ ...it, total_item: _vItemTotal(it) }));
+  return { orcamento: o, itens, totais: o.totais || d.totais || {}, historico: o.historico || d.historico || [] };
+}
+
 function _vRenderItens(d, podeEditar) {
-  const itens = d.itens || [];
-  const T = d.totais || {};
+  const pack = _vUnpackGet(d) || { itens: [], totais: {} };
+  const itens = pack.itens;
+  const T = pack.totais;
   if (!itens.length) {
     document.getElementById('vItensTabela').innerHTML = '<div class="empty">Nenhum item. Clique em "+ Item" para adicionar.</div>';
   } else {
@@ -401,7 +475,7 @@ function _vRenderItens(d, podeEditar) {
         <td style="padding:.4rem .5rem;text-align:right;font-size:.78rem">${vFmt(it.valor_unitario)}</td>
         <td style="padding:.4rem .5rem;text-align:right;font-size:.8rem;font-weight:600">${vFmt(it.total_item)}</td>
         <td style="padding:.4rem .5rem;text-align:right">
-          ${podeEditar ? `<button class="btn btn-danger" style="padding:.22rem .5rem;font-size:.7rem" onclick="vExcluirItem(${it.id})">×</button>` : ''}
+          ${podeEditar ? `<button class="btn btn-danger" style="padding:.22rem .5rem;font-size:.7rem"${btnTooltip('Excluir item')} onclick="vExcluirItem(${it.id})">×</button>` : ''}
         </td>
       </tr>`).join('');
     document.getElementById('vItensTabela').innerHTML = `

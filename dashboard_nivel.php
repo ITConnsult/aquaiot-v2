@@ -622,16 +622,22 @@ setInterval(() => {
 }, 30000);
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
-function lvlClass(n) {
+/** prefix: 'sup' | 'inf' — usa limiares do tanque correto; >100% = ultrapassagem (crítico visual). */
+function lvlClassTank(prefix, n) {
+  if (n === null || n === undefined || Number.isNaN(n)) return 'ok';
+  if (n > 100) return 'crit';
   const t = _alertThresholds;
-  if (n <= t.nivel_sup_crit) return 'crit';
-  if (n <= t.nivel_sup_warn) return 'warn';
+  const c = t[`nivel_${prefix}_crit`];
+  const w = t[`nivel_${prefix}_warn`];
+  if (n <= c) return 'crit';
+  if (n <= w) return 'warn';
   return 'ok';
 }
-function badgeInfo(n) {
-  const c = lvlClass(n);
-  if (c === 'crit') return ['b-crit', 'Crítico'];
-  if (c === 'warn') return ['b-warn', 'Atenção'];
+function badgeInfoTank(prefix, n) {
+  const cl = lvlClassTank(prefix, n);
+  if (cl === 'crit' && n > 100) return ['b-crit', 'Acima do máx.'];
+  if (cl === 'crit') return ['b-crit', 'Crítico'];
+  if (cl === 'warn') return ['b-warn', 'Atenção'];
   return ['b-ok', 'Normal'];
 }
 function fmtVol(v) {
@@ -738,11 +744,11 @@ function renderStatus(data) {
   const atCrit = hasSup && nSup <= t.nivel_sup_crit;
   const leds = document.getElementById('statusLeds');
   if (leds) {
-    let c1 = lvlClass(nSup);
-    // Tendência: nível crítico + subindo → normaliza; nível crítico + caindo 1h → crítico
+    let c1 = lvlClassTank('sup', nSup);
+    // Tendência: nível crítico (baixo) + subindo → normaliza; + caindo → crítico (só faixa ≤ crit, não ultrapassagem)
     if (atCrit && trend === 'rising')  c1 = 'ok';
     if (atCrit && trend === 'falling') c1 = 'crit';
-    const c2 = hasInf ? lvlClass(nInf) : null;
+    const c2 = hasInf ? lvlClassTank('inf', nInf) : null;
     const led2 = c2 ? `<div class="sled ${c2==='ok'?'on':'off'}" title="Inferior: ${nInf}%"></div>` : '';
     leds.innerHTML = `<div class="sled ${c1==='ok'?'on':'off'}" title="Superior: ${nSup}%"></div>${led2}`;
     const sb = document.getElementById('statusBadge');
@@ -766,23 +772,31 @@ function renderStatus(data) {
   const updateRes = (prefix, n, vol, badge, lv, volEl, bar) => {
     setTankSVG(prefix, n);
     setTankLitros(prefix, vol);
-    const pct = Math.max(0, Math.min(100, n));
-    const color = pct < 20 ? 'var(--red)' : pct < 50 ? 'var(--yellow)' : (prefix==='sup'?'var(--cyan)':'var(--blue)');
-    if (el(lv)) { el(lv).textContent = Math.round(pct) + '%'; el(lv).style.color = color; }
+    const raw = (typeof n === 'number' && !Number.isNaN(n)) ? n : null;
+    const pct = raw !== null ? Math.max(0, Math.min(100, raw)) : 0;
+    const tc = _alertThresholds[`nivel_${prefix}_crit`];
+    const tw = _alertThresholds[`nivel_${prefix}_warn`];
+    const color = raw !== null && raw > 100 ? 'var(--red)'
+      : pct <= tc ? 'var(--red)' : pct <= tw ? 'var(--yellow)' : (prefix === 'sup' ? 'var(--cyan)' : 'var(--blue)');
+    const pctLabel = raw !== null && raw > 100 ? (Math.round(raw * 10) / 10) + '%' : Math.round(pct) + '%';
+    if (el(lv)) { el(lv).textContent = pctLabel; el(lv).style.color = color; }
     if (el(volEl)) el(volEl).textContent = fmtVol(vol);
     if (el(bar)) el(bar).style.width = pct + '%';
-    const [bc, bl] = badgeInfo(n);
+    const [bc, bl] = badgeInfoTank(prefix, n);
     if (el(badge)) { el(badge).className = 'sbadge ' + bc; el(badge).textContent = bl; }
-    // Alarme por tanque
+    // Alarme por tanque: ultrapassagem >100% | crítico | abaixo do mínimo (aviso)
     const bannerEl = el(prefix==='sup' ? 'alarmBannerSup' : 'alarmBannerInf');
     const txtEl    = el(prefix==='sup' ? 'alarmTextSup'   : 'alarmTextInf');
     if (bannerEl && txtEl) {
-      if (pct <= _alertThresholds[`nivel_${prefix}_crit`]) {
+      if (raw !== null && raw > 100) {
         bannerEl.classList.remove('hidden');
-        txtEl.textContent = `Nível ${prefix==='sup'?'superior':'inferior'} crítico: ${pct}%`;
+        txtEl.textContent = `Nível ${prefix==='sup'?'superior':'inferior'} acima de 100%: ${(Math.round(raw * 10) / 10)}%`;
+      } else if (pct <= _alertThresholds[`nivel_${prefix}_crit`]) {
+        bannerEl.classList.remove('hidden');
+        txtEl.textContent = `Nível ${prefix==='sup'?'superior':'inferior'} crítico (≤ ${_alertThresholds[`nivel_${prefix}_crit`]}%): ${pct}%`;
       } else if (pct <= _alertThresholds[`nivel_${prefix}_warn`]) {
         bannerEl.classList.remove('hidden');
-        txtEl.textContent = `Nível ${prefix==='sup'?'superior':'inferior'} em atenção: ${pct}%`;
+        txtEl.textContent = `Nível ${prefix==='sup'?'superior':'inferior'} abaixo do mínimo (≤ ${_alertThresholds[`nivel_${prefix}_warn`]}%): ${pct}%`;
       } else {
         bannerEl.classList.add('hidden');
       }
@@ -860,7 +874,8 @@ function renderAutonomia(d) {
     return {txt:fmt,sub:'crítico — reabastecer',cor:'#f0445a'};
   };
   const capSup=d.capacidade_m3_sup, capInf=d.capacidade_m3_inf;
-  const nSup=d.nivel_sup_pct, nInf=d.nivel_inf_pct;
+  const nSup = d.nivel_sup_pct == null ? null : Math.min(100, Math.max(0, d.nivel_sup_pct));
+  const nInf = d.nivel_inf_pct == null ? null : Math.min(100, Math.max(0, d.nivel_inf_pct));
   const cd=d.consumo_medio_m3_mes>0?d.consumo_medio_m3_mes/30:0;
   let autonomiaTotal=null;
   if(cd>0){let vT=0,tC=false;
@@ -1307,7 +1322,7 @@ async function togglePush() {
       sistema_codigo: +document.getElementById('sysSelect')?.value || null,
     });
     atualizarBtnPush(true);
-    showToast('OK', '🔔 Alertas ativados! Você receberá notificações de nível crítico.', 'info');
+    showToast('OK', '🔔 Alertas ativados! Push com app/PWA fechado inclui WAN, níveis e demais alertas deste sistema.', 'info');
     setTimeout(async () => { try { await post('push_test', {}); } catch(e){} }, 1500);
   } catch (e) {
     console.error('Push subscribe error:', e);
@@ -1326,7 +1341,12 @@ async function init() {
   if (me.csrf) _csrfToken = me.csrf;
   if (me.admin) window._isAdmin = true;
 
-  const sys = await api('meus_sistemas');
+  let sys = await api('meus_sistemas');
+  const sysVazio = !sys || !Object.keys(sys).length || sys.error || !Array.isArray(sys.sistemas) || sys.sistemas.length === 0;
+  if (sysVazio) {
+    await new Promise((r) => setTimeout(r, 450));
+    sys = await api('meus_sistemas');
+  }
   window._perfilMap = {};
   window._planoMap = {};
   (sys.sistemas || []).forEach(s => {

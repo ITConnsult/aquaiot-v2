@@ -16,6 +16,8 @@
         <button class="fin-sub" id="orcSub-comissoes" onclick="switchOrcSub('comissoes')">💰 Comissões</button>
         <button class="fin-sub" id="orcSub-metas" onclick="switchOrcSub('metas')">🎯 Metas</button>
         <button class="fin-sub" id="orcSub-dashboard" onclick="switchOrcSub('dashboard')">📊 Dashboard</button>
+        <button class="fin-sub" id="orcSub-proposta" onclick="switchOrcSub('proposta')">✨ Proposta IA</button>
+        <button class="fin-sub" id="orcSub-composicao" onclick="switchOrcSub('composicao')">🧩 Composição</button>
       </div>
 
       <!-- ── ORÇAMENTOS ── -->
@@ -35,7 +37,7 @@
           </select>
           <input type="month" id="orcFiltroMes" onchange="loadOrcamentos()" style="background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none">
           <div style="flex:1"></div>
-          <button class="btn" style="padding:.35rem .7rem;font-size:.75rem" onclick="orcExportCsv('orcamentos')" title="Exportar CSV">⬇ CSV</button>
+          <button type="button" class="btn btn-outline" style="padding:.35rem .7rem;font-size:.75rem" onclick="orcExportCsv('orcamentos')" title="Exportar lista de orçamentos em CSV">⬇ CSV</button>
         </div>
         <div class="panel">
           <div id="orcTabelaOrcamentos"><div class="empty"><span class="spinner"></span></div></div>
@@ -148,6 +150,71 @@
             <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3);margin-bottom:.8rem">Ranking de Kits</div>
             <div id="orcDashRankingKits"><div class="empty" style="padding:2rem 0"><span style="color:var(--txt3)">—</span></div></div>
           </div>
+        </div>
+      </div>
+      <div id="orcPane-proposta" style="display:none">
+        <div class="panel" style="padding:1rem;margin-bottom:1rem">
+          <p style="font-size:.78rem;color:var(--txt2);margin-bottom:1rem">Composição por tipo de solução.</p>
+          <div class="prop-field-grid">
+            <label class="prop-field-label">Tipo de solução<select id="propTipoSolucao" class="orc-field-select"></select></label>
+            <label class="prop-field-label">Condomínio<select id="propCondominioId" class="orc-field-select"></select></label>
+            <label class="prop-field-label">Nome do cliente<input id="propClienteNome" type="text" class="orc-field-input"></label>
+            <label class="prop-field-label">E-mail do cliente<input id="propClienteEmail" type="email" class="orc-field-input" placeholder="para envio da proposta"></label>
+            <label class="prop-field-label">Telefone<input id="propClienteTelefone" type="tel" class="orc-field-input" placeholder="(00) 00000-0000"></label>
+            <label class="prop-field-label">Unidades<input id="propUnidades" type="number" min="0" value="0" class="orc-field-input"></label>
+            <label class="prop-field-label">Torres<input id="propTorres" type="number" min="1" value="1" class="orc-field-input"></label>
+            <label class="prop-field-label">Complexidade<select id="propComplexidade" class="orc-field-select"><option value="simples">Simples</option><option value="media" selected>Média</option><option value="alta">Alta</option></select></label>
+            <label class="prop-field-label">Mensalidade (R$/mês)<input id="propMensalidadeProposta" type="text" class="orc-field-input" placeholder="monitoramento da plataforma" inputmode="decimal"></label>
+          </div>
+          <div id="propCamposIndiv" style="display:none;margin-bottom:1rem;padding:.75rem;border:1px solid var(--rim);border-radius:8px">
+            <div style="font-size:.72rem;font-weight:700;color:var(--cyan);margin-bottom:.5rem">Medição e infraestrutura RF</div>
+            <label style="font-size:.78rem;display:flex;gap:.5rem;margin-bottom:.35rem"><input type="radio" name="propMedidor" value="nao" checked> Sem hidrômetro compatível (hidrômetro + sensor)</label>
+            <label style="font-size:.78rem;display:flex;gap:.5rem;margin-bottom:.75rem"><input type="radio" name="propMedidor" value="sim"> Com hidrômetro compatível (só sensor)</label>
+            <div class="prop-field-grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.6rem;margin-bottom:0">
+              <label class="prop-field-label">Gateways <span style="font-weight:400">(mín. 1)</span><input id="propGateways" type="number" min="1" value="1" class="orc-field-input"></label>
+              <label class="prop-field-label">Andares por torre<input id="propAndares" type="number" min="1" value="1" class="orc-field-input"></label>
+              <label class="prop-field-label">Relógios/andar <span style="font-weight:400">(opc.)</span><input id="propMedidoresAndar" type="number" min="0" value="0" placeholder="auto" class="orc-field-input"></label>
+            </div>
+            <p style="font-size:.68rem;color:var(--txt3);margin-top:.5rem;line-height:1.45">Transmissor obrigatório: até 4 relógios por aparelho (~30 m). Ex.: 5 andares × 3 relógios = 5 transmissores.</p>
+          </div>
+          <div id="propDespesasBox" style="margin-bottom:1rem"></div>
+          <div style="display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:.85rem;font-size:.78rem">
+            <label style="display:flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" id="propTomFormal" checked> Tom formal (assembleia)</label>
+            <label style="display:flex;align-items:center;gap:.4rem;cursor:pointer"><input type="checkbox" id="propTomWhatsapp"> Resumo WhatsApp (futuro IA)</label>
+          </div>
+          <button class="btn" type="button" onclick="propPreviewComposicao()">Pré-visualizar</button>
+          <button class="btn btn-primary" type="button" onclick="propCriarRascunho()">Gerar rascunho</button>
+        </div>
+        <div class="panel"><div id="propPreviewTabela"><div class="empty" style="color:var(--txt3)">Pré-visualize a composição</div></div></div>
+        <div class="panel" style="margin-top:1rem;padding:1rem">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.75rem;flex-wrap:wrap;gap:.5rem">
+            <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3)">Propostas geradas</div>
+            <select id="propListaFiltroStatus" class="orc-field-select" style="width:auto;min-width:10rem" onchange="propLoadLista()">
+              <option value="">Todos os status</option>
+              <option value="rascunho">Rascunho</option>
+              <option value="enviado">Enviado</option>
+              <option value="visualizado">Visualizado</option>
+              <option value="aprovado">Aprovado</option>
+              <option value="expirado">Expirado</option>
+            </select>
+          </div>
+          <div id="propListaPropostas"><div class="empty"><span class="spinner"></span></div></div>
+        </div>
+      </div>
+      <div id="orcPane-composicao" style="display:none">
+        <div class="orc-toolbar prop-comp-toolbar">
+          <select id="propCompTipo" class="orc-field-select orc-field-select--wide" onchange="propOnCompTipoChange()"></select>
+          <button type="button" class="btn btn-primary" id="propBtnNovoItem" onclick="propAbrirNovoItem()">+ Novo item</button>
+        </div>
+        <div class="fin-sub prop-comp-subtabs">
+          <button type="button" class="fin-sub active" id="propCompSub-itens" onclick="propSwitchCompSub('itens')">Itens e mão de obra</button>
+          <button type="button" class="fin-sub" id="propCompSub-textos" onclick="propSwitchCompSub('textos')">Textos da proposta</button>
+        </div>
+        <div class="panel prop-comp-panel" id="propCompPanelItens">
+          <div id="propComposicaoAdmin"><div class="empty"><span class="spinner"></span></div></div>
+        </div>
+        <div class="panel prop-comp-panel" id="propCompPanelTextos" style="display:none">
+          <div id="propComposicaoTextos"></div>
         </div>
       </div>
     </div><!-- /tab-orcamento -->

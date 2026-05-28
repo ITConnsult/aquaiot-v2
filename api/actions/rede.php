@@ -68,11 +68,9 @@ if ($action === 'rede_wan') {
 
     $pdo = db();
 
-    // Verifica acesso do cliente ao sistema
-    if (!$user['admin']) {
-        $ck = $pdo->prepare('SELECT 1 FROM aq_permissoes WHERE sistema_codigo = ? AND cliente_id = ?');
-        $ck->execute([$sistemaCodigo, $user['id']]);
-        if (!$ck->fetch()) json_out(['sem_dispositivo' => true]);
+    // Verifica acesso: permissão OU dono do MikroTik vinculado ao sistema
+    if (!$user['admin'] && !cliente_tem_acesso_sistema_rede((int) $user['id'], $sistemaCodigo)) {
+        json_out(['sem_dispositivo' => true]);
     }
 
     // Busca dispositivo vinculado ao sistema
@@ -132,22 +130,28 @@ if ($action === 'rede_status') {
     // Localiza dispositivo pelo sistema_codigo (via junction) ou por id direto
     if ($dispositivoId > 0) {
         if (!$user['admin']) {
-            // Verifica se o sistema pertence ao cliente
-            $ck = $pdo->prepare("
-                SELECT 1 FROM rede_dispositivos_sistemas ds
-                JOIN aq_permissoes p ON p.sistema_codigo = ds.sistema_codigo
-                WHERE ds.dispositivo_id = ? AND p.cliente_id = ?
-            ");
-            $ck->execute([$dispositivoId, $user['id']]);
-            if (!$ck->fetch()) json_out(['error' => 'Acesso negado'], 403);
+            $ck = $pdo->prepare('
+                SELECT 1 FROM rede_dispositivos d
+                JOIN rede_dispositivos_sistemas ds ON ds.dispositivo_id = d.id
+                WHERE d.id = ? AND d.ativo = 1 AND (
+                    d.cliente_id = ?
+                    OR EXISTS (
+                        SELECT 1 FROM aq_permissoes p
+                        WHERE p.cliente_id = ? AND p.sistema_codigo = ds.sistema_codigo
+                    )
+                )
+                LIMIT 1
+            ');
+            $ck->execute([$dispositivoId, $user['id'], $user['id']]);
+            if (!$ck->fetch()) {
+                json_out(['error' => 'Acesso negado'], 403);
+            }
         }
         $devSt = $pdo->prepare('SELECT * FROM rede_dispositivos WHERE id = ? AND ativo = 1');
         $devSt->execute([$dispositivoId]);
     } elseif ($sistemaCodigo > 0) {
-        if (!$user['admin']) {
-            $ck = $pdo->prepare("SELECT 1 FROM aq_permissoes WHERE sistema_codigo = ? AND cliente_id = ?");
-            $ck->execute([$sistemaCodigo, $user['id']]);
-            if (!$ck->fetch()) json_out(['error' => 'Acesso negado'], 403);
+        if (!$user['admin'] && !cliente_tem_acesso_sistema_rede((int) $user['id'], $sistemaCodigo)) {
+            json_out(['error' => 'Acesso negado'], 403);
         }
         $devSt = $pdo->prepare("
             SELECT d.* FROM rede_dispositivos d
@@ -411,9 +415,10 @@ if ($action === 'rede_dispositivo_testar') {
             'duracao_ms'     => $durMs,
         ]);
     } catch (\Throwable $e) {
+        error_log('[rede_diagnostico_rede] ' . $e->getMessage());
         json_out([
             'ok'      => false,
-            'error'   => $e->getMessage(),
+            'error'   => 'Falha ao executar diagnóstico de rede.',
             'ip_vpn'  => $dispositivo['ip_vpn'],
             'snmp_ok' => false,
             'ping_ok' => false,
@@ -434,11 +439,8 @@ if ($action === 'rede_historico') {
 
     $pdo = db();
 
-    // Verifica acesso
-    if (!$user['admin']) {
-        $ck = $pdo->prepare('SELECT 1 FROM aq_permissoes WHERE sistema_codigo = ? AND cliente_id = ?');
-        $ck->execute([$codigo, $user['id']]);
-        if (!$ck->fetch()) json_out(['sem_dispositivo' => true]);
+    if (!$user['admin'] && !cliente_tem_acesso_sistema_rede((int) $user['id'], $codigo)) {
+        json_out(['sem_dispositivo' => true]);
     }
 
     // Busca dispositivo vinculado
@@ -565,7 +567,8 @@ if ($action === 'rede_backup_criar') {
         );
         $backup = $ros->backup();
     } catch (\Throwable $e) {
-        json_out(['error' => $e->getMessage()], 503);
+        error_log('[rede_backup_criar] ' . $e->getMessage());
+        json_out(['error' => 'Falha ao comunicar com o equipamento.'], 503);
     }
 
     $conteudo = json_encode($backup, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
@@ -700,7 +703,8 @@ if ($action === 'rede_backup_restaurar') {
             (int)($bkp['routeros_port'] ?? 80)
         );
     } catch (\Throwable $e) {
-        json_out(['error' => 'Falha ao conectar: ' . $e->getMessage()], 503);
+        error_log('[rede_backup_restaurar] ' . $e->getMessage());
+        json_out(['error' => 'Falha ao conectar com o equipamento.'], 503);
     }
 
     // Mapeamento seção → endpoint REST para PATCH/SET
@@ -750,7 +754,8 @@ if ($action === 'rede_backup_restaurar') {
                 $resultado[$sec] = ['status' => 'skip', 'motivo' => 'Seção sem mapeamento de restauração'];
             }
         } catch (\Throwable $e) {
-            $resultado[$sec] = ['status' => 'erro', 'motivo' => $e->getMessage()];
+            error_log('[rede_backup_restaurar_sec] ' . $sec . ' ' . $e->getMessage());
+            $resultado[$sec] = ['status' => 'erro', 'motivo' => 'Falha ao aplicar esta secção no equipamento.'];
         }
     }
 

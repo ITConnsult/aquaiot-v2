@@ -418,6 +418,54 @@
           </div>
         </div>
 
+        <!-- API Monitron — disponibilidade e quedas -->
+        <div class="grid-stack-item" gs-id="monitron-api" gs-x="0" gs-y="49" gs-w="12" gs-h="7">
+          <div class="grid-stack-item-content">
+            <div class="vg-card-wrap" data-card-id="monitron-api" style="height:100%">
+              <div class="panel" id="monitronApiCardRoot" style="height:100%;box-sizing:border-box;display:flex;flex-direction:column">
+                <div class="panel-hdr">
+                  <span class="panel-title">📡 API Monitron</span>
+                  <span class="panel-badge" id="monApiBadge" style="background:rgba(148,163,184,.12);color:var(--txt2);border-color:var(--rim)">—</span>
+                  <div style="flex:1"></div>
+                  <span id="monApiMeta" style="font-size:.62rem;color:var(--txt3);max-width:38%;text-align:right;line-height:1.25">—</span>
+                  <button type="button" class="btn btn-outline" style="padding:.2rem .55rem;font-size:.68rem" onclick="loadMonitronApiCard()">↺ Testar</button>
+                </div>
+                <div style="padding:.55rem .75rem .4rem;border-bottom:1px solid var(--rim);display:flex;flex-wrap:wrap;gap:.65rem;align-items:baseline">
+                  <div style="font-size:.85rem;font-weight:700;color:var(--txt)" id="monApiStatusLine">—</div>
+                  <div style="font-size:.72rem;color:var(--txt2)" id="monApiLatencyLine"></div>
+                </div>
+                <div style="padding:.45rem .75rem 0;font-size:.65rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--txt3)">Quedas recentes</div>
+                <div id="monApiOutagesList" style="flex:1;min-height:0;overflow-y:auto;padding:.4rem .75rem .65rem;font-size:.72rem;color:var(--txt2)">
+                  <div class="empty" style="padding:.8rem 0"><span class="spinner"></span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- MQTT / MCX — atraso de leituras + heartbeat do coletor -->
+        <div class="grid-stack-item" gs-id="mqtt-ingest" gs-x="0" gs-y="56" gs-w="12" gs-h="5">
+          <div class="grid-stack-item-content">
+            <div class="vg-card-wrap" data-card-id="mqtt-ingest" style="height:100%">
+              <div class="panel" id="mqttIngestCardRoot" style="height:100%;box-sizing:border-box;display:flex;flex-direction:column">
+                <div class="panel-hdr">
+                  <span class="panel-title">📶 MQTT / MCX</span>
+                  <span class="panel-badge" id="mqttIngestBadge" style="background:rgba(148,163,184,.12);color:var(--txt2);border-color:var(--rim)">—</span>
+                  <div style="flex:1"></div>
+                  <span id="mqttIngestMeta" style="font-size:.62rem;color:var(--txt3);max-width:42%;text-align:right;line-height:1.25">—</span>
+                  <button type="button" class="btn btn-outline" style="padding:.2rem .55rem;font-size:.68rem" onclick="loadMqttIngestCard()">↺ Atualizar</button>
+                </div>
+                <div style="padding:.55rem .75rem .35rem;border-bottom:1px solid var(--rim);font-size:.78rem;color:var(--txt2);line-height:1.35" id="mqttIngestSummary">—</div>
+                <div style="padding:.45rem .75rem .6rem;font-size:.72rem;color:var(--txt3);display:flex;flex-wrap:wrap;gap:.65rem 1rem">
+                  <span>Última leitura (BD): <strong id="mqttIngestLast" style="color:var(--txt);font-family:'JetBrains Mono',monospace">—</strong></span>
+                  <span>Idade dados: <strong id="mqttIngestAge" style="color:var(--txt)">—</strong></span>
+                  <span>Heartbeat coletor: <strong id="mqttIngestHb" style="color:var(--txt)">—</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
       </div><!-- /vgGrid -->
 
     </div><!-- /tab-visaogeral -->

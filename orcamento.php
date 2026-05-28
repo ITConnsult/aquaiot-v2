@@ -13,9 +13,12 @@ $erro   = '';
 
 if (strlen($token) === 64 && preg_match('/^[0-9a-f]+$/', $token)) {
     $pdo = db();
+    require_once __DIR__ . '/lib/PropostaComercial/proposta_schema.php';
+    proposta_public_ensure_colunas($pdo);
     $st  = $pdo->prepare('
         SELECT o.id, o.numero, o.cliente_nome, o.cliente_contato, o.status, o.validade,
-               o.dias_execucao, o.despesa_deslocamento, o.desconto_pct, o.desconto_valor,
+               o.dias_execucao, o.dias_disponibilidade_equipamentos,
+               o.despesa_deslocamento, o.desconto_pct, o.desconto_valor,
                o.obs_cliente, o.condicao_pagamento, o.aprovado_em, o.nome_assinante,
                v.nome AS vendedor_nome
         FROM orc_orcamentos o
@@ -219,8 +222,14 @@ function fmtData(string $d): string {
     <div class="info-grid">
       <div class="info-item"><label>Cliente</label><span><?= htmlspecialchars($orc['cliente_nome']) ?></span></div>
       <div class="info-item"><label>Consultor</label><span><?= htmlspecialchars($orc['vendedor_nome'] ?? '—') ?></span></div>
+      <?php if (!empty(trim((string)($orc['cliente_endereco'] ?? '')))): ?>
+      <div class="info-item" style="grid-column:1/-1"><label>Endereço</label><span><?= htmlspecialchars($orc['cliente_endereco']) ?></span></div>
+      <?php endif; ?>
       <div class="info-item"><label>Válido até</label><span><?= fmtData($orc['validade'] ?? '') ?></span></div>
       <div class="info-item"><label>Prazo de execução</label><span><?= (int)$orc['dias_execucao'] ?> dia(s)</span></div>
+      <?php if (!empty($orc['dias_disponibilidade_equipamentos'])): ?>
+      <div class="info-item"><label>Disponibilidade dos equipamentos</label><span><?= (int)$orc['dias_disponibilidade_equipamentos'] ?> dia<?= (int)$orc['dias_disponibilidade_equipamentos'] > 1 ? 's' : '' ?> após confirmação</span></div>
+      <?php endif; ?>
       <?php if ($orc['condicao_pagamento']): ?>
       <div class="info-item" style="grid-column:1/-1"><label>Condição de pagamento</label><span><?= htmlspecialchars($orc['condicao_pagamento']) ?></span></div>
       <?php endif; ?>

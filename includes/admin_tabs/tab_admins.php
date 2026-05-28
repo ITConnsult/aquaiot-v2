@@ -2,7 +2,7 @@
       <div class="page-header">
         <div>
           <div class="page-title">Administradores</div>
-          <div class="page-sub">Contas com acesso total ao painel administrativo</div>
+          <div class="page-sub">Contas administradoras — acesso total ou apenas WhatsApp Inbox (definido ao criar/editar)</div>
         </div>
         <div class="header-actions">
           <button class="btn btn-primary" onclick="openNovoCliente();document.getElementById('fc_admin').checked=true">

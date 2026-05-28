@@ -16,6 +16,10 @@ if (php_sapi_name() !== 'cli') {
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/lib/SnmpCollector.php';
+require_once __DIR__ . '/lib/WanOfflineHelper.php';
+require_once __DIR__ . '/lib/AlertasPolitica.php';
+require_once __DIR__ . '/lib/PushNotification.php';
+require_once __DIR__ . '/lib/WhatsApp/CronWhatsAppHelper.php';
 
 // ── File lock: evita execuções sobrepostas ───────────────────────────────────
 $lockFile = sys_get_temp_dir() . '/aquaiot_coletor_rede.lock';
@@ -144,12 +148,9 @@ function coletarDispositivo(PDO $pdo, array $dev): void
             . ($statusAtual    ? 'UP' : 'DOWN') . PHP_EOL;
     }
 
-    // ── Se WAN down por mais de 2 minutos: dispara alerta ───────────────────
-    if ($statusAtual === 0 && $anterior && (int)$anterior['wan_status'] === 0) {
-        $segsOffline = strtotime($agora) - strtotime($anterior['coletado_em']);
-        if ($segsOffline >= 120) {
-            dispararAlertaWanDown($pdo, $dev, $segsOffline);
-        }
+    // ── WAN down: registra em aq_alertas_disparados + push (mesma regra do cron) ─
+    if ($statusAtual === 0) {
+        dispararAlertaWanDown($pdo, $dev);
     }
 
     // ── Log estruturado ─────────────────────────────────────────────────────
@@ -184,32 +185,88 @@ function registrarEventoRede(PDO $pdo, array $dev, string $tipo, string $ts): vo
 }
 
 /**
- * Dispara alerta de WAN down persistente (stub — adaptar ao sistema de alertas).
- * Evita spam: verifica se já foi alertado nos últimos 30 minutos.
+ * WAN down persistente: mesma lógica de cron_alertas (threshold, manutenção,
+ * cooldown 120 min em aq_alertas_disparados, push + INSERT).
  */
-function dispararAlertaWanDown(PDO $pdo, array $dev, int $segsOffline): void
+function dispararAlertaWanDown(PDO $pdo, array $dev): void
 {
-    $chaveAlerta = 'rede_alerta_' . $dev['id'];
-
-    // Verifica cooldown via aq_config
-    $st = $pdo->prepare('SELECT expira_em FROM aq_config WHERE chave = ? LIMIT 1');
-    $st->execute([$chaveAlerta]);
-    $row = $st->fetch();
-
-    if ($row && strtotime($row['expira_em']) > time()) {
-        return; // Ainda no cooldown — não dispara novamente
+    $dispId = (int) $dev['id'];
+    $offlineMin = aquaiot_wan_offline_minutos($pdo, $dispId);
+    if ($offlineMin === null) {
+        return;
     }
 
-    // Registra cooldown de 30 minutos
-    $expira = date('Y-m-d H:i:s', time() + 1800);
-    $pdo->prepare('
-        INSERT INTO aq_config (chave, token, expira_em)
-        VALUES (?, ?, ?)
-        ON DUPLICATE KEY UPDATE token = VALUES(token), expira_em = VALUES(expira_em)
-    ')->execute([$chaveAlerta, '1', $expira]);
+    $stSis = $pdo->prepare('SELECT sistema_codigo FROM rede_dispositivos_sistemas WHERE dispositivo_id = ?');
+    $stSis->execute([$dispId]);
+    $codigos = $stSis->fetchAll(PDO::FETCH_COLUMN);
+    if (!$codigos) {
+        return;
+    }
 
-    $mins = round($segsOffline / 60);
-    echo '[' . date('Y-m-d H:i:s') . "] [ALERTA] WAN down há {$mins} min: {$dev['nome']} (cliente {$dev['cliente_id']})" . PHP_EOL;
+    static $adminIds = null;
+    if ($adminIds === null) {
+        $adminIds = $pdo->query('SELECT id FROM aq_clientes WHERE admin=1 AND ativo=1')->fetchAll(PDO::FETCH_COLUMN);
+    }
 
-    // TODO: integrar com sistema de notificações (WhatsApp/push) quando disponível
+    $stAlerta = $pdo->prepare('SELECT * FROM aq_alertas WHERE sistema_codigo = ?');
+    $stNome = $pdo->prepare('
+        SELECT COALESCE(
+            (SELECT local_nome FROM aq_permissoes WHERE sistema_codigo = ? AND local_nome IS NOT NULL LIMIT 1),
+            CONCAT(\'Sistema \', ?)
+        )
+    ');
+    $stHw = $pdo->prepare('SELECT tipo_hardware FROM aq_condominio_sistemas WHERE sistema_codigo = ? LIMIT 1');
+
+    foreach ($codigos as $codigo) {
+        $codigo = (int) $codigo;
+        $polMap = aquaiot_alertas_politica_mapa($pdo, $codigo);
+        $stAlerta->execute([$codigo]);
+        $thresh = $stAlerta->fetch(PDO::FETCH_ASSOC) ?: [];
+        if (aquaiot_thresh_em_manutencao($thresh)) {
+            continue;
+        }
+
+        $wanAtivo     = (bool) ($thresh['wan_offline_ativo'] ?? 1);
+        $wanMinThresh = (int) ($thresh['wan_offline_duration_min'] ?? 10);
+        if (!$wanAtivo || $offlineMin < $wanMinThresh) {
+            continue;
+        }
+        if (!aquaiot_alertas_podisparar($pdo, $codigo, 'wan_offline', 120, $polMap)) {
+            continue;
+        }
+
+        $stNome->execute([$codigo, $codigo]);
+        $nome = (string) $stNome->fetchColumn();
+
+        $stHw->execute([$codigo]);
+        $hw = (string) ($stHw->fetchColumn() ?: 'monitron');
+        $urlBase = ($hw === 'mcx30' || $hw === 'mdr') ? 'dashboard_nivel.php' : 'dashboard.php';
+        $url     = '/aquaiot-v2/' . $urlBase . '?sistema=' . $codigo;
+
+        $msg = "📡 Internet offline há {$offlineMin} minutos no local.\nSistema: {$nome}";
+        $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'offline_min' => (string) $offlineMin, 'valor' => (string) $offlineMin];
+        $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'wan_offline', '🔴 Internet Offline', '🔴 Internet Offline', $msg, $vars);
+        $wanTag = 'aqt-' . $codigo . '-wan_offline';
+        $res    = aquaiot_alertas_politica_push($polMap, 'wan_offline')
+            ? PushNotification::enviarParaSistema($codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $wanTag)
+            : ['enviados' => 0];
+        $pdo->prepare('
+            INSERT INTO aq_alertas_disparados (sistema_codigo, tipo, valor, notificados)
+            VALUES (?,?,?,?)
+        ')->execute([$codigo, 'wan_offline', (float) $offlineMin, (int) ($res['enviados'] ?? 0)]);
+        if (aquaiot_alertas_politica_push($polMap, 'wan_offline')) {
+            foreach ($adminIds as $aid) {
+                PushNotification::enviarParaCliente((int) $aid, $txt['titulo_cliente'], "{$nome}: {$txt['corpo']}", $url, true, null, $wanTag);
+            }
+        }
+        $waLog = static function (string $m): void {
+            echo '[' . date('Y-m-d H:i:s') . '] ' . $m . PHP_EOL;
+        };
+        if (aquaiot_alertas_politica_whatsapp($polMap, 'wan_offline')) {
+            aquaiot_cron_whatsapp_para_sistema($waLog, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
+        }
+
+        $minsLog = (int) $offlineMin;
+        echo '[' . date('Y-m-d H:i:s') . "] [ALERTA] wan_offline {$minsLog} min → sistema {$codigo} ({$nome}), notif. " . (int) ($res['enviados'] ?? 0) . PHP_EOL;
+    }
 }

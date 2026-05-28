@@ -175,7 +175,7 @@ input.inp::placeholder{color:var(--muted)}
 <main>
   <div>
     <div class="page-title">Meu Perfil</div>
-    <div class="page-sub">Altere sua senha e veja os sistemas que você tem acesso</div>
+    <div class="page-sub">Altere sua senha, configure alertas por WhatsApp e veja os sistemas a que tem acesso</div>
   </div>
 
   <!-- TROCAR SENHA -->
@@ -204,6 +204,28 @@ input.inp::placeholder{color:var(--muted)}
       <button class="btn-submit" id="btnSalvar" onclick="trocarSenha()">
         &#128274; Salvar Senha
       </button>
+    </div>
+  </div>
+
+  <!-- WHATSAPP (alertas operacionais — Z-API) -->
+  <div class="card" id="cardWhatsApp" style="display:none">
+    <div class="card-hdr">
+      <div class="hdr-icon">&#128172;</div>
+      <span class="hdr-title">Alertas por WhatsApp</span>
+    </div>
+    <div class="card-body">
+      <p style="font-size:.8rem;color:var(--muted);line-height:1.5;margin-bottom:1rem">
+        Número para receber os mesmos alertas operacionais enviados por notificação no browser (ex.: internet offline, níveis, transbordo).
+        O envio por WhatsApp fica <strong>ativo</strong> quando existe um número válido definido pelo administrador.
+      </p>
+      <p id="waHintAdmin" style="font-size:.78rem;color:var(--muted);line-height:1.45;margin-bottom:1rem;padding:.65rem .85rem;background:rgba(0,180,255,.06);border-radius:8px;border:1px solid rgba(0,180,255,.12)">
+        A alteração do número é feita pelo <strong>administrador AquaIOT</strong> no painel interno: <strong>Clientes</strong> (ou <strong>Administradores</strong>) → <strong>Editar</strong> → campo WhatsApp (alertas).
+      </p>
+      <div class="form-row">
+        <label class="lbl" for="waTel">WhatsApp registado (só leitura)</label>
+        <input class="inp" type="tel" id="waTel" placeholder="—" inputmode="numeric" autocomplete="tel" readonly aria-readonly="true">
+        <div class="hint">Ex.: Brasil 55 + DDD + 9 dígitos. Na conta de demonstração o valor pode ser apenas informativo.</div>
+      </div>
     </div>
   </div>
 
@@ -242,6 +264,13 @@ let _selectedFile = null;
   const me = await fetch('api/?action=me', { credentials: 'include' }).then(r => r.json());
   if (!me.logged) { location.href = 'login.php'; return; }
   _csrf = me.csrf || '';
+  try {
+    const wa = await fetch('api/?action=cliente_whatsapp_get', { credentials: 'include' }).then(r => r.json());
+    if (wa.ok && wa.disponivel) {
+      document.getElementById('cardWhatsApp').style.display = '';
+      document.getElementById('waTel').value = wa.telefone_whatsapp || '';
+    }
+  } catch (e) { /* ignora */ }
   loadSistemas();
 })();
 

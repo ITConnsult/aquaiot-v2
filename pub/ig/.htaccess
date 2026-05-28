@@ -1,0 +1,12 @@
+# Imagens públicas para a Meta Graph API (URLs HTTPS).
+<IfModule mod_authz_core.c>
+    Require all granted
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Allow from all
+</IfModule>
+
+<FilesMatch "\.(?i:jpe?g|png|webp)$">
+    Header set Cache-Control "public, max-age=86400"
+</FilesMatch>

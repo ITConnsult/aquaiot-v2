@@ -388,8 +388,7 @@
   <div class="modal" style="max-width:720px">
     <h3 id="orcModalTitulo">Novo Orçamento</h3>
 
-    <!-- Linha 1: Nome + Contato + Telefone -->
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.8rem">
+    <div class="form-grid form-grid-3">
       <div class="form-group" style="margin:0">
         <label>Cliente / Lead *</label>
         <input type="text" id="orcClienteNome" placeholder="Nome do cliente ou condomínio">
@@ -404,50 +403,46 @@
       </div>
     </div>
 
-    <!-- Linha 2: Endereço -->
-    <div class="form-group" style="margin-top:.7rem">
+    <div class="form-group form-group--mt" style="margin-bottom:0">
       <label>Endereço completo</label>
       <input type="text" id="orcClienteEndereco" placeholder="Rua, número, bairro, cidade - UF">
     </div>
 
-    <!-- Linha 3: Condomínio + Vendedor -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.7rem">
+    <div class="form-grid form-group--mt">
       <div class="form-group" style="margin:0">
         <label>Condomínio existente</label>
-        <select id="orcCondominioId" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;outline:none;font-size:.85rem">
-          <option value="">— Nenhum (lead) —</option>
-        </select>
+        <select id="orcCondominioId"><option value="">— Nenhum (lead) —</option></select>
       </div>
       <div class="form-group" style="margin:0">
         <label>Vendedor</label>
-        <select id="orcVendedorId" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;outline:none;font-size:.85rem">
-          <option value="">— Sem vendedor —</option>
-        </select>
+        <select id="orcVendedorId"><option value="">— Sem vendedor —</option></select>
       </div>
     </div>
 
-    <!-- Linha 4: Mensalidade + Validade + Admin: Deslocamento + Dias -->
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:.8rem;margin-top:.7rem">
+    <div class="orc-modal-grid-4">
       <div class="form-group" style="margin:0">
         <label>Mensalidade proposta (R$)</label>
         <input type="text" id="orcMensalidadeProposta" placeholder="0,00" inputmode="decimal">
       </div>
       <div class="form-group" style="margin:0">
         <label>Validade</label>
-        <input type="date" id="orcValidade">
+        <input type="text" id="orcValidade" class="orc-date-br" placeholder="DD-MM-AAAA" inputmode="numeric" maxlength="10" autocomplete="off">
       </div>
       <div class="form-group" style="margin:0">
-        <label style="display:flex;gap:.4rem;align-items:center">Desp. deslocamento (R$) <span style="background:#1a3a5c;color:#7ab3d4;font-size:.6rem;padding:.1rem .35rem;border-radius:3px;font-weight:700">ADMIN</span></label>
+        <label>Desp. deslocamento (R$)<span class="orc-admin-tag">ADMIN</span></label>
         <input type="text" id="orcDespDesloc" placeholder="0,00" inputmode="decimal">
       </div>
       <div class="form-group" style="margin:0">
-        <label style="display:flex;gap:.4rem;align-items:center">Dias de execução <span style="background:#1a3a5c;color:#7ab3d4;font-size:.6rem;padding:.1rem .35rem;border-radius:3px;font-weight:700">ADMIN</span></label>
-        <input type="number" id="orcDiasExec" min="1" value="1" style="font-size:.85rem">
+        <label>Dias de execução<span class="orc-admin-tag">ADMIN</span></label>
+        <input type="number" id="orcDiasExec" min="1" value="1">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Disponibilidade equipamentos (dias)</label>
+        <input type="number" id="orcDiasDispEquip" min="1" placeholder="Ex.: 15">
       </div>
     </div>
 
-    <!-- Linha 5: Desconto + Condição -->
-    <div style="display:grid;grid-template-columns:1fr 1fr 2fr;gap:.8rem;margin-top:.7rem">
+    <div class="orc-modal-grid-pay">
       <div class="form-group" style="margin:0">
         <label>Desconto (%)</label>
         <input type="text" id="orcDescontoPct" placeholder="0" inputmode="decimal">
@@ -457,45 +452,48 @@
         <input type="text" id="orcDescontoVal" placeholder="0,00" inputmode="decimal">
       </div>
       <div class="form-group" style="margin:0">
-        <label>Condição de Pagamento</label>
-        <select id="orcCondicao" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;outline:none;font-size:.85rem">
-          <option value="">— Selecione —</option>
-        </select>
+        <label>Condição de pagamento</label>
+        <select id="orcCondicao"><option value="">— Selecione —</option></select>
       </div>
     </div>
 
-    <!-- Seção de Itens do Orçamento -->
-    <div style="margin-top:.9rem;border:1px solid rgba(0,180,255,.15);border-radius:8px;padding:.75rem;background:rgba(0,180,255,.02)">
-      <div style="font-size:.6rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);margin-bottom:.6rem">📦 ITENS DO ORÇAMENTO</div>
-      <div style="display:grid;grid-template-columns:1fr auto 1fr auto 1fr auto;gap:.4rem;align-items:center;margin-bottom:.65rem">
-        <select id="orcAddKitSel" style="background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.32rem .6rem;color:var(--txt);font-size:.8rem;outline:none;font-family:'Inter',sans-serif"><option value="">— Kit —</option></select>
-        <button type="button" onclick="orcAdicionarKit()" class="btn btn-primary" style="font-size:.72rem;padding:.32rem .65rem;white-space:nowrap">+ Kit</button>
-        <select id="orcAddProdSel" style="background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.32rem .6rem;color:var(--txt);font-size:.8rem;outline:none;font-family:'Inter',sans-serif"><option value="">— Produto —</option></select>
-        <button type="button" onclick="orcAdicionarProduto()" class="btn" style="font-size:.72rem;padding:.32rem .65rem;white-space:nowrap">+ Produto</button>
-        <select id="orcAddServSel" style="background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.32rem .6rem;color:var(--txt);font-size:.8rem;outline:none;font-family:'Inter',sans-serif"><option value="">— Serviço —</option></select>
-        <button type="button" onclick="orcAdicionarServico()" class="btn" style="font-size:.72rem;padding:.32rem .65rem;white-space:nowrap">+ Serviço</button>
+    <section class="orc-itens-panel">
+      <div class="orc-itens-panel__title">Itens do orçamento</div>
+      <div class="orc-itens-toolbar">
+        <div class="orc-itens-toolbar__row">
+          <select id="orcAddKitSel" class="orc-field-select"><option value="">— Kit —</option></select>
+          <button type="button" onclick="orcAdicionarKit()" class="btn btn-primary">+ Kit</button>
+        </div>
+        <div class="orc-itens-toolbar__row">
+          <select id="orcAddProdSel" class="orc-field-select"><option value="">— Produto —</option></select>
+          <button type="button" onclick="orcAdicionarProduto()" class="btn">+ Produto</button>
+        </div>
+        <div class="orc-itens-toolbar__row">
+          <select id="orcAddServSel" class="orc-field-select"><option value="">— Serviço —</option></select>
+          <button type="button" onclick="orcAdicionarServico()" class="btn">+ Serviço</button>
+        </div>
       </div>
-      <div id="orcItensModalWrap" style="max-height:190px;overflow-y:auto">
-        <div style="font-size:.78rem;color:var(--txt3);padding:.4rem 0">Nenhum item. Use os botões acima para montar o orçamento.</div>
+      <div id="orcItensModalWrap" class="orc-itens-table-wrap">
+        <div class="empty" style="padding:.5rem 0;font-size:.78rem;color:var(--txt3)">Nenhum item. Use os botões acima para montar o orçamento.</div>
       </div>
-      <div id="orcItensModalTotal" style="text-align:right;font-size:.85rem;margin-top:.5rem;padding-top:.45rem;border-top:1px solid rgba(255,255,255,.07)"></div>
-    </div>
+      <div id="orcItensModalTotal" class="orc-itens-total"></div>
+    </section>
 
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-top:.7rem">
+    <div class="form-grid form-group--mt">
       <div class="form-group" style="margin:0">
         <label>Observações internas</label>
-        <textarea id="orcObsInterna" rows="3" placeholder="Visível apenas para a equipe..." style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.85rem;resize:vertical;outline:none"></textarea>
+        <textarea id="orcObsInterna" rows="3" placeholder="Visível apenas para a equipe..."></textarea>
       </div>
       <div class="form-group" style="margin:0">
         <label>Observações ao cliente</label>
-        <textarea id="orcObsCliente" rows="3" placeholder="Aparece na proposta enviada ao cliente..." style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.85rem;resize:vertical;outline:none"></textarea>
+        <textarea id="orcObsCliente" rows="3" placeholder="Aparece na proposta enviada ao cliente..."></textarea>
       </div>
     </div>
 
     <input type="hidden" id="orc_id">
-    <div style="display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.2rem">
-      <button class="btn btn-danger" onclick="closeModal('modalOrc')">Cancelar</button>
-      <button class="btn btn-primary" id="btnSalvarOrc" onclick="salvarOrcamento()">💾 Salvar</button>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-danger" onclick="closeModal('modalOrc')">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btnSalvarOrc" onclick="salvarOrcamento()">Salvar</button>
     </div>
   </div>
 </div>
@@ -527,7 +525,7 @@
     <h3 id="orcItemTitulo">Adicionar Item</h3>
     <div class="form-group">
       <label>Tipo</label>
-      <select id="orcItemTipo" onchange="orcItemTipoChange()" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;outline:none;font-size:.85rem">
+      <select id="orcItemTipo" onchange="orcItemTipoChange()">
         <option value="produto">Produto</option>
         <option value="servico">Serviço</option>
         <option value="personalizado">Personalizado</option>
@@ -535,13 +533,13 @@
     </div>
     <div class="form-group" id="orcItemProdWrap">
       <label>Produto</label>
-      <select id="orcItemProdId" onchange="orcItemProdChange()" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;outline:none;font-size:.85rem">
+      <select id="orcItemProdId" onchange="orcItemProdChange()">
         <option value="">— Selecione —</option>
       </select>
     </div>
     <div class="form-group" id="orcItemServWrap" style="display:none">
       <label>Serviço</label>
-      <select id="orcItemServId" onchange="orcItemServChange()" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem .85rem;color:var(--txt);font-family:'Inter',sans-serif;outline:none;font-size:.85rem">
+      <select id="orcItemServId" onchange="orcItemServChange()">
         <option value="">— Selecione —</option>
       </select>
     </div>
@@ -549,7 +547,7 @@
       <label>Descrição *</label>
       <input type="text" id="orcItemDesc" placeholder="Descrição do item">
     </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.8rem">
+    <div class="form-grid form-grid-3">
       <div class="form-group" style="margin:0">
         <label>Quantidade</label>
         <input type="number" id="orcItemQtd" min="0.001" step="0.001" value="1">
@@ -564,9 +562,9 @@
       </div>
     </div>
     <input type="hidden" id="orcItem_id">
-    <div style="display:flex;gap:.6rem;justify-content:flex-end;margin-top:1.2rem">
-      <button class="btn btn-danger" onclick="closeModal('modalOrcItem')">Cancelar</button>
-      <button class="btn btn-primary" id="btnSalvarOrcItem" onclick="salvarOrcItem()">💾 Salvar</button>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-danger" onclick="closeModal('modalOrcItem')">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btnSalvarOrcItem" onclick="salvarOrcItem()">Salvar</button>
     </div>
   </div>
 </div>
@@ -730,7 +728,7 @@
     <p id="orcPagarComInfo" style="font-size:.85rem;color:var(--txt2);margin-bottom:1rem"></p>
     <div class="form-group">
       <label>Data de pagamento *</label>
-      <input type="date" id="orcPagarComData">
+      <input type="text" id="orcPagarComData" class="orc-date-br" placeholder="DD-MM-AAAA" inputmode="numeric" maxlength="10" autocomplete="off">
     </div>
     <div class="form-group">
       <label>Observação</label>
@@ -1094,11 +1092,17 @@
 
     <div class="form-group" style="margin-top:.8rem;display:flex;flex-direction:column;gap:.5rem">
       <label style="display:flex;align-items:center;gap:.6rem;cursor:pointer;text-transform:none;letter-spacing:0">
-        <input type="checkbox" id="fc_admin" style="width:15px;height:15px;accent-color:var(--cyan)">
+        <input type="checkbox" id="fc_admin" style="width:15px;height:15px;accent-color:var(--cyan)" onchange="fcAdminToggleScopeRow()">
         <span>Conta administrador</span>
-        <span style="color:var(--txt3);font-size:.75rem">(acesso total ao painel admin)</span>
+        <span style="color:var(--txt3);font-size:.75rem">(painel interno AquaIOT)</span>
       </label>
-      <label style="display:flex;align-items:center;gap:.6rem;cursor:pointer;text-transform:none;letter-spacing:0">
+      <div id="fc_admin_scope_row" style="display:none;margin:.35rem 0 0;padding:.55rem .75rem;background:rgba(0,180,255,.06);border:1px solid var(--rim);border-radius:8px">
+        <div style="font-size:.72rem;font-weight:600;color:var(--txt2);margin-bottom:.45rem">Âmbito do painel</div>
+        <label class="fc-scope-lbl"><input type="radio" name="fc_admin_scope" value="full" checked> Todas as abas (administração completa)</label>
+        <label class="fc-scope-lbl"><input type="radio" name="fc_admin_scope" value="whatsapp"> Apenas WhatsApp Inbox</label>
+        <label class="fc-scope-lbl"><input type="radio" name="fc_admin_scope" value="instagram"> Apenas Instagram Marketing</label>
+      </div>
+      <label style="display:flex;align-items:center;gap:.6rem;cursor:pointer;text-transform:none;letter-spacing:0;margin-top:.45rem">
         <input type="checkbox" id="fc_vendedor" style="width:15px;height:15px;accent-color:var(--amber)">
         <span>Vendedor</span>
         <span style="color:var(--txt3);font-size:.75rem">(acesso ao módulo de orçamentos)</span>
@@ -1567,7 +1571,7 @@
   </div>
 </div>
 
-<!-- ── MODAL CONFIGURAR SISTEMA (abas: Geral / Alertas / MCX / Ficha) ────── -->
+<!-- ── MODAL CONFIGURAR SISTEMA (abas: Geral / Alertas / Política & padrões / MCX / Ficha) ────── -->
 <div class="modal-bg" id="modalSistemaConfig">
   <div class="modal" style="max-width:620px;padding:1.4rem 1.5rem 1.5rem">
 
@@ -1589,11 +1593,12 @@
     </div>
 
     <!-- Tab bar -->
-    <div style="display:flex;border-bottom:1px solid var(--rim);margin-bottom:1.1rem">
-      <button class="sc-tab active" id="scTabGeral"   onclick="scSwitchTab('geral')">Geral</button>
-      <button class="sc-tab"        id="scTabAlertas" onclick="scSwitchTab('alertas')">Alertas &amp; canais</button>
-      <button class="sc-tab"        id="scTabMcx"     onclick="scSwitchTab('mcx')" style="display:none">MCX/MDR</button>
-      <button class="sc-tab"        id="scTabFicha"   onclick="scSwitchTab('ficha')">Ficha</button>
+    <div style="display:flex;border-bottom:1px solid var(--rim);margin-bottom:1.1rem;flex-wrap:wrap;gap:.15rem .35rem">
+      <button class="sc-tab active" id="scTabGeral"    onclick="scSwitchTab('geral')">Geral</button>
+      <button class="sc-tab"        id="scTabAlertas"  onclick="scSwitchTab('alertas')">Alertas</button>
+      <button class="sc-tab"        id="scTabPolitica" onclick="scSwitchTab('politica')">Política &amp; padrões</button>
+      <button class="sc-tab"        id="scTabMcx"      onclick="scSwitchTab('mcx')" style="display:none">MCX/MDR</button>
+      <button class="sc-tab"        id="scTabFicha"    onclick="scSwitchTab('ficha')">Ficha</button>
     </div>
 
     <!-- ── TAB GERAL ──────────────────────────────────────────────────── -->
@@ -1644,28 +1649,28 @@
     <div id="scPaneAlertas" style="display:none;max-height:60vh;overflow-y:auto;padding-right:.2rem">
 
       <div style="font-size:.62rem;color:var(--txt2);background:rgba(0,180,255,.06);border:1px solid rgba(0,180,255,.2);border-radius:8px;padding:.55rem .65rem;margin-bottom:.65rem;line-height:1.45">
-        <strong style="display:block;margin-bottom:.25rem;font-size:.68rem">Configuração de alertas</strong>
-        <span style="color:var(--txt3)">Abaixo: <strong>limiares e regras</strong> deste sistema (gravar com “Salvar Alertas”). <strong>Padrões globais</strong> = fallback de % e cooldown genérico. <strong>Política por tipo</strong> = intervalo entre <em>disparos</em> do mesmo tipo (push/WhatsApp), ex. WAN offline 120 min — evita repetir WhatsApp a cada minuto do coletor. O valor <code>CRON_ALERTAS_COOLDOWN_MIN</code> no <code>.env</code> só influencia o fallback quando a política deixa o CD em branco; <strong>não substitui</strong> o CD por tipo na grelha.</span>
+        <strong style="display:block;margin-bottom:.25rem;font-size:.68rem">Limiares e regras deste sistema</strong>
+        <span style="color:var(--txt3)">Abaixo: <strong>limiares e toggles</strong> deste sistema (gravar com “Salvar Alertas”). <strong>Política por tipo</strong> (cooldown entre disparos, push/WhatsApp e templates) e <strong>padrões globais</strong> da plataforma ficam na aba <strong>Política &amp; padrões</strong>. O valor <code>CRON_ALERTAS_COOLDOWN_MIN</code> no <code>.env</code> só influencia o fallback quando a política deixa o CD em branco; <strong>não substitui</strong> o CD por tipo na grelha.</span>
       </div>
 
       <!-- Linha 1: Nível Superior + Inferior + Autonomia -->
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.65rem;margin-bottom:.65rem">
-        <div style="background:rgba(0,180,255,.04);border:1px solid rgba(0,180,255,.14);border-radius:8px;padding:.7rem">
-          <div style="font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);margin-bottom:.5rem">▲ RESERV. SUPERIOR</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem">
-            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem">⚠️ Atenção (%)</label>
-              <input type="number" id="sc_al_sup_warn" min="1" max="99" value="25" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none"></div>
-            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem">🚨 Crítico (%)</label>
-              <input type="number" id="sc_al_sup_crit" min="1" max="99" value="15" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.65rem;margin-bottom:.65rem;align-items:start">
+        <div style="background:rgba(0,180,255,.04);border:1px solid rgba(0,180,255,.14);border-radius:8px;padding:.55rem .6rem;align-self:start">
+          <div style="font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);margin-bottom:.35rem;min-height:2.35em;display:flex;align-items:center">▲ RESERV. SUPERIOR</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;align-items:end">
+            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem;line-height:1.15;min-height:2.35em">⚠️ Atenção (%)</label>
+              <input type="number" id="sc_al_sup_warn" min="1" max="99" value="25" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none;box-sizing:border-box;height:2.05rem"></div>
+            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem;line-height:1.15;min-height:2.35em">🚨 Crítico (%)</label>
+              <input type="number" id="sc_al_sup_crit" min="1" max="99" value="15" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none;box-sizing:border-box;height:2.05rem"></div>
           </div>
         </div>
-        <div style="background:rgba(0,80,200,.05);border:1px solid rgba(0,80,200,.18);border-radius:8px;padding:.7rem">
-          <div style="font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5599ff;margin-bottom:.5rem">▼ RESERV. INFERIOR</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem">
-            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem">⚠️ Atenção (%)</label>
-              <input type="number" id="sc_al_inf_warn" min="1" max="99" value="25" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none"></div>
-            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem">🚨 Crítico (%)</label>
-              <input type="number" id="sc_al_inf_crit" min="1" max="99" value="15" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none"></div>
+        <div style="background:rgba(0,80,200,.05);border:1px solid rgba(0,80,200,.18);border-radius:8px;padding:.55rem .6rem;align-self:start">
+          <div style="font-size:.58rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5599ff;margin-bottom:.35rem;min-height:2.35em;display:flex;align-items:center">▼ RESERV. INFERIOR</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;align-items:end">
+            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem;line-height:1.15;min-height:2.35em">⚠️ Atenção (%)</label>
+              <input type="number" id="sc_al_inf_warn" min="1" max="99" value="25" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none;box-sizing:border-box;height:2.05rem"></div>
+            <div><label style="font-size:.66rem;color:var(--txt3);display:block;margin-bottom:.2rem;line-height:1.15;min-height:2.35em">🚨 Crítico (%)</label>
+              <input type="number" id="sc_al_inf_crit" min="1" max="99" value="15" style="width:100%;font-size:.8rem;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem .5rem;color:var(--txt);outline:none;box-sizing:border-box;height:2.05rem"></div>
           </div>
         </div>
         <div style="background:rgba(0,217,126,.04);border:1px solid rgba(0,217,126,.18);border-radius:8px;padding:.7rem">
@@ -1753,8 +1758,21 @@
         </div>
       </div>
 
-      <!-- Política por tipo: acima dos padrões globais para ficar visível ao scroll -->
-      <div id="sc_al_politicas_section" style="display:none;margin-top:.85rem;margin-bottom:.45rem;border:1px solid var(--rim);border-radius:8px;padding:.6rem .65rem;background:rgba(0,180,255,.03)">
+      <div style="display:flex;justify-content:flex-end;margin-top:.75rem">
+        <button class="btn btn-primary" id="scBtnSalvarAlertas" onclick="scSalvarAlertas()">🔔 Salvar Alertas</button>
+      </div>
+    </div>
+
+    <!-- ── TAB POLÍTICA & PADRÕES ───────────────────────────────────────── -->
+    <div id="scPanePolitica" style="display:none;max-height:60vh;overflow-y:auto;padding-right:.2rem">
+
+      <div style="font-size:.62rem;color:var(--txt2);background:rgba(0,180,255,.06);border:1px solid rgba(0,180,255,.2);border-radius:8px;padding:.55rem .65rem;margin-bottom:.65rem;line-height:1.45">
+        <strong style="display:block;margin-bottom:.25rem;font-size:.68rem">Política por tipo e padrões globais</strong>
+        <span style="color:var(--txt3)"><strong>Política por tipo</strong> controla o intervalo entre <em>disparos</em> do mesmo tipo (cron/coletor) e quais canais (push/WhatsApp) estão ligados para cada tipo. <strong>Padrões globais</strong> são fallback de cooldown e % de níveis quando não há override — afetam toda a instalação.</span>
+      </div>
+
+      <!-- Política por tipo -->
+      <div id="sc_al_politicas_section" style="display:none;margin-bottom:.45rem;border:1px solid var(--rim);border-radius:8px;padding:.6rem .65rem;background:rgba(0,180,255,.03)">
         <div style="font-size:.72rem;font-weight:700;margin-bottom:.25rem">Política por tipo (este sistema)</div>
         <div style="font-size:.58rem;color:var(--txt3);margin-bottom:.45rem"><strong>CD (min)</strong> = tempo mínimo entre dois registos do mesmo tipo (cron + coletor). Vazio = usar legado do script ou cooldown global. <strong>Push / WA</strong> ligam ou cortam só esse canal. “Herdar global” apaga o override e volta ao modelo <code>sistema_codigo=0</code>. <strong>Título / Corpo</strong> (opcional): placeholders <code>{nome}</code> <code>{codigo}</code> <code>{valor}</code>; WAN <code>{offline_min}</code>; sem API <code>{h}</code>; congelados <code>{h}</code> <code>{txt_sup}</code> <code>{txt_inf}</code>; níveis <code>{sup}</code> <code>{inf}</code> <code>{sup_warn}</code> <code>{sup_crit}</code> <code>{inf_warn}</code> <code>{inf_crit}</code>; transbordo <code>{ea1}</code> <code>{ea2}</code> <code>{ea_max_sup}</code> <code>{ea_max_inf}</code> <code>{pct_txt}</code>; vazamento <code>{vazao_lh}</code> <code>{limite_lh}</code>; consumo diário <code>{consumo_hoje}</code> <code>{media_diaria}</code> <code>{fator}</code>; bomba <code>{bomba_nome}</code> <code>{indice}</code>. Vazio = texto padrão do sistema.</div>
         <div style="overflow-x:auto;max-height:340px;overflow-y:auto;margin-bottom:.5rem">
@@ -1792,10 +1810,6 @@
         </div>
         <button type="button" class="btn btn-outline" id="scBtnSalvarAlertasDefaults" onclick="scSalvarAlertasDefaultsGlobais()">Salvar padrões globais</button>
       </details>
-
-      <div style="display:flex;justify-content:flex-end;margin-top:.75rem">
-        <button class="btn btn-primary" id="scBtnSalvarAlertas" onclick="scSalvarAlertas()">🔔 Salvar Alertas</button>
-      </div>
     </div>
 
     <!-- ── TAB MCX/MDR ────────────────────────────────────────────────── -->
@@ -2372,6 +2386,52 @@
       <button class="btn btn-danger" style="font-size:.75rem" onclick="closeModal('modalBombaQR')">Fechar</button>
     </div>
     <input type="hidden" id="qrUrl">
+  </div>
+</div>
+
+<!-- Modal: novo item de composição (proposta comercial) -->
+<div class="modal-bg" id="modalPropItem">
+  <div class="modal" style="max-width:520px">
+    <h3>Novo item de composição</h3>
+    <div style="display:grid;gap:.65rem;font-size:.85rem">
+      <div class="form-group" style="margin:0">
+        <label>Código interno <span style="color:var(--txt3);font-weight:400">(a-z, _, sem espaços)</span></label>
+        <input type="text" id="propNewCodigo" placeholder="ex: sensor_nivel">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Nome na proposta</label>
+        <input type="text" id="propNewNome" placeholder="Ex.: Sensor de nível">
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem">
+        <div class="form-group" style="margin:0">
+          <label>Tipo de linha</label>
+          <select id="propNewTipoLinha"><option value="produto">Produto</option><option value="servico">Serviço</option><option value="despesa">Despesa</option></select>
+        </div>
+        <div class="form-group" style="margin:0">
+          <label>Obrigatoriedade</label>
+          <select id="propNewObrig"><option value="obrigatorio">Obrigatório</option><option value="opcional">Opcional</option><option value="condicional">Condicional</option></select>
+        </div>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Condição / regra de quantidade</label>
+        <select id="propNewCond">
+          <option value="sempre">Sempre (qtd fixa)</option>
+          <option value="se_nao_possui_medidor_compativel">Se não tem hidrômetro compatível</option>
+          <option value="se_possui_medidor_compativel">Se tem hidrômetro compatível</option>
+          <option value="por_unidade">Quantidade = unidades</option>
+          <option value="por_torre">Quantidade = torres</option>
+          <option value="por_complexidade_mao_obra">Mão de obra por complexidade</option>
+        </select>
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Grupo (opcional)</label>
+        <select id="propNewGrupo"><option value="">— Sem grupo —</option></select>
+      </div>
+    </div>
+    <div style="display:flex;gap:.5rem;justify-content:flex-end;margin-top:1rem">
+      <button type="button" class="btn btn-danger" onclick="closeModal('modalPropItem')">Cancelar</button>
+      <button type="button" class="btn btn-primary" onclick="propSalvarNovoItem()">Criar item</button>
+    </div>
   </div>
 </div>
 

@@ -25,6 +25,15 @@ function finFmtComp(c) {
 function escHtml(s) {
   return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
+/** Escapa conteúdo para uso dentro de template literals (evita quebra com ${} ou `). */
+function escTpl(s) {
+  return escHtml(s).replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+}
+/** Tooltip visível (apenas data-tip; sem title nativo para não duplicar). */
+function btnTooltip(label) {
+  if (!label) return '';
+  return ` data-tip="${escHtml(label)}"`;
+}
 
 // ── Sub-abas ─────────────────────────────────────────────────────────────
 let _finSubAtual = 'cobrancas';
@@ -782,7 +791,127 @@ let _orcKitItensTemp = [];
 let _orcItensModal = [], _orcItensModalKey = 0, _orcFirstKitId = null;
 
 const orcFmt = v => 'R$ ' + parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+
+/** Exibe data (ISO ou datetime) como DD-MM-AAAA */
+function orcFmtData(d) {
+  if (!d) return '—';
+  const s = String(d).trim().slice(0, 10);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
+}
+/** ISO YYYY-MM-DD → valor para input DD-MM-AAAA */
+function orcIsoToInputDate(iso) {
+  if (!iso) return '';
+  const s = String(iso).trim().slice(0, 10);
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
+}
+/** DD-MM-AAAA, DD/MM/AAAA ou ISO → YYYY-MM-DD para API */
+function orcInputDateToIso(v) {
+  const s = String(v || '').trim();
+  if (!s) return null;
+  const br = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (br) {
+    const dd = br[1].padStart(2, '0');
+    const mm = br[2].padStart(2, '0');
+    const yyyy = br[3];
+    if (+mm < 1 || +mm > 12 || +dd < 1 || +dd > 31) return null;
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return null;
+}
+function orcHojeInputDate() {
+  return orcIsoToInputDate(new Date().toISOString().slice(0, 10));
+}
+function orcMaskDateBrInput(el) {
+  if (!el || el.dataset.orcDateBr) return;
+  el.dataset.orcDateBr = '1';
+  el.type = 'text';
+  el.setAttribute('placeholder', 'DD-MM-AAAA');
+  el.setAttribute('inputmode', 'numeric');
+  el.setAttribute('maxlength', '10');
+  el.autocomplete = 'off';
+  el.addEventListener('input', () => {
+    let d = el.value.replace(/\D/g, '').slice(0, 8);
+    if (d.length > 4) el.value = `${d.slice(0, 2)}-${d.slice(2, 4)}-${d.slice(4)}`;
+    else if (d.length > 2) el.value = `${d.slice(0, 2)}-${d.slice(2)}`;
+    else el.value = d;
+  });
+}
+function orcInitOrcDateInputs() {
+  ['orcValidade', 'orcPagarComData'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) orcMaskDateBrInput(el);
+  });
+}
+
+/** Resposta de orc_orcamento_get: itens/totais/histórico vêm dentro de orcamento. */
+function _orcItemTotal(it) {
+  const q = _orcParseQty(it.quantidade);
+  const v = parseFloat(it.valor_unitario) || 0;
+  const d = parseFloat(it.desconto_item_pct) || 0;
+  const calc = q * v * (1 - d / 100);
+  if (it.total_item != null && it.total_item !== '') {
+    const stored = parseFloat(it.total_item);
+    if (Number.isFinite(stored) && stored > 0) return stored;
+  }
+  return calc;
+}
+function _orcUnpackGet(d) {
+  if (!d || d.error) return null;
+  const o = d.orcamento || d;
+  const itens = (o.itens || d.itens || []).map(it => {
+    const norm = _orcItemFromApi(it);
+    return { ...it, ...norm, total_item: _orcItemTotal({ ...it, quantidade: norm.quantidade }) };
+  });
+  return {
+    orcamento: o,
+    itens,
+    totais: o.totais || d.totais || {},
+    historico: o.historico || d.historico || [],
+  };
+}
 const orcParseMoeda = s => parseFloat(String(s).replace(/[^\d,.-]/g,'').replace(',','.')) || 0;
+
+/** Quantidade vinda do MySQL (ex.: "17.000") ou do formulário. */
+function _orcParseQty(v) {
+  if (v == null || v === '') return 1;
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return v;
+  const s = String(v).trim().replace(',', '.');
+  const n = parseFloat(s);
+  return Number.isFinite(n) && n > 0 ? n : 1;
+}
+
+function _orcQtyInputValue(q) {
+  const n = _orcParseQty(q);
+  return Number.isInteger(n) ? String(n) : String(n);
+}
+
+function _orcItemFromApi(it) {
+  let q = _orcParseQty(it.quantidade);
+  const v = parseFloat(it.valor_unitario) || 0;
+  const d = parseFloat(it.desconto_item_pct) || 0;
+  const total = it.total_item != null && it.total_item !== ''
+    ? parseFloat(it.total_item)
+    : q * v * (1 - d / 100);
+  if (v > 0 && total > 0) {
+    const implied = total / (v * (1 - d / 100));
+    if (implied > 0 && Math.abs(implied - q) > 0.009) {
+      q = Math.round(implied * 1000) / 1000;
+    }
+  }
+  return {
+    tipo: it.tipo,
+    produto_id: it.produto_id || null,
+    servico_id: it.servico_id || null,
+    descricao: it.descricao,
+    quantidade: q,
+    valor_unitario: parseFloat(it.valor_unitario) || 0,
+    desconto_item_pct: parseFloat(it.desconto_item_pct) || 0,
+    custo_unitario: parseFloat(it.custo_unitario || 0) || 0,
+  };
+}
 
 const ORC_STATUS_BADGE = {
   rascunho: '<span style="background:rgba(107,143,173,.2);color:var(--txt2);border-radius:20px;padding:.15rem .6rem;font-size:.7rem;font-weight:700">Rascunho</span>',
@@ -794,13 +923,17 @@ const ORC_STATUS_BADGE = {
 };
 
 function switchOrcSub(sub) {
-  ['orcamentos','catalogo','comissoes','metas','dashboard'].forEach(s => {
-    document.getElementById('orcSub-'+s).classList.toggle('active', s === sub);
-    document.getElementById('orcPane-'+s).style.display = s === sub ? '' : 'none';
+  ['orcamentos','catalogo','comissoes','metas','dashboard','proposta','composicao'].forEach(s => {
+    const btn = document.getElementById('orcSub-'+s);
+    const pane = document.getElementById('orcPane-'+s);
+    if (btn) btn.classList.toggle('active', s === sub);
+    if (pane) pane.style.display = s === sub ? '' : 'none';
   });
   if (sub === 'catalogo') { switchOrcCatSub('produtos'); loadOrcProdutos(); }
   if (sub === 'comissoes') loadOrcComissoes();
   if (sub === 'metas') loadOrcMetas();
+  if (sub === 'proposta') { propInitWizard(); propLoadLista(); }
+  if (sub === 'composicao') propInitComposicaoAdmin();
 }
 
 function switchOrcCatSub(sub) {
@@ -855,6 +988,7 @@ async function loadOrcamento() {
   document.getElementById('orcMetaFiltroMes').value = new Date().toISOString().slice(0,7);
 
   await Promise.all([_orcCarregarVendedores(), _orcCarregarCondominios(), _orcCarregarKitsSelect()]);
+  orcInitOrcDateInputs();
   loadOrcamentos();
 }
 
@@ -938,33 +1072,35 @@ function orcRemoverItemModal(key) {
   orcRenderItensModal();
 }
 
-function _orcUpdateItemQty(key, val) { const i = _orcItensModal.find(x => x._key === key); if (i) { i.quantidade = parseFloat(val) || 1; orcRenderItensTotal(); } }
+function _orcUpdateItemQty(key, val) {
+  const i = _orcItensModal.find(x => x._key === key);
+  if (i) { i.quantidade = _orcParseQty(val); orcRenderItensTotal(); }
+}
 function _orcUpdateItemVal(key, val) { const i = _orcItensModal.find(x => x._key === key); if (i) { i.valor_unitario = orcParseMoeda(val); orcRenderItensTotal(); } }
 
 function orcRenderItensModal() {
   const wrap = document.getElementById('orcItensModalWrap');
   if (!wrap) return;
   if (!_orcItensModal.length) {
-    wrap.innerHTML = '<div style="font-size:.78rem;color:var(--txt3);padding:.4rem 0">Nenhum item. Use os botões acima para montar o orçamento.</div>';
+    wrap.innerHTML = '<div class="empty" style="padding:.5rem 0;font-size:.78rem;color:var(--txt3)">Nenhum item. Use os botões acima para montar o orçamento.</div>';
     const tot = document.getElementById('orcItensModalTotal'); if (tot) tot.innerHTML = '';
     return;
   }
-  const badge = t => ({produto:'<span style="background:rgba(0,180,255,.15);color:#7ab8ff;font-size:.58rem;padding:.1rem .3rem;border-radius:3px;font-weight:700">PROD</span>',servico:'<span style="background:rgba(0,217,126,.15);color:#00d97e;font-size:.58rem;padding:.1rem .3rem;border-radius:3px;font-weight:700">SERV</span>'})[t]||'<span style="background:rgba(255,170,0,.15);color:#ffaa00;font-size:.58rem;padding:.1rem .3rem;border-radius:3px;font-weight:700">ITEM</span>';
-  const ss = 'background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:4px;padding:.22rem .4rem;color:var(--txt);font-size:.78rem;outline:none';
+  const badge = t => ({produto:'<span class="orc-badge orc-badge--prod">PROD</span>',servico:'<span class="orc-badge orc-badge--serv">SERV</span>'})[t]||'<span class="orc-badge orc-badge--item">ITEM</span>';
   const rows = _orcItensModal.map(it => `
     <tr>
-      <td style="padding:.3rem .4rem;font-size:.78rem">${badge(it.tipo)} ${escHtml(it.descricao)}</td>
-      <td style="padding:.3rem .4rem;width:62px"><input type="number" min="0.001" step="any" value="${it.quantidade}" style="${ss};width:58px;text-align:center" oninput="_orcUpdateItemQty(${it._key},this.value)"></td>
-      <td style="padding:.3rem .4rem;width:92px"><input type="text" value="${parseFloat(it.valor_unitario).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}" style="${ss};width:88px;text-align:right" oninput="_orcUpdateItemVal(${it._key},this.value)"></td>
-      <td data-rowtotal="${it._key}" style="padding:.3rem .5rem;text-align:right;font-size:.78rem;font-weight:600;color:var(--cyan);white-space:nowrap">${orcFmt(it.quantidade*it.valor_unitario*(1-(it.desconto_item_pct||0)/100))}</td>
-      <td style="padding:.3rem .4rem"><button type="button" onclick="orcRemoverItemModal(${it._key})" style="background:rgba(255,60,60,.08);border:1px solid rgba(255,60,60,.2);border-radius:4px;color:var(--red);padding:.18rem .45rem;font-size:.72rem;cursor:pointer;line-height:1">✕</button></td>
+      <td>${badge(it.tipo)} ${escHtml(it.descricao)}</td>
+      <td class="orc-itens-table__qtd"><input type="text" inputmode="decimal" class="orc-field-input orc-field-input--sm orc-field-input--qty" value="${_orcQtyInputValue(it.quantidade)}" oninput="_orcUpdateItemQty(${it._key},this.value)" title="Quantidade"></td>
+      <td><input type="text" class="orc-field-input orc-field-input--sm orc-field-input--money" value="${parseFloat(it.valor_unitario).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}" oninput="_orcUpdateItemVal(${it._key},this.value)"></td>
+      <td data-rowtotal="${it._key}" style="text-align:right;font-weight:600;color:var(--cyan);white-space:nowrap">${orcFmt(it.quantidade*it.valor_unitario*(1-(it.desconto_item_pct||0)/100))}</td>
+      <td><button type="button" class="btn btn-danger" style="padding:.2rem .45rem;font-size:.7rem;line-height:1" onclick="orcRemoverItemModal(${it._key})" title="Remover">✕</button></td>
     </tr>`).join('');
-  wrap.innerHTML = `<table style="width:100%;border-collapse:collapse">
-    <thead><tr style="border-bottom:1px solid rgba(255,255,255,.1);font-size:.65rem;text-transform:uppercase;color:var(--txt3)">
-      <th style="padding:.3rem .4rem;text-align:left;font-weight:600">Item</th>
-      <th style="padding:.3rem .4rem;text-align:center;font-weight:600">Qtd</th>
-      <th style="padding:.3rem .4rem;text-align:right;font-weight:600">Unit. (R$)</th>
-      <th style="padding:.3rem .4rem;text-align:right;font-weight:600">Total</th>
+  wrap.innerHTML = `<table class="orc-itens-table">
+    <thead><tr>
+      <th style="text-align:left">Item</th>
+      <th style="text-align:center">Qtd</th>
+      <th style="text-align:right">Unit. (R$)</th>
+      <th style="text-align:right">Total</th>
       <th></th>
     </tr></thead><tbody>${rows}</tbody></table>`;
   orcRenderItensTotal();
@@ -1006,16 +1142,16 @@ async function loadOrcamentos() {
       <td style="padding:.45rem .5rem;font-size:.8rem;color:var(--txt2)">${o.vendedor_nome ? escHtml(o.vendedor_nome) : '<span style="color:var(--txt3)">—</span>'}</td>
       <td style="padding:.45rem .5rem">${ORC_STATUS_BADGE[o.status] || o.status}</td>
       <td style="padding:.45rem .5rem;text-align:right;font-size:.82rem;font-weight:600">${orcFmt(o.total)}</td>
-      <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${o.validade || '—'}</td>
+      <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${orcFmtData(o.validade)}</td>
       <td style="padding:.45rem .5rem;text-align:right">
         <div style="display:flex;gap:.4rem;justify-content:flex-end;flex-wrap:wrap">
-          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem" onclick="orcAbrirItens(${o.id})">Itens</button>
-          ${o.status==='rascunho'||o.status==='enviado' ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem" onclick="orcEditarOrcamento(${o.id})">✏️</button>` : ''}
-          ${o.status==='enviado' ? `<button class="btn btn-success" style="padding:.28rem .6rem;font-size:.72rem" onclick="orcAltStatus(${o.id},'aprovado','${escHtml(o.numero)}')">✅</button><button class="btn btn-danger" style="padding:.28rem .6rem;font-size:.72rem" onclick="orcAltStatus(${o.id},'reprovado','${escHtml(o.numero)}')">❌</button>` : ''}
-          ${o.status==='rascunho' ? `<button class="btn btn-danger" style="padding:.28rem .6rem;font-size:.72rem" onclick="orcExcluir(${o.id},'${escHtml(o.numero)}')">🗑</button>` : ''}
-          ${o.token_aprovacao ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.1)" onclick="orcCopyLink('${o.token_aprovacao}')">🔗</button>` : ''}
-          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.08)" onclick="orcAbrirProposta(${o.id},'${o.token_aprovacao||''}')" title="Ver proposta / PDF">📄</button>
-          ${o.status==='aprovado' && !o.condominio_id ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,217,126,.1);border-color:rgba(0,217,126,.3);color:var(--green)" onclick="orcAbrirConverterLead(${o.id},'${escHtml(o.cliente_nome)}')" title="Converter lead em condomínio">🏢</button>` : ''}
+          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem"${btnTooltip('Ver e editar itens do orçamento')} onclick="orcAbrirItens(${o.id})">Itens</button>
+          ${o.status==='rascunho'||o.status==='enviado' ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem"${btnTooltip('Editar orçamento')} onclick="orcEditarOrcamento(${o.id})">✏️</button>` : ''}
+          ${o.status==='enviado' ? `<button class="btn btn-success" style="padding:.28rem .6rem;font-size:.72rem"${btnTooltip('Marcar como aprovado')} onclick="orcAltStatus(${o.id},'aprovado','${escHtml(o.numero)}')">✅</button><button class="btn btn-danger" style="padding:.28rem .6rem;font-size:.72rem"${btnTooltip('Marcar como reprovado')} onclick="orcAltStatus(${o.id},'reprovado','${escHtml(o.numero)}')">❌</button>` : ''}
+          ${o.status==='rascunho' ? `<button class="btn btn-danger" style="padding:.28rem .6rem;font-size:.72rem"${btnTooltip('Excluir orçamento')} onclick="orcExcluir(${o.id},'${escHtml(o.numero)}')">🗑</button>` : ''}
+          ${o.token_aprovacao ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.1)"${btnTooltip('Copiar link de aprovação')} onclick="orcCopyLink('${o.token_aprovacao}')">🔗</button>` : ''}
+          <button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,180,255,.08)"${btnTooltip('Ver proposta comercial / PDF')} onclick="orcAbrirProposta(${o.id},'${o.token_aprovacao||''}')">📄</button>
+          ${o.status==='aprovado' && !o.condominio_id ? `<button class="btn" style="padding:.28rem .6rem;font-size:.72rem;background:rgba(0,217,126,.1);border-color:rgba(0,217,126,.3);color:var(--green)"${btnTooltip('Converter lead em condomínio')} onclick="orcAbrirConverterLead(${o.id},'${escHtml(o.cliente_nome)}')">🏢</button>` : ''}
         </div>
       </td>
     </tr>`).join('');
@@ -1046,8 +1182,9 @@ function orcNovoOrcamento() {
   document.getElementById('orcVendedorId').value = '';
   _orcItensModal = []; _orcFirstKitId = null; orcRenderItensModal();
   const v = new Date(); v.setDate(v.getDate()+30);
-  document.getElementById('orcValidade').value = v.toISOString().slice(0,10);
+  document.getElementById('orcValidade').value = orcIsoToInputDate(v.toISOString().slice(0, 10));
   document.getElementById('orcDiasExec').value = 1;
+  document.getElementById('orcDiasDispEquip').value = '';
   document.getElementById('orcDespDesloc').value = '';
   document.getElementById('orcDescontoPct').value = '';
   document.getElementById('orcDescontoVal').value = '';
@@ -1071,8 +1208,9 @@ async function orcEditarOrcamento(id) {
   document.getElementById('orcClienteEndereco').value = o.cliente_endereco || '';
   document.getElementById('orcCondominioId').value = o.condominio_id || '';
   document.getElementById('orcVendedorId').value = o.vendedor_id || '';
-  document.getElementById('orcValidade').value = o.validade || '';
+  document.getElementById('orcValidade').value = orcIsoToInputDate(o.validade || '');
   document.getElementById('orcDiasExec').value = o.dias_execucao || 1;
+  document.getElementById('orcDiasDispEquip').value = o.dias_disponibilidade_equipamentos > 0 ? o.dias_disponibilidade_equipamentos : '';
   document.getElementById('orcDespDesloc').value = o.despesa_deslocamento > 0 ? o.despesa_deslocamento : '';
   document.getElementById('orcDescontoPct').value = o.desconto_pct > 0 ? o.desconto_pct : '';
   document.getElementById('orcDescontoVal').value = o.desconto_valor > 0 ? o.desconto_valor : '';
@@ -1082,7 +1220,11 @@ async function orcEditarOrcamento(id) {
   if (!_orcCondicoes.length) await loadOrcCondicoes(); else _orcPreencherSelectCondicoes();
   document.getElementById('orcCondicao').value = o.condicao_pagamento || '';
   _orcFirstKitId = o.kit_id || null;
-  _orcItensModal = (d.itens || []).map(it => ({ _key:++_orcItensModalKey, tipo:it.tipo, produto_id:it.produto_id||null, servico_id:it.servico_id||null, descricao:it.descricao, quantidade:parseFloat(it.quantidade)||1, valor_unitario:parseFloat(it.valor_unitario)||0, desconto_item_pct:parseFloat(it.desconto_item_pct)||0, custo_unitario:parseFloat(it.custo_unitario||0) }));
+  const orcGet = _orcUnpackGet(d);
+  _orcItensModal = (orcGet?.itens || []).map(it => {
+    const row = _orcItemFromApi(it);
+    return { _key: ++_orcItensModalKey, ...row };
+  });
   if (!_orcProdutos.length || !_orcServicos.length) await _orcCarregarKitsSelect(); else _orcPopularAddSelects();
   orcRenderItensModal();
   openModal('modalOrc');
@@ -1101,8 +1243,18 @@ async function salvarOrcamento() {
     vendedor_id: document.getElementById('orcVendedorId').value || null,
     kit_id: _orcFirstKitId,
     kit_quantidade: 1,
-    validade: document.getElementById('orcValidade').value || null,
+    validade: (() => {
+      const raw = document.getElementById('orcValidade').value.trim();
+      if (!raw) return null;
+      const iso = orcInputDateToIso(raw);
+      if (!iso) { toast('Validade inválida. Use DD-MM-AAAA', 'warn'); return '__invalid__'; }
+      return iso;
+    })(),
     dias_execucao: parseInt(document.getElementById('orcDiasExec').value) || 1,
+    dias_disponibilidade_equipamentos: (() => {
+      const v = parseInt(document.getElementById('orcDiasDispEquip').value, 10);
+      return v > 0 ? v : null;
+    })(),
     despesa_deslocamento: orcParseMoeda(document.getElementById('orcDespDesloc').value),
     desconto_pct: orcParseMoeda(document.getElementById('orcDescontoPct').value),
     desconto_valor: orcParseMoeda(document.getElementById('orcDescontoVal').value),
@@ -1111,13 +1263,14 @@ async function salvarOrcamento() {
     obs_cliente: document.getElementById('orcObsCliente').value.trim(),
     mensalidade_proposta: orcParseMoeda(document.getElementById('orcMensalidadeProposta').value) || null,
   };
-  if (!body.cliente_nome) { toast('Informe o nome do cliente','warn'); btn.disabled=false; btn.textContent='💾 Salvar'; return; }
+  if (!body.cliente_nome) { toast('Informe o nome do cliente','warn'); btn.disabled=false; btn.textContent='Salvar'; return; }
+  if (body.validade === '__invalid__') { btn.disabled=false; btn.textContent='Salvar'; return; }
   const r = await post('orc_orcamento_salvar', body);
-  if (r.error) { toast(r.error,'err'); btn.disabled=false; btn.textContent='💾 Salvar'; return; }
+  if (r.error) { toast(r.error,'err'); btn.disabled=false; btn.textContent='Salvar'; return; }
   // Salvar itens
   const itensPayload = _orcItensModal.map(i => ({ tipo:i.tipo, produto_id:i.produto_id, servico_id:i.servico_id, descricao:i.descricao, quantidade:i.quantidade, valor_unitario:i.valor_unitario, desconto_item_pct:i.desconto_item_pct||0, custo_unitario:i.custo_unitario||0 }));
   const ri = await post('orc_itens_salvar', { orcamento_id: r.id, itens: itensPayload });
-  btn.disabled = false; btn.textContent = '💾 Salvar';
+  btn.disabled = false; btn.textContent = 'Salvar';
   if (ri.error) { toast('Cabeçalho salvo, mas erro nos itens: ' + ri.error, 'warn'); return; }
   toast('Orçamento salvo!','ok');
   closeModal('modalOrc');
@@ -1196,8 +1349,9 @@ async function orcAbrirItens(orcId) {
 }
 
 function _orcRenderItens(d, podeEditar) {
-  const itens = d.itens || [];
-  const T = d.totais || {};
+  const pack = _orcUnpackGet(d) || { itens: [], totais: {}, historico: [] };
+  const itens = pack.itens;
+  const T = pack.totais;
   if (!itens.length) {
     document.getElementById('orcItensTabela').innerHTML = '<div class="empty">Nenhum item adicionado</div>';
   } else {
@@ -1209,7 +1363,7 @@ function _orcRenderItens(d, podeEditar) {
         <td style="padding:.4rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${it.desconto_item_pct > 0 ? it.desconto_item_pct+'%' : '—'}</td>
         <td style="padding:.4rem .5rem;text-align:right;font-size:.8rem;font-weight:600">${orcFmt(it.total_item)}</td>
         <td style="padding:.4rem .5rem;text-align:right">
-          ${podeEditar ? `<button class="btn btn-danger" style="padding:.22rem .5rem;font-size:.7rem" onclick="orcExcluirItem(${it.id})">🗑</button>` : ''}
+          ${podeEditar ? `<button class="btn btn-danger" style="padding:.22rem .5rem;font-size:.7rem"${btnTooltip('Excluir item')} onclick="orcExcluirItem(${it.id})">🗑</button>` : ''}
         </td>
       </tr>`).join('');
     document.getElementById('orcItensTabela').innerHTML = `
@@ -1235,7 +1389,7 @@ function _orcRenderItens(d, podeEditar) {
     </div>`;
 
   // O4 — Histórico (timeline)
-  const hist = d.historico || [];
+  const hist = pack.historico;
   const histWrap = document.getElementById('orcHistoricoWrap');
   if (hist.length) {
     histWrap.style.display = '';
@@ -1357,8 +1511,8 @@ async function loadOrcProdutos() {
       <td style="padding:.45rem .5rem;text-align:right;font-size:.8rem;font-weight:600">${orcFmt(p.preco_venda)}</td>
       <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:${p.ativo?'var(--green)':'var(--red)'}">${p.ativo?'Ativo':'Inativo'}</td>
       <td style="padding:.45rem .5rem;text-align:right">
-        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcAbrirProduto(${p.id})">✏️</button>
-        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcExcluirProd(${p.id},'${escHtml(p.nome)}')">🗑</button>
+        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Editar produto')} onclick="orcAbrirProduto(${p.id})">✏️</button>
+        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Excluir produto')} onclick="orcExcluirProd(${p.id},'${escHtml(p.nome)}')">🗑</button>
       </td>
     </tr>`).join('');
   document.getElementById('orcTabelaProdutos').innerHTML = `
@@ -1434,8 +1588,8 @@ async function loadOrcServicos() {
       <td style="padding:.45rem .5rem;text-align:right;font-size:.8rem;font-weight:600">${orcFmt(s.valor_unitario)} / ${s.unidade}</td>
       <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:${s.ativo?'var(--green)':'var(--red)'}">${s.ativo?'Ativo':'Inativo'}</td>
       <td style="padding:.45rem .5rem;text-align:right">
-        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcAbrirServico(${s.id})">✏️</button>
-        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcExcluirServ(${s.id},'${escHtml(s.nome)}')">🗑</button>
+        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Editar serviço')} onclick="orcAbrirServico(${s.id})">✏️</button>
+        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Excluir serviço')} onclick="orcExcluirServ(${s.id},'${escHtml(s.nome)}')">🗑</button>
       </td>
     </tr>`).join('');
   document.getElementById('orcTabelaServicos').innerHTML = `
@@ -1507,8 +1661,8 @@ async function loadOrcKits() {
       <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${k.qt_itens||0} itens</td>
       <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:${k.ativo?'var(--green)':'var(--red)'}">${k.ativo?'Ativo':'Inativo'}</td>
       <td style="padding:.45rem .5rem;text-align:right">
-        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcAbrirKit(${k.id})">✏️</button>
-        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcExcluirKit(${k.id},'${escHtml(k.nome)}')">🗑</button>
+        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Editar kit')} onclick="orcAbrirKit(${k.id})">✏️</button>
+        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Excluir kit')} onclick="orcExcluirKit(${k.id},'${escHtml(k.nome)}')">🗑</button>
       </td>
     </tr>`).join('');
   document.getElementById('orcTabelaKits').innerHTML = `
@@ -1575,7 +1729,7 @@ function _orcRenderKitItens() {
   el.innerHTML = _orcKitItensTemp.map((it, i) => `
     <div style="display:flex;align-items:center;gap:.5rem;padding:.3rem 0;border-bottom:1px solid rgba(255,255,255,.05)">
       <span style="font-size:.75rem;flex:1;color:var(--txt)">${escHtml(it._nome||it.tipo)} <span style="color:var(--txt3)">x${it.quantidade}</span></span>
-      <button type="button" class="btn btn-danger" style="padding:.2rem .5rem;font-size:.7rem" onclick="_orcKitRemoveItem(${i})">×</button>
+      <button type="button" class="btn btn-danger" style="padding:.2rem .5rem;font-size:.7rem"${btnTooltip('Remover item do kit')} onclick="_orcKitRemoveItem(${i})">×</button>
     </div>`).join('');
   document.getElementById('orcKitItensData').value = JSON.stringify(_orcKitItensTemp);
 }
@@ -1637,9 +1791,9 @@ async function loadOrcComissoes() {
       <td style="padding:.45rem .5rem;font-size:.78rem;color:var(--txt2)">${c.tipo==='kit'?'Kit':'Bônus Meta'}</td>
       <td style="padding:.45rem .5rem;text-align:right;font-size:.82rem;font-weight:600;color:var(--amber)">${orcFmt(c.valor)}</td>
       <td style="padding:.45rem .5rem">${COM_BADGE[c.status]||c.status}</td>
-      <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${c.paga_em||'—'}</td>
+      <td style="padding:.45rem .5rem;text-align:center;font-size:.75rem;color:var(--txt3)">${orcFmtData(c.paga_em)}</td>
       <td style="padding:.45rem .5rem;text-align:right">
-        ${c.status==='pendente'||c.status==='aprovada' ? `<button class="btn btn-success" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcAbrirPagarCom(${c.id},'${escHtml(c.vendedor_nome)}',${c.valor})">Pagar</button>` : ''}
+        ${c.status==='pendente'||c.status==='aprovada' ? `<button class="btn btn-success" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Registrar pagamento da comissão')} onclick="orcAbrirPagarCom(${c.id},'${escHtml(c.vendedor_nome)}',${c.valor})">Pagar</button>` : ''}
       </td>
     </tr>`).join('');
 
@@ -1656,7 +1810,7 @@ async function loadOrcComissoes() {
 function orcAbrirPagarCom(id, nome, valor) {
   document.getElementById('orcPagarCom_id').value = id;
   document.getElementById('orcPagarComInfo').textContent = `Vendedor: ${nome} — Valor: ${orcFmt(valor)}`;
-  document.getElementById('orcPagarComData').value = new Date().toISOString().slice(0,10);
+  document.getElementById('orcPagarComData').value = orcHojeInputDate();
   document.getElementById('orcPagarComObs').value = '';
   openModal('modalOrcPagarCom');
 }
@@ -1664,9 +1818,15 @@ function orcAbrirPagarCom(id, nome, valor) {
 async function confirmarPagarCom() {
   const btn = document.getElementById('btnConfPagarCom');
   btn.disabled = true;
+  const pagaIso = orcInputDateToIso(document.getElementById('orcPagarComData').value);
+  if (!pagaIso) {
+    toast('Data de pagamento inválida. Use DD-MM-AAAA', 'warn');
+    btn.disabled = false;
+    return;
+  }
   const r = await post('orc_comissao_pagar', {
     id: document.getElementById('orcPagarCom_id').value,
-    paga_em: document.getElementById('orcPagarComData').value,
+    paga_em: pagaIso,
     obs: document.getElementById('orcPagarComObs').value.trim(),
   });
   btn.disabled = false;
@@ -1692,8 +1852,8 @@ async function loadOrcMetas() {
       <td style="padding:.45rem .5rem;text-align:right;font-size:.8rem;color:var(--amber)">${orcFmt(m.bonus_valor)}</td>
       <td style="padding:.45rem .5rem;text-align:center">${m.atingida ? '<span style="color:var(--green);font-weight:700">✓ Atingida</span>' : '<span style="color:var(--txt3)">—</span>'}</td>
       <td style="padding:.45rem .5rem;text-align:right">
-        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcAbrirMeta(${m.id})">✏️</button>
-        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem" onclick="orcExcluirMeta(${m.id})">🗑</button>
+        <button class="btn" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Editar meta')} onclick="orcAbrirMeta(${m.id})">✏️</button>
+        <button class="btn btn-danger" style="padding:.25rem .6rem;font-size:.72rem"${btnTooltip('Excluir meta')} onclick="orcExcluirMeta(${m.id})">🗑</button>
       </td>
     </tr>`).join('');
   document.getElementById('orcTabelaMetas').innerHTML = `
@@ -1963,8 +2123,8 @@ async function loadManutTipos() {
     <td style="font-size:.78rem">${t.custo_padrao ? 'R$ '+parseFloat(t.custo_padrao).toFixed(2).replace('.',',') : '—'}</td>
     <td><span style="font-size:.7rem;color:${t.ativo?'var(--green)':'var(--red)'}">${t.ativo?'Ativo':'Inativo'}</span></td>
     <td>
-      <button class="btn btn-outline" style="font-size:.7rem;padding:.2rem .55rem" onclick='editarManutTipo(${JSON.stringify(t)})'>✏️</button>
-      <button class="btn btn-danger"  style="font-size:.7rem;padding:.2rem .55rem;margin-left:.3rem" onclick="excluirManutTipo(${t.id})">🗑</button>
+      <button class="btn btn-outline" style="font-size:.7rem;padding:.2rem .55rem"${btnTooltip('Editar tipo de manutenção')} onclick='editarManutTipo(${JSON.stringify(t)})'>✏️</button>
+      <button class="btn btn-danger"  style="font-size:.7rem;padding:.2rem .55rem;margin-left:.3rem"${btnTooltip('Excluir tipo de manutenção')} onclick="excluirManutTipo(${t.id})">🗑</button>
     </td>
   </tr>`).join('');
   document.getElementById('tabelaManutTipos').innerHTML = `<table><thead><tr>
@@ -1996,9 +2156,9 @@ async function loadManutContratos() {
       <td style="font-size:.78rem">${custoStr}</td>
       <td><span style="font-size:.7rem;color:${mc.ativo?'var(--green)':'var(--red)'}">${mc.ativo?'Ativo':'Inativo'}</span></td>
       <td style="white-space:nowrap">
-        <button class="btn btn-primary"  style="font-size:.7rem;padding:.2rem .55rem" onclick="openModalManutExecutar(${mc.id},'${esc(mc.tipo_nome)}','${esc(mc.condominio_nome)}')">✅ Executar</button>
-        <button class="btn btn-outline"  style="font-size:.7rem;padding:.2rem .55rem;margin-left:.3rem" onclick='editarManutContrato(${JSON.stringify(mc)})'>✏️</button>
-        <button class="btn btn-danger"   style="font-size:.7rem;padding:.2rem .55rem;margin-left:.3rem" onclick="excluirManutContrato(${mc.id})">🗑</button>
+        <button class="btn btn-primary"  style="font-size:.7rem;padding:.2rem .55rem"${btnTooltip('Registrar execução da manutenção')} onclick="openModalManutExecutar(${mc.id},'${esc(mc.tipo_nome)}','${esc(mc.condominio_nome)}')">✅ Executar</button>
+        <button class="btn btn-outline"  style="font-size:.7rem;padding:.2rem .55rem;margin-left:.3rem"${btnTooltip('Editar contrato de manutenção')} onclick='editarManutContrato(${JSON.stringify(mc)})'>✏️</button>
+        <button class="btn btn-danger"   style="font-size:.7rem;padding:.2rem .55rem;margin-left:.3rem"${btnTooltip('Excluir contrato de manutenção')} onclick="excluirManutContrato(${mc.id})">🗑</button>
       </td>
     </tr>`;
   }).join('');
@@ -2148,4 +2308,476 @@ async function _preencherCondSelect(selId, comTodos) {
   const d = await api('admin_cond_listar');
   window._condominiosList = d.condominios || [];
   sel.innerHTML = opcoes + (d.condominios||[]).map(c => `<option value="${c.id}">${esc(c.nome)}</option>`).join('');
+}
+
+// ── Proposta comercial (composição + wizard) ─────────────────────────────────
+let _propTipos = [];
+let _propComposicaoCache = null;
+let _propUltimaPreview = null;
+
+async function propInitWizard() {
+  if (!_propTipos.length) {
+    const d = await api('prop_tipos_listar');
+    if (d.error) { toast(d.error, 'err'); return; }
+    _propTipos = d.tipos || [];
+  }
+  const sel = document.getElementById('propTipoSolucao');
+  if (sel) {
+    sel.innerHTML = _propTipos.map(t => `<option value="${escHtml(t.codigo)}">${escHtml(t.nome)}</option>`).join('');
+    sel.onchange = () => propOnTipoChange();
+  }
+  const condSel = document.getElementById('propCondominioId');
+  if (condSel && condSel.options.length < 2) {
+    await _orcCarregarCondominios();
+    condSel.innerHTML = '<option value="">— Nenhum —</option>' + (_orcCondominios||[]).map(c =>
+      `<option value="${c.id}">${escHtml(c.nome)}</option>`).join('');
+    condSel.onchange = () => {
+      const c = (_orcCondominios||[]).find(x => String(x.id) === condSel.value);
+      if (c) document.getElementById('propClienteNome').value = c.nome;
+    };
+  }
+  const mEl = document.getElementById('propMensalidadeProposta');
+  if (mEl && !mEl.dataset.bound) {
+    mEl.dataset.bound = '1';
+    mEl.addEventListener('input', () => { mEl.dataset.userEdited = '1'; });
+  }
+  propOnTipoChange();
+}
+
+async function propPreencherMensalidadeSugerida(codigo) {
+  const el = document.getElementById('propMensalidadeProposta');
+  if (!el || el.dataset.userEdited === '1') return;
+  const d = await api('prop_composicao_get&tipo=' + encodeURIComponent(codigo));
+  if (d.error || !d.tipo?.kit_id) return;
+  if (!_orcKits.length) await _orcCarregarKitsSelect();
+  const k = _orcKits.find(x => String(x.id) === String(d.tipo.kit_id));
+  if (k?.mensalidade) {
+    el.value = parseFloat(k.mensalidade).toFixed(2).replace('.', ',');
+  }
+}
+
+function propOnTipoChange() {
+  const cod = document.getElementById('propTipoSolucao')?.value || '';
+  const indiv = document.getElementById('propCamposIndiv');
+  if (indiv) indiv.style.display = cod === 'individualizacao' ? '' : 'none';
+  propCarregarDespesas(cod);
+  if (cod) propPreencherMensalidadeSugerida(cod);
+}
+
+
+async function propCarregarDespesas(codigo) {
+  const box = document.getElementById('propDespesasBox');
+  if (!box || !codigo) return;
+  const d = await api('prop_composicao_get&tipo=' + encodeURIComponent(codigo));
+  if (d.error) { box.innerHTML = ''; return; }
+  const despesasRaw = (d.composicao?.despesas || []).filter(x => !x.obrigatorio || x.obrigatorio === '0' || x.obrigatorio === 0);
+  const despesasSeen = new Set();
+  const despesas = despesasRaw.filter(x => {
+    if (despesasSeen.has(x.codigo)) return false;
+    despesasSeen.add(x.codigo);
+    return true;
+  });
+  const opcionais = (d.composicao?.itens || []).filter(x => x.obrigatoriedade === 'opcional');
+  if (!despesas.length && !opcionais.length) { box.innerHTML = ''; return; }
+  let html = '';
+  if (opcionais.length) {
+    html += '<div style="font-size:.72rem;font-weight:700;color:var(--txt3);margin-bottom:.4rem">Itens opcionais</div>'
+      + opcionais.map(x => `<label style="font-size:.78rem;display:flex;gap:.5rem;margin-bottom:.25rem"><input type="checkbox" class="prop-opc-cb" value="${escHtml(x.codigo)}"> ${escHtml(x.nome_exibicao)}</label>`).join('');
+  }
+  if (despesas.length) {
+    html += '<div style="font-size:.72rem;font-weight:700;color:var(--txt3);margin:.6rem 0 .4rem">Despesas opcionais</div>'
+      + despesas.map(x => `<label style="font-size:.78rem;display:flex;gap:.5rem;margin-bottom:.25rem"><input type="checkbox" class="prop-desp-cb" value="${escHtml(x.codigo)}"> ${escHtml(x.nome)} (${orcFmt(x.valor_padrao)})</label>`).join('');
+  }
+  box.innerHTML = html;
+}
+
+function propWizardPayload() {
+  const med = document.querySelector('input[name="propMedidor"]:checked');
+  const despesas = [...document.querySelectorAll('.prop-desp-cb:checked')].map(el => el.value);
+  const opcionais = [...document.querySelectorAll('.prop-opc-cb:checked')].map(el => el.value);
+  const cod = document.getElementById('propTipoSolucao')?.value || '';
+  const payload = {
+    tipo_solucao: cod,
+    unidades: parseInt(document.getElementById('propUnidades')?.value || '0', 10),
+    torres: parseInt(document.getElementById('propTorres')?.value || '1', 10),
+    complexidade_mao_obra: document.getElementById('propComplexidade')?.value || 'media',
+    possui_hidrometro_compativel: med ? med.value === 'sim' : null,
+    incluir_despesas: despesas,
+    incluir_opcionais: opcionais,
+    tom_formal: document.getElementById('propTomFormal')?.checked ? 1 : 0,
+    tom_resumo_whatsapp: document.getElementById('propTomWhatsapp')?.checked ? 1 : 0,
+  };
+  if (cod === 'individualizacao') {
+    payload.gateways = Math.max(1, parseInt(document.getElementById('propGateways')?.value || '1', 10));
+    payload.andares = Math.max(1, parseInt(document.getElementById('propAndares')?.value || '1', 10));
+    const mpa = parseInt(document.getElementById('propMedidoresAndar')?.value || '0', 10);
+    if (mpa > 0) payload.medidores_por_andar = mpa;
+  }
+  return payload;
+}
+
+function propRenderPreviewTable(data) {
+  const el = document.getElementById('propPreviewTabela');
+  if (!el) return;
+  const linhas = data.linhas || [];
+  if (!linhas.length) {
+    el.innerHTML = '<div class="empty" style="color:var(--amber)">Nenhuma linha gerada.</div>';
+    return;
+  }
+  let html = '<table class="data-table" style="font-size:.8rem"><thead><tr><th>Item</th><th>Qtd</th><th>Unit.</th><th>Total</th></tr></thead><tbody>';
+  linhas.forEach(l => {
+    const tot = parseFloat(l.quantidade) * parseFloat(l.valor_unitario);
+    const ap = l.a_partir_de ? ' <span style="font-size:.68rem;color:var(--txt3)">a partir de</span>' : '';
+    html += `<tr><td>${escHtml(l.descricao)}${ap}</td><td>${l.quantidade}</td><td>${orcFmt(l.valor_unitario)}</td><td>${orcFmt(tot)}</td></tr>`;
+  });
+  html += `</tbody></table><p style="margin-top:.6rem;font-size:.82rem;font-weight:600">Subtotal estimado: ${orcFmt(data.subtotal_estimado)}</p>`;
+  if ((data.avisos||[]).length) {
+    html += '<ul style="margin-top:.5rem;font-size:.75rem;color:var(--amber)">' + data.avisos.map(a => `<li>${escHtml(a)}</li>`).join('') + '</ul>';
+  }
+  el.innerHTML = html;
+}
+
+async function propPreviewComposicao() {
+  const payload = propWizardPayload();
+  if (!payload.tipo_solucao) { toast('Selecione o tipo de solução', 'err'); return; }
+  const d = await post('prop_compor_preview', payload);
+  if (d.error) { toast(d.error, 'err'); return; }
+  _propUltimaPreview = d;
+  propRenderPreviewTable(d);
+}
+
+async function propCriarRascunho() {
+  const payload = {
+    ...propWizardPayload(),
+    condominio_id: document.getElementById('propCondominioId')?.value || '',
+    cliente_nome: document.getElementById('propClienteNome')?.value?.trim() || '',
+    cliente_contato: document.getElementById('propClienteEmail')?.value?.trim() || '',
+    cliente_telefone: document.getElementById('propClienteTelefone')?.value?.trim() || '',
+    mensalidade_proposta: orcParseMoeda(document.getElementById('propMensalidadeProposta')?.value || '') || null,
+  };
+  if (!payload.cliente_nome && !payload.condominio_id) {
+    toast('Informe cliente ou condomínio', 'err');
+    return;
+  }
+  const d = await post('prop_criar_rascunho', payload);
+  if (d.error) { toast(d.error, 'err'); return; }
+  toast(`Orçamento ${d.numero} criado`, 'ok');
+  if (d.avisos?.length) toast(d.avisos.join(' · '), 'warn');
+  if (d.link) {
+    try { await navigator.clipboard.writeText(d.link); toast('Link da proposta copiado (rascunho — envie após revisar)', 'ok'); } catch(e) {}
+  }
+  propLoadLista();
+  if (typeof orcEditarOrcamento === 'function') orcEditarOrcamento(d.orcamento_id);
+}
+
+const PROP_STATUS_BADGE = {
+  rascunho: '<span class="badge" style="background:rgba(107,143,173,.2);color:var(--txt2)">Rascunho</span>',
+  revisao: '<span class="badge" style="background:rgba(245,158,11,.15);color:var(--amber)">Revisão</span>',
+  enviado: '<span class="badge" style="background:rgba(0,180,255,.15);color:var(--cyan)">Enviado</span>',
+  visualizado: '<span class="badge" style="background:rgba(0,180,255,.25);color:#7ab8ff">👁 Visualizado</span>',
+  aprovado: '<span class="badge" style="background:rgba(0,217,126,.15);color:var(--green)">✅ Aprovado</span>',
+  expirado: '<span class="badge" style="background:rgba(240,68,90,.12);color:var(--red)">Expirado</span>',
+  cancelado: '<span class="badge" style="background:rgba(240,68,90,.12);color:var(--red)">Cancelado</span>',
+};
+
+async function propLoadLista() {
+  const el = document.getElementById('propListaPropostas');
+  if (!el) return;
+  const st = document.getElementById('propListaFiltroStatus')?.value || '';
+  let qs = 'prop_listar';
+  if (st) qs += '&status=' + encodeURIComponent(st);
+  el.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+  const d = await api(qs);
+  if (d.error) { el.innerHTML = `<div class="empty">${escHtml(d.error)}</div>`; return; }
+  const rows = d.propostas || [];
+  if (!rows.length) {
+    el.innerHTML = '<div class="empty" style="color:var(--txt3)">Nenhuma proposta gerada ainda</div>';
+    return;
+  }
+  const tr = rows.map(p => {
+    const podeEnviar = ['rascunho','revisao'].includes(p.status);
+    const linkBtn = p.token ? `<button class="btn" style="padding:.22rem .5rem;font-size:.68rem"${btnTooltip('Copiar link da proposta')} onclick="propCopiarLink('${p.token}')">🔗</button>` : '';
+    const verBtn = p.token && p.status !== 'rascunho' ? `<button class="btn" style="padding:.22rem .5rem;font-size:.68rem"${btnTooltip('Abrir proposta no navegador')} onclick="window.open('proposta.php?t=${p.token}','_blank')">Ver</button>` : '';
+    let assembleiaTxt = '—';
+    if (p.tera_assembleia === 1 || p.tera_assembleia === '1') {
+      assembleiaTxt = p.data_assembleia ? 'Sim · ' + orcFmtData(p.data_assembleia) : 'Sim';
+    } else if (p.tera_assembleia === 0 || p.tera_assembleia === '0') {
+      assembleiaTxt = 'Não';
+    }
+    const pdfTxt = p.pdf_baixado_em ? '📄' : '—';
+    return `<tr style="border-bottom:1px solid rgba(255,255,255,.05)">
+      <td style="padding:.4rem .5rem;font-size:.78rem;font-weight:600;color:var(--cyan)">${escHtml(p.numero)}</td>
+      <td style="padding:.4rem .5rem;font-size:.78rem">${escHtml(p.cliente_nome)}</td>
+      <td style="padding:.4rem .5rem;font-size:.75rem;color:var(--txt2)">${escHtml(p.tipo_nome||'')}</td>
+      <td style="padding:.4rem .5rem">${PROP_STATUS_BADGE[p.status]||p.status}</td>
+      <td style="padding:.4rem .5rem;text-align:right;font-size:.78rem">${orcFmt(p.total)}</td>
+      <td style="padding:.4rem .5rem;font-size:.7rem;color:var(--txt3)">${p.visualizado_em ? '👁' : '—'}</td>
+      <td style="padding:.4rem .5rem;font-size:.68rem;color:var(--txt2)">${escHtml(assembleiaTxt)}</td>
+      <td style="padding:.4rem .5rem;font-size:.7rem;color:var(--txt3)" title="${p.pdf_baixado_em ? escHtml(p.pdf_baixado_em) : ''}">${pdfTxt}</td>
+      <td style="padding:.4rem .5rem;font-size:.7rem;color:var(--txt3)">${orcFmtData(p.validade)}</td>
+      <td style="padding:.4rem .5rem;text-align:right;white-space:nowrap">
+        <div style="display:flex;gap:.3rem;justify-content:flex-end;flex-wrap:wrap">
+          ${podeEnviar ? `<button class="btn btn-primary" style="padding:.22rem .5rem;font-size:.68rem"${btnTooltip('Enviar proposta ao cliente')} onclick="propEnviar(${p.id})">Enviar</button>` : ''}
+          <button class="btn" style="padding:.22rem .5rem;font-size:.68rem"${btnTooltip('Abrir orçamento vinculado')} onclick="orcEditarOrcamento(${p.orcamento_id})">Orçamento</button>
+          ${verBtn}${linkBtn}
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = `<div style="overflow-x:auto"><table class="data-table" style="font-size:.78rem;width:100%">
+    <thead><tr style="color:var(--txt3);font-size:.68rem;text-transform:uppercase">
+      <th style="text-align:left;padding:.4rem .5rem">Orçamento</th>
+      <th style="text-align:left;padding:.4rem .5rem">Cliente</th>
+      <th style="text-align:left;padding:.4rem .5rem">Solução</th>
+      <th style="text-align:left;padding:.4rem .5rem">Status</th>
+      <th style="text-align:right;padding:.4rem .5rem">Total</th>
+      <th style="padding:.4rem .5rem">Viu</th>
+      <th style="padding:.4rem .5rem">Assembleia</th>
+      <th style="padding:.4rem .5rem">PDF</th>
+      <th style="padding:.4rem .5rem">Validade</th>
+      <th style="text-align:right;padding:.4rem .5rem">Ações</th>
+    </tr></thead><tbody>${tr}</tbody></table></div>`;
+}
+
+function propCopiarLink(token) {
+  const url = location.origin + '/aquaiot-v2/proposta.php?t=' + token;
+  navigator.clipboard.writeText(url).then(() => toast('Link copiado','ok')).catch(() => toast(url,'warn'));
+}
+
+async function propEnviar(propId) {
+  if (!confirm('Enviar proposta ao cliente? Será gerado link com validade de 30 dias.')) return;
+  const r = await post('prop_enviar', { id: propId });
+  if (r.error) { toast(r.error,'err'); return; }
+  toast(r.email_enviado ? 'Enviado! E-mail disparado ao cliente.' : 'Proposta enviada!','ok');
+  if (r.link) propCopiarLink(r.token);
+  propLoadLista();
+  loadOrcamentos();
+}
+
+let _propCompSub = 'itens';
+
+function propRefreshCompSubView() {
+  const sub = _propCompSub;
+  ['itens', 'textos'].forEach(s => {
+    const btn = document.getElementById('propCompSub-' + s);
+    if (btn) btn.classList.toggle('active', s === sub);
+  });
+  const panelItens = document.getElementById('propCompPanelItens');
+  const panelTextos = document.getElementById('propCompPanelTextos');
+  const btnNovo = document.getElementById('propBtnNovoItem');
+  if (panelItens) panelItens.style.display = sub === 'itens' ? '' : 'none';
+  if (panelTextos) panelTextos.style.display = sub === 'textos' ? '' : 'none';
+  if (btnNovo) btnNovo.style.display = sub === 'itens' ? '' : 'none';
+}
+
+async function propSwitchCompSub(sub) {
+  _propCompSub = sub;
+  propRefreshCompSubView();
+  if (sub === 'textos') await propLoadTextosNarrativa();
+  else await propLoadComposicaoAdmin();
+}
+
+function propOnCompTipoChange() {
+  if (_propCompSub === 'textos') propLoadTextosNarrativa();
+  else propLoadComposicaoAdmin();
+}
+
+const PROP_NARR_SECOES = [
+  { id: 'intro', label: 'Apresentação', tituloKey: 'intro_titulo' },
+  { id: 'situacao_atual', label: 'Situação atual (antes)', tituloKey: 'situacao_atual_titulo' },
+  { id: 'solucao', label: 'O que está incluso (depois)', tituloKey: 'solucao_titulo' },
+  { id: 'proximos_passos', label: 'Validade e próximos passos', tituloKey: 'proximos_passos_titulo' },
+];
+
+async function propLoadTextosNarrativa() {
+  const cod = document.getElementById('propCompTipo')?.value;
+  const el = document.getElementById('propComposicaoTextos');
+  if (!el) return;
+  if (!cod) {
+    el.innerHTML = '<div class="empty" style="padding:1.5rem 0;color:var(--txt3)">Selecione o tipo de solução acima.</div>';
+    return;
+  }
+  el.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+  const d = await api('prop_textos_narrativa_get&tipo=' + encodeURIComponent(cod));
+  if (d.error) { el.innerHTML = `<div class="empty">${escHtml(d.error)}</div>`; return; }
+  const textos = d.textos || {};
+  const ph = (d.placeholders || []).join(', ');
+  let html = `<p class="prop-comp-intro">
+    Textos exibidos na página pública da proposta para <strong>${escHtml(d.tipo?.nome || cod)}</strong>.
+    Deixe em branco para usar o texto padrão (com comparativo antes/depois na individualização).
+    Placeholders: <span style="color:var(--txt3);font-size:.72rem">${escHtml(ph)}</span></p>`;
+  PROP_NARR_SECOES.forEach(sec => {
+    const titulo = textos[sec.tituloKey] || '';
+    const corpo = textos[sec.id] || '';
+    html += `<div class="prop-narr-card">
+      <div class="prop-narr-card__title">${escHtml(sec.label)}</div>
+      <label class="prop-field-label" style="margin-bottom:.35rem">Título da seção (opcional)
+        <input type="text" class="orc-field-input prop-narr-titulo" data-sec="${sec.tituloKey}" value="${escHtml(titulo)}" placeholder="Padrão automático">
+      </label>
+      <label class="prop-field-label">Conteúdo HTML
+        <textarea class="orc-field-input prop-narr-html" data-sec="${sec.id}" rows="8">` + escHtml(corpo) + `</textarea>
+      </label>
+    </div>`;
+  });
+  html += `<button type="button" class="btn btn-primary" style="margin-top:.25rem" onclick="propSalvarTextosNarrativa()">Salvar textos</button>`;
+  el.innerHTML = html;
+}
+
+async function propSalvarTextosNarrativa() {
+  const cod = document.getElementById('propCompTipo')?.value;
+  if (!cod) { toast('Selecione o tipo', 'err'); return; }
+  const textos = {};
+  document.querySelectorAll('.prop-narr-titulo').forEach(inp => {
+    if (inp.dataset.sec && inp.value.trim()) textos[inp.dataset.sec] = inp.value.trim();
+  });
+  document.querySelectorAll('.prop-narr-html').forEach(ta => {
+    if (ta.dataset.sec && ta.value.trim()) textos[ta.dataset.sec] = ta.value.trim();
+  });
+  const r = await post('prop_textos_narrativa_salvar', { tipo: cod, textos });
+  if (r.error) toast(r.error, 'err');
+  else toast('Textos salvos. Novas propostas usarão estes templates ao enviar.', 'ok');
+}
+
+async function propInitComposicaoAdmin() {
+  if (!_propTipos.length) {
+    const d = await api('prop_tipos_listar');
+    if (d.error) { toast(d.error, 'err'); return; }
+    _propTipos = d.tipos || [];
+  }
+  const sel = document.getElementById('propCompTipo');
+  if (sel) {
+    sel.innerHTML = '<option value="">— Tipo —</option>' + _propTipos.map(t =>
+      `<option value="${escHtml(t.codigo)}">${escHtml(t.nome)}</option>`).join('');
+    if (!sel.value && _propTipos[0]) sel.value = _propTipos[0].codigo;
+  }
+  propRefreshCompSubView();
+  if (_propCompSub === 'textos') await propLoadTextosNarrativa();
+  else await propLoadComposicaoAdmin();
+}
+
+async function propLoadComposicaoAdmin() {
+  const cod = document.getElementById('propCompTipo')?.value;
+  const el = document.getElementById('propComposicaoAdmin');
+  if (!el || !cod) return;
+  el.innerHTML = '<div class="empty"><span class="spinner"></span></div>';
+  const [comp, prod, serv] = await Promise.all([
+    api('prop_composicao_get&tipo=' + encodeURIComponent(cod)),
+    api('orc_produtos_listar'),
+    api('orc_servicos_listar'),
+  ]);
+  if (comp.error) { el.innerHTML = `<div class="empty">${escHtml(comp.error)}</div>`; return; }
+  _propComposicaoCache = comp;
+  const produtos = prod.produtos || [];
+  const servicos = serv.servicos || [];
+  const itens = comp.composicao?.itens || [];
+  const mo = comp.composicao?.mao_obra || [];
+  const grupos = comp.composicao?.grupos || [];
+  let html = '<h4 class="prop-comp-section-title">Itens da solução</h4>';
+  if (!itens.length) {
+    html += `<div class="empty" style="padding:1.2rem 0;color:var(--txt3)">
+      Nenhum item para <strong>${escHtml(comp.tipo?.nome || cod)}</strong>.
+      Clique em <strong>+ Novo item</strong> ou escolha outro tipo (ex.: Individualização já vem com itens padrão).
+    </div>`;
+  } else {
+  html += '<div class="prop-comp-table-wrap"><table class="data-table"><thead><tr><th>Item</th><th>Grupo</th><th>Produto catálogo</th><th>Serviço</th><th>Preço override</th><th></th></tr></thead><tbody>';
+  itens.forEach(it => {
+    const pOpts = '<option value="">—</option>' + produtos.map(p =>
+      `<option value="${p.id}" ${String(p.id)===String(it.produto_id)?'selected':''}>${escHtml(p.nome)}</option>`).join('');
+    const sOpts = '<option value="">—</option>' + servicos.map(s =>
+      `<option value="${s.id}" ${String(s.id)===String(it.servico_id)?'selected':''}>${escHtml(s.nome)}</option>`).join('');
+    html += `<tr>
+      <td><strong>${escHtml(it.nome_exibicao)}</strong><div class="prop-comp-item-meta">${escHtml(it.codigo)} · ${escHtml(it.condicao)}</div></td>
+      <td>${escHtml(it.grupo_titulo||'—')}</td>
+      <td><select class="prop-item-prod orc-field-select" data-id="${it.id}">${pOpts}</select></td>
+      <td><select class="prop-item-serv orc-field-select" data-id="${it.id}">${sOpts}</select></td>
+      <td><input type="number" step="0.01" class="prop-item-preco orc-field-input orc-field-input--num" data-id="${it.id}" value="${it.preco_venda_override??''}" placeholder="catálogo"></td>
+      <td><div class="prop-comp-actions">
+        <button type="button" class="btn btn-outline" style="padding:.22rem .55rem;font-size:.68rem"${btnTooltip('Salvar vínculo com catálogo')} onclick="propSalvarItemCatalogo(${it.id})">Salvar</button>
+        <button type="button" class="btn btn-danger" style="padding:.22rem .45rem;font-size:.7rem;line-height:1"${btnTooltip('Excluir item da composição')} onclick="propExcluirItem(${it.id})">✕</button>
+      </div></td>
+    </tr>`;
+  });
+  html += '</tbody></table></div>';
+  }
+  window._propGruposAtual = grupos;
+  if (mo.length) {
+    html += '<h4 class="prop-comp-section-title">Mão de obra por complexidade</h4><div class="prop-comp-table-wrap"><table class="data-table"><thead><tr><th>Complexidade</th><th>Valor (R$)</th><th>Descrição</th><th></th></tr></thead><tbody>';
+    mo.forEach(m => {
+      html += `<tr>
+        <td>${escHtml(m.complexidade)}</td>
+        <td><input type="number" class="prop-mo-valor orc-field-input orc-field-input--num" data-tipo="${comp.tipo.id}" data-cx="${m.complexidade}" value="${m.valor_override??''}"></td>
+        <td><input type="text" class="prop-mo-desc orc-field-input orc-field-input--text" data-tipo="${comp.tipo.id}" data-cx="${m.complexidade}" value="${escHtml(m.descricao||'')}"></td>
+        <td><div class="prop-comp-actions"><button type="button" class="btn btn-outline" style="padding:.22rem .55rem;font-size:.68rem" ${btnTooltip('Salvar valor e descrição da mão de obra')} onclick="propSalvarMaoObra(${comp.tipo.id},'${m.complexidade}')">Salvar</button></div></td>
+      </tr>`;
+    });
+    html += '</tbody></table></div>';
+  }
+  el.innerHTML = html;
+}
+
+async function propSalvarItemCatalogo(itemId) {
+  const prod = document.querySelector(`.prop-item-prod[data-id="${itemId}"]`)?.value || '';
+  const serv = document.querySelector(`.prop-item-serv[data-id="${itemId}"]`)?.value || '';
+  const preco = document.querySelector(`.prop-item-preco[data-id="${itemId}"]`)?.value;
+  const r = await post('prop_item_catalogo_salvar', {
+    id: itemId,
+    produto_id: prod,
+    servico_id: serv,
+    preco_venda_override: preco === '' ? null : preco,
+  });
+  if (r.error) toast(r.error, 'err');
+  else toast('Item atualizado', 'ok');
+}
+
+async function propSalvarMaoObra(tipoId, cx) {
+  const valor = document.querySelector(`.prop-mo-valor[data-tipo="${tipoId}"][data-cx="${cx}"]`)?.value;
+  const desc = document.querySelector(`.prop-mo-desc[data-tipo="${tipoId}"][data-cx="${cx}"]`)?.value;
+  const r = await post('prop_mao_obra_salvar', {
+    tipo_solucao_id: tipoId,
+    complexidade: cx,
+    valor_override: valor,
+    descricao: desc,
+  });
+  if (r.error) toast(r.error, 'err');
+  else toast('Mão de obra salva', 'ok');
+}
+
+function propAbrirNovoItem() {
+  const cod = document.getElementById('propCompTipo')?.value;
+  if (!cod) { toast('Selecione o tipo de solução', 'err'); return; }
+  const grupos = window._propGruposAtual || (_propComposicaoCache?.composicao?.grupos) || [];
+  const selGrupo = document.getElementById('propNewGrupo');
+  if (selGrupo) {
+    selGrupo.innerHTML = '<option value="">— Sem grupo —</option>' + grupos.map(g =>
+      `<option value="${g.id}">${escHtml(g.titulo)}</option>`).join('');
+  }
+  const codIn = document.getElementById('propNewCodigo');
+  const nomeIn = document.getElementById('propNewNome');
+  if (codIn) codIn.value = '';
+  if (nomeIn) nomeIn.value = '';
+  openModal('modalPropItem');
+}
+
+async function propSalvarNovoItem() {
+  const tipo = document.getElementById('propCompTipo')?.value;
+  const r = await post('prop_item_criar', {
+    tipo,
+    codigo: document.getElementById('propNewCodigo')?.value?.trim(),
+    nome_exibicao: document.getElementById('propNewNome')?.value?.trim(),
+    tipo_linha: document.getElementById('propNewTipoLinha')?.value,
+    obrigatoriedade: document.getElementById('propNewObrig')?.value,
+    condicao: document.getElementById('propNewCond')?.value,
+    grupo_id: document.getElementById('propNewGrupo')?.value || '',
+  });
+  if (r.error) { toast(r.error, 'err'); return; }
+  closeModal('modalPropItem');
+  toast('Item criado', 'ok');
+  propLoadComposicaoAdmin();
+}
+
+async function propExcluirItem(id) {
+  if (!confirm('Desativar este item da composição?')) return;
+  const r = await post('prop_item_excluir', { id });
+  if (r.error) toast(r.error, 'err');
+  else { toast('Item removido', 'ok'); propLoadComposicaoAdmin(); }
 }

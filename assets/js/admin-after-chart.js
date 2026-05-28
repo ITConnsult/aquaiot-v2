@@ -315,6 +315,28 @@ async function salvarCondSistemas() {
 let _scCodigo = 0;
 let _scPoliticasCache = [];
 
+function _scEl(id) {
+  return document.getElementById(id);
+}
+
+function _scSetVal(id, v) {
+  const el = _scEl(id);
+  if (!el) return;
+  el.value = v != null ? String(v) : '';
+}
+
+function _scSetChecked(id, on) {
+  const el = _scEl(id);
+  if (!el) return;
+  el.checked = !!on;
+}
+
+function _scSetDisplay(id, disp) {
+  const el = _scEl(id);
+  if (!el) return;
+  el.style.display = disp;
+}
+
 const SC_ALERTA_TIPO_LABELS = {
   wan_offline: 'Internet offline (WAN)',
   dados_sem_retorno: 'Sem dados (API)',
@@ -426,11 +448,11 @@ function scPopulatePoliticasFromApi(d) {
       det.style.display = 'none';
     } else {
       det.style.display = '';
-      document.getElementById('sc_al_def_cd').value = def.cooldown_min_padrao ?? 30;
-      document.getElementById('sc_al_def_sup_warn').value = def.nivel_sup_warn ?? 25;
-      document.getElementById('sc_al_def_sup_crit').value = def.nivel_sup_crit ?? 15;
-      document.getElementById('sc_al_def_inf_warn').value = def.nivel_inf_warn ?? 25;
-      document.getElementById('sc_al_def_inf_crit').value = def.nivel_inf_crit ?? 15;
+      _scSetVal('sc_al_def_cd', def.cooldown_min_padrao ?? 30);
+      _scSetVal('sc_al_def_sup_warn', def.nivel_sup_warn ?? 25);
+      _scSetVal('sc_al_def_sup_crit', def.nivel_sup_crit ?? 15);
+      _scSetVal('sc_al_def_inf_warn', def.nivel_inf_warn ?? 25);
+      _scSetVal('sc_al_def_inf_crit', def.nivel_inf_crit ?? 15);
     }
   }
   let tOk = d.alertas_politicas_tabela_ok;
@@ -448,20 +470,28 @@ function scPopulatePoliticasFromApi(d) {
 }
 
 async function scSalvarAlertasDefaultsGlobais() {
-  const supcw = parseInt(document.getElementById('sc_al_def_sup_warn').value, 10);
-  const supcc = parseInt(document.getElementById('sc_al_def_sup_crit').value, 10);
-  const infw = parseInt(document.getElementById('sc_al_def_inf_warn').value, 10);
-  const infc = parseInt(document.getElementById('sc_al_def_inf_crit').value, 10);
+  const elW = _scEl('sc_al_def_sup_warn');
+  const elC = _scEl('sc_al_def_sup_crit');
+  const elIw = _scEl('sc_al_def_inf_warn');
+  const elIc = _scEl('sc_al_def_inf_crit');
+  const elCd = _scEl('sc_al_def_cd');
+  if (!elW || !elC || !elIw || !elIc || !elCd) {
+    return toast('UI de padrões globais indisponível (HTML desatualizado). Atualize admin_modals.php ou faça Ctrl+F5.', 'err');
+  }
+  const supcw = parseInt(elW.value, 10);
+  const supcc = parseInt(elC.value, 10);
+  const infw = parseInt(elIw.value, 10);
+  const infc = parseInt(elIc.value, 10);
   if (supcc >= supcw) return toast('Crítico sup. deve ser menor que aviso sup.', 'err');
   if (infc >= infw) return toast('Crítico inf. deve ser menor que aviso inf.', 'err');
   const btn = document.getElementById('scBtnSalvarAlertasDefaults');
-  btn.disabled = true; btn.textContent = '…';
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
   const r = await post('admin_alertas_defaults_save', {
-    cooldown_min_padrao: parseInt(document.getElementById('sc_al_def_cd').value, 10) || 0,
+    cooldown_min_padrao: parseInt(elCd.value, 10) || 0,
     nivel_sup_warn: supcw, nivel_sup_crit: supcc,
     nivel_inf_warn: infw, nivel_inf_crit: infc,
   });
-  btn.disabled = false; btn.textContent = 'Salvar padrões globais';
+  if (btn) { btn.disabled = false; btn.textContent = 'Salvar padrões globais'; }
   if (r.ok) toast('Padrões globais salvos', 'ok');
   else toast(r.error || 'Erro', 'err');
 }
@@ -498,9 +528,9 @@ async function scSalvarPoliticasAlertas() {
     });
   });
   const btn = document.getElementById('scBtnSalvarPoliticas');
-  btn.disabled = true; btn.textContent = '…';
+  if (btn) { btn.disabled = true; btn.textContent = '…'; }
   const r = await post('admin_alertas_politicas_save', { sistema_codigo: codigo, politicas });
-  btn.disabled = false; btn.textContent = 'Salvar políticas deste sistema';
+  if (btn) { btn.disabled = false; btn.textContent = 'Salvar políticas deste sistema'; }
   if (r.ok) {
     toast('Políticas salvas', 'ok');
     const d = await api(`admin_alertas_get&sistema=${codigo}`);
@@ -509,12 +539,37 @@ async function scSalvarPoliticasAlertas() {
 }
 
 function scSwitchTab(t) {
-  ['geral','alertas','mcx','ficha'].forEach(n => {
-    const tab  = document.getElementById('scTab'  + n.charAt(0).toUpperCase() + n.slice(1));
-    const pane = document.getElementById('scPane' + n.charAt(0).toUpperCase() + n.slice(1));
-    if (tab)  tab.classList.toggle('active', n === t);
-    if (pane) pane.style.display = n === t ? '' : 'none';
+  const fb = document.getElementById('scPanePoliticaDeployFb');
+  if (fb) fb.remove();
+
+  const map = {
+    geral: { tab: 'scTabGeral', pane: 'scPaneGeral' },
+    alertas: { tab: 'scTabAlertas', pane: 'scPaneAlertas' },
+    politica: { tab: 'scTabPolitica', pane: 'scPanePolitica' },
+    mcx: { tab: 'scTabMcx', pane: 'scPaneMcx' },
+    ficha: { tab: 'scTabFicha', pane: 'scPaneFicha' },
+  };
+  Object.keys(map).forEach((key) => {
+    const ids = map[key];
+    const tab = document.getElementById(ids.tab);
+    const pane = document.getElementById(ids.pane);
+    if (tab) tab.classList.toggle('active', key === t);
+    if (pane) pane.style.display = key === t ? '' : 'none';
   });
+
+  // Deploy parcial: JS novo com aba "Política" mas HTML antigo sem #scPanePolitica — sem isto, nenhum painel fica visível.
+  if (t === 'politica' && !document.getElementById('scPanePolitica')) {
+    const bar = document.querySelector('#modalSistemaConfig .modal > div[style*="border-bottom"]');
+    const host = bar && bar.parentElement ? bar.parentElement : document.getElementById('modalSistemaConfig');
+    if (host) {
+      const div = document.createElement('div');
+      div.id = 'scPanePoliticaDeployFb';
+      div.style.cssText = 'margin-top:.35rem;padding:.55rem .65rem;border:1px solid rgba(255,170,0,.35);border-radius:8px;background:rgba(255,170,0,.08);font-size:.62rem;color:var(--txt2);line-height:1.45';
+      div.innerHTML = '<strong style="display:block;margin-bottom:.25rem;font-size:.68rem;color:#ffa500">Deploy incompleto (aba Política)</strong><span style="color:var(--txt3)">O JavaScript já tem a aba <strong>Política &amp; padrões</strong>, mas o HTML servido <strong>não inclui <code>#scPanePolitica</code></strong> (falta atualizar <code>includes/admin_modals.php</code> no servidor). Faça deploy desse ficheiro junto com os JS, ou <strong>Ctrl+F5</strong>. Enquanto isso, use a aba <strong>Alertas</strong> se a política ainda estiver lá.</span>';
+      if (bar && bar.nextSibling) host.insertBefore(div, bar.nextSibling);
+      else host.appendChild(div);
+    }
+  }
 }
 
 async function openSistemaConfig(codigo, tab) {
@@ -578,27 +633,27 @@ async function openSistemaConfig(codigo, tab) {
   // Load all data in parallel (fire & forget — populate fields when ready)
   api(`admin_alertas_get&sistema=${codigo}`).then(d => {
     if (!d || d.error) return;
-    document.getElementById('sc_al_sup_warn').value          = d.nivel_sup_warn ?? 25;
-    document.getElementById('sc_al_sup_crit').value          = d.nivel_sup_crit ?? 15;
-    document.getElementById('sc_al_inf_warn').value          = d.nivel_inf_warn ?? 25;
-    document.getElementById('sc_al_inf_crit').value          = d.nivel_inf_crit ?? 15;
-    document.getElementById('sc_al_vaz_not_ativo').checked   = +d.vazamento_noturno_ativo !== 0;
-    document.getElementById('sc_al_vaz_not_lh').value        = d.vazamento_noturno_lh ?? 20;
-    document.getElementById('sc_al_vaz_dia_ativo').checked   = +d.vazamento_diario_ativo !== 0;
-    document.getElementById('sc_al_vaz_dia_fator').value     = d.vazamento_diario_fator ?? 2.0;
-    document.getElementById('sc_al_bomba_ativo').checked     = +d.bomba_falha_ativo !== 0;
-    document.getElementById('sc_al_wan_ativo').checked       = +d.wan_offline_ativo !== 0;
-    document.getElementById('sc_al_wan_min').value           = d.wan_offline_duration_min ?? 10;
-    document.getElementById('sc_al_wan_section').style.display = d.tem_mikrotik ? '' : 'none';
-    document.getElementById('sc_al_manut_ativo').checked     = +d.manutencao_ativo !== 0;
-    document.getElementById('sc_al_manut_inicio').value      = d.manutencao_inicio ? d.manutencao_inicio.replace(' ','T').slice(0,16) : '';
-    document.getElementById('sc_al_manut_fim').value         = d.manutencao_fim    ? d.manutencao_fim.replace(' ','T').slice(0,16)    : '';
-    document.getElementById('sc_al_dados_parados_ativo').checked = +d.dados_parados_ativo !== 0;
-    document.getElementById('sc_al_cap_sup').value           = d.capacidade_m3_sup   ?? '';
-    document.getElementById('sc_al_cap_inf').value           = d.capacidade_m3_inf   ?? '';
-    document.getElementById('sc_al_consumo_diario').value    = d.consumo_diario_m3   ?? '';
-    document.getElementById('sc_al_aut_aviso').value         = d.autonomia_aviso_h   ?? 12;
-    document.getElementById('sc_al_aut_critico').value       = d.autonomia_critico_h ?? 6;
+    _scSetVal('sc_al_sup_warn', d.nivel_sup_warn ?? 25);
+    _scSetVal('sc_al_sup_crit', d.nivel_sup_crit ?? 15);
+    _scSetVal('sc_al_inf_warn', d.nivel_inf_warn ?? 25);
+    _scSetVal('sc_al_inf_crit', d.nivel_inf_crit ?? 15);
+    _scSetChecked('sc_al_vaz_not_ativo', +d.vazamento_noturno_ativo !== 0);
+    _scSetVal('sc_al_vaz_not_lh', d.vazamento_noturno_lh ?? 20);
+    _scSetChecked('sc_al_vaz_dia_ativo', +d.vazamento_diario_ativo !== 0);
+    _scSetVal('sc_al_vaz_dia_fator', d.vazamento_diario_fator ?? 2.0);
+    _scSetChecked('sc_al_bomba_ativo', +d.bomba_falha_ativo !== 0);
+    _scSetChecked('sc_al_wan_ativo', +d.wan_offline_ativo !== 0);
+    _scSetVal('sc_al_wan_min', d.wan_offline_duration_min ?? 10);
+    _scSetDisplay('sc_al_wan_section', d.tem_mikrotik ? '' : 'none');
+    _scSetChecked('sc_al_manut_ativo', +d.manutencao_ativo !== 0);
+    _scSetVal('sc_al_manut_inicio', d.manutencao_inicio ? d.manutencao_inicio.replace(' ', 'T').slice(0, 16) : '');
+    _scSetVal('sc_al_manut_fim', d.manutencao_fim ? d.manutencao_fim.replace(' ', 'T').slice(0, 16) : '');
+    _scSetChecked('sc_al_dados_parados_ativo', +d.dados_parados_ativo !== 0);
+    _scSetVal('sc_al_cap_sup', d.capacidade_m3_sup ?? '');
+    _scSetVal('sc_al_cap_inf', d.capacidade_m3_inf ?? '');
+    _scSetVal('sc_al_consumo_diario', d.consumo_diario_m3 ?? '');
+    _scSetVal('sc_al_aut_aviso', d.autonomia_aviso_h ?? 12);
+    _scSetVal('sc_al_aut_critico', d.autonomia_critico_h ?? 6);
     scPopulatePoliticasFromApi(d);
   }).catch(() => {});
 
@@ -1166,7 +1221,10 @@ function _syncReajusteIds() {
   const orig = window.switchTab;
   window.switchTab = function(n) {
     orig(n);
-    if (n === 'visaogeral') { if (typeof vgInit === 'function') vgInit(); }
+    if (n === 'visaogeral') {
+      if (typeof vgInit === 'function') vgInit();
+      if (typeof loadMqttIngestCard === 'function') loadMqttIngestCard().catch(() => {});
+    }
     if (n === 'historico') { initHistoricoTab(); initHAlertTab(); }
     if (n === 'seguranca') loadBloqueios();
     if (n === 'auditoria') loadAuditoria();

@@ -32,6 +32,8 @@ const VG_CARDS = [
   // Calendário
   { id:'calendario-vencimentos',label:'Calendário de Vencimentos', defW:12, defH:10, defX:0,  defY:31 },
   { id:'rede-dispositivos',      label:'Monitoramento de Rede',     defW:12, defH:8,  defX:0,  defY:41 },
+  { id:'monitron-api',           label:'API Monitron (status)',     defW:12, defH:7,  defX:0,  defY:49 },
+  { id:'mqtt-ingest',            label:'MQTT / MCX (ingestão)',     defW:12, defH:5,  defX:0,  defY:56 },
 ];
 
 let _vgGrid        = null;     // instância GridStack

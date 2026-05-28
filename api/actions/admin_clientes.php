@@ -1,4 +1,8 @@
 <?php
+
+require_once __DIR__ . '/../../lib/AdminPainelAcl.php';
+require_once __DIR__ . '/../../lib/Instagram/IgMarketingAcl.php';
+
 // ═══════════════════════════════════════════════════════════════════════════
 // ÁREA ADMIN — Gerenciar clientes e permissões
 // ═══════════════════════════════════════════════════════════════════════════
@@ -59,7 +63,11 @@ if ($action === 'admin_clientes') {
     require_admin();
     $pdo = db();
     $wa  = aquaiot_admin_clientes_colunas_whatsapp($pdo);
+    $pt  = aquaiot_admin_painel_tabs_column_exists($pdo);
     $sql = 'SELECT id, nome, email, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, ativo, admin, vendedor, criado_em, ultimo_login';
+    if ($pt) {
+        $sql .= ', admin_painel_tabs';
+    }
     if ($wa) {
         $sql .= ', alertas_whatsapp, telefone_whatsapp';
     }
@@ -70,7 +78,7 @@ if ($action === 'admin_clientes') {
 
 // Criar cliente
 if ($action === 'admin_criar_cliente') {
-    require_admin();
+    require_admin_painel_full();
     $nome        = trim($input['nome'] ?? '');
     $email       = strtolower(trim($input['email'] ?? ''));
     $senha       = $input['senha'] ?? '';
@@ -84,6 +92,7 @@ if ($action === 'admin_criar_cliente') {
     $estado      = strtoupper(trim($input['estado'] ?? ''));
     $admin       = !empty($input['admin']) ? 1 : 0;
     $vendedor    = !empty($input['vendedor']) ? 1 : 0;
+    $painelModo  = trim((string) ($input['admin_painel_modo'] ?? 'full'));
 
     if (!$nome || !$email || !$senha || !$telefone || !$cep || !$logradouro || !$numero || !$bairro || !$cidade || !$estado)
         json_out(['error' => 'Todos os campos obrigatórios devem ser preenchidos'], 400);
@@ -93,10 +102,27 @@ if ($action === 'admin_criar_cliente') {
     try {
         $pdo = db();
         $wa  = aquaiot_admin_clientes_colunas_whatsapp($pdo);
+        $pt  = aquaiot_admin_painel_tabs_column_exists($pdo);
         [$wOpt, $wTel] = aquaiot_admin_normalizar_whatsapp_alerta($input['telefone_whatsapp'] ?? '');
-        if ($wa) {
+        $painelJson = $pt ? aquaiot_admin_painel_modo_to_db($painelModo, $admin) : null;
+        if ($wa && $pt) {
+            $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor, admin_painel_tabs, alertas_whatsapp, telefone_whatsapp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+            $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor, $painelJson, $wOpt, $wTel]);
+        } elseif ($wa) {
             $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor, alertas_whatsapp, telefone_whatsapp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
             $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor, $wOpt, $wTel]);
+        } elseif ($pt) {
+            $perfilId = null;
+            if ($admin && ig_marketing_admin_perfil_column_exists($pdo) && ($painelModo === 'instagram' || $painelModo === 'marketing_instagram')) {
+                $perfilId = 1;
+            }
+            if (ig_marketing_admin_perfil_column_exists($pdo)) {
+                $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor, admin_painel_tabs, admin_perfil_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor, $painelJson, $perfilId]);
+            } else {
+                $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor, admin_painel_tabs) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+                $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor, $painelJson]);
+            }
         } else {
             $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)');
             $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor]);
@@ -112,7 +138,7 @@ if ($action === 'admin_criar_cliente') {
 
 // Editar cliente
 if ($action === 'admin_editar_cliente') {
-    require_admin();
+    require_admin_painel_full();
     $id          = intval($input['id'] ?? 0);
     $nome        = trim($input['nome'] ?? '');
     $telefone    = trim($input['telefone'] ?? '');
@@ -149,6 +175,34 @@ if ($action === 'admin_editar_cliente') {
         $vals[] = password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]);
     }
     $pdo = db();
+    if (aquaiot_admin_painel_tabs_column_exists($pdo) && (array_key_exists('admin', $input) || array_key_exists('admin_painel_modo', $input))) {
+        $stAd = $pdo->prepare('SELECT admin FROM aq_clientes WHERE id = ? LIMIT 1');
+        $stAd->execute([$id]);
+        $wasAdmin = (int) $stAd->fetchColumn();
+        if ($admin !== null && $admin === 0) {
+            $sets[] = 'admin_painel_tabs = ?';
+            $vals[] = null;
+        } elseif (($admin === 1) || ($wasAdmin === 1 && array_key_exists('admin_painel_modo', $input))) {
+            $effectiveAdm = $admin !== null ? $admin : $wasAdmin;
+            $modo           = trim((string) ($input['admin_painel_modo'] ?? 'full'));
+            $sets[]         = 'admin_painel_tabs = ?';
+            $vals[]         = aquaiot_admin_painel_modo_to_db($modo, $effectiveAdm);
+            if (ig_marketing_admin_perfil_column_exists($pdo)) {
+                if ($modo === 'instagram' || $modo === 'marketing_instagram') {
+                    $sets[] = 'admin_perfil_id = ?';
+                    $vals[] = 1;
+                } elseif ($modo === 'full') {
+                    $sets[] = 'admin_perfil_id = ?';
+                    $vals[] = null;
+                }
+            }
+        }
+    }
+    if (ig_marketing_admin_perfil_column_exists($pdo) && array_key_exists('admin_perfil_id', $input) && ! array_key_exists('admin_painel_modo', $input)) {
+        $pid = $input['admin_perfil_id'];
+        $sets[] = 'admin_perfil_id = ?';
+        $vals[] = ($pid !== null && $pid !== '' && (int) $pid > 0) ? (int) $pid : null;
+    }
     if (aquaiot_admin_clientes_colunas_whatsapp($pdo) && array_key_exists('telefone_whatsapp', $input)) {
         [$wOpt, $wTel] = aquaiot_admin_normalizar_whatsapp_alerta(is_string($input['telefone_whatsapp'] ?? null) ? $input['telefone_whatsapp'] : '');
         $sets[] = 'alertas_whatsapp = ?';
@@ -166,7 +220,7 @@ if ($action === 'admin_editar_cliente') {
 
 // Excluir cliente
 if ($action === 'admin_excluir_cliente') {
-    require_admin();
+    require_admin_painel_full();
     rl_check('admin_excluir_cliente_' . (int)($_SESSION['aq_id'] ?? 0), 40, 3600, get_real_ip());
     $id = intval($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'ID inválido'], 400);

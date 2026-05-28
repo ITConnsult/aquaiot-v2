@@ -119,7 +119,11 @@
       </div>
       <div class="form-group" style="margin:0">
         <label>Validade</label>
-        <input type="date" id="vOrcValidade">
+        <input type="text" id="vOrcValidade" class="orc-date-br" placeholder="DD-MM-AAAA" inputmode="numeric" maxlength="10" autocomplete="off">
+      </div>
+      <div class="form-group" style="margin:0">
+        <label>Disponib. equipamentos (dias)</label>
+        <input type="number" id="vOrcDiasDispEquip" min="1" placeholder="Ex.: 15">
       </div>
       <div class="form-group" style="margin:0">
         <label>Desconto (% — máx. 10%)</label>

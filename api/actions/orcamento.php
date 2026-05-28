@@ -130,6 +130,8 @@ function orc_log(int $orcId, ?int $userId, ?string $userName, string $tipo, stri
 }
 
 $pdo = db();
+require_once dirname(__DIR__, 2) . '/lib/PropostaComercial/proposta_schema.php';
+proposta_public_ensure_colunas($pdo);
 
 // ══════════════════════════════════════════════════════════════════════════════
 // CATÁLOGO — PRODUTOS
@@ -287,7 +289,8 @@ if ($action === 'orc_kit_salvar') {
         $pdo->commit();
     } catch (\Throwable $e) {
         $pdo->rollBack();
-        json_out(['error' => 'Erro ao salvar kit: ' . $e->getMessage()], 500);
+        error_log('[orc_kit_salvar] ' . $e->getMessage());
+        json_out(['error' => 'Erro interno ao salvar kit.'], 500);
     }
     json_out(['ok' => true, 'id' => $id]);
 }
@@ -406,6 +409,12 @@ if ($action === 'orc_orcamento_salvar') {
     // Deslocamento e dias de execução: somente admin pode definir
     $diasExec    = $u['admin'] ? max(1, (int)($input['dias_execucao']        ?? 1)) : 1;
     $deslocamento= $u['admin'] ? (float)($input['despesa_deslocamento']      ?? 0) : 0;
+    $diasDispEquip = null;
+    if (isset($input['dias_disponibilidade_equipamentos'])
+        && $input['dias_disponibilidade_equipamentos'] !== ''
+        && $input['dias_disponibilidade_equipamentos'] !== null) {
+        $diasDispEquip = max(1, (int)$input['dias_disponibilidade_equipamentos']);
+    }
     // Desconto: vendedor limitado a 10%
     $descPctMax  = $u['admin'] ? 100 : 10;
     $descPct     = min($descPctMax, max(0, (float)($input['desconto_pct']    ?? 0)));
@@ -436,15 +445,15 @@ if ($action === 'orc_orcamento_salvar') {
     $pdo->beginTransaction();
     try {
         if ($id) {
-            $sql = 'UPDATE orc_orcamentos SET condominio_id=?,cliente_nome=?,cliente_contato=?,cliente_telefone=?,cliente_endereco=?,vendedor_id=?,kit_id=?,kit_quantidade=?,validade=?,dias_execucao=?,despesa_deslocamento=?,desconto_pct=?,desconto_valor=?,condicao_pagamento=?,obs_cliente=?,mensalidade_proposta=?,atualizado_em=NOW()';
-            $params = [$condId,$clienteNome,$contato?:null,$telefone?:null,$endereco?:null,$vendedorId,$kitId,$kitQtd,$validade,$diasExec,$deslocamento,$descPct,$descVal,$condPag?:null,$obsCli?:null,$mensalProp];
+            $sql = 'UPDATE orc_orcamentos SET condominio_id=?,cliente_nome=?,cliente_contato=?,cliente_telefone=?,cliente_endereco=?,vendedor_id=?,kit_id=?,kit_quantidade=?,validade=?,dias_execucao=?,dias_disponibilidade_equipamentos=?,despesa_deslocamento=?,desconto_pct=?,desconto_valor=?,condicao_pagamento=?,obs_cliente=?,mensalidade_proposta=?,atualizado_em=NOW()';
+            $params = [$condId,$clienteNome,$contato?:null,$telefone?:null,$endereco?:null,$vendedorId,$kitId,$kitQtd,$validade,$diasExec,$diasDispEquip,$deslocamento,$descPct,$descVal,$condPag?:null,$obsCli?:null,$mensalProp];
             if ($obsInt !== null) { $sql .= ',obs_interna=?'; $params[] = $obsInt; }
             $sql .= ' WHERE id=?'; $params[] = $id;
             $pdo->prepare($sql)->execute($params);
             orc_log($id, $u['id'], $u['nome'], 'editado', 'Orçamento atualizado', $pdo);
         } else {
-            $pdo->prepare('INSERT INTO orc_orcamentos (condominio_id,cliente_nome,cliente_contato,cliente_telefone,cliente_endereco,vendedor_id,kit_id,kit_quantidade,validade,dias_execucao,despesa_deslocamento,desconto_pct,desconto_valor,condicao_pagamento,obs_interna,obs_cliente,mensalidade_proposta,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'rascunho\')')
-                ->execute([$condId,$clienteNome,$contato?:null,$telefone?:null,$endereco?:null,$vendedorId,$kitId,$kitQtd,$validade,$diasExec,$deslocamento,$descPct,$descVal,$condPag?:null,$obsInt?:null,$obsCli?:null,$mensalProp]);
+            $pdo->prepare('INSERT INTO orc_orcamentos (condominio_id,cliente_nome,cliente_contato,cliente_telefone,cliente_endereco,vendedor_id,kit_id,kit_quantidade,validade,dias_execucao,dias_disponibilidade_equipamentos,despesa_deslocamento,desconto_pct,desconto_valor,condicao_pagamento,obs_interna,obs_cliente,mensalidade_proposta,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'rascunho\')')
+                ->execute([$condId,$clienteNome,$contato?:null,$telefone?:null,$endereco?:null,$vendedorId,$kitId,$kitQtd,$validade,$diasExec,$diasDispEquip,$deslocamento,$descPct,$descVal,$condPag?:null,$obsInt?:null,$obsCli?:null,$mensalProp]);
             $id = (int)$pdo->lastInsertId();
             $numero = sprintf('ORC-%04d-%05d', (int)date('Y'), $id);
             $pdo->prepare('UPDATE orc_orcamentos SET numero=? WHERE id=?')->execute([$numero, $id]);
@@ -453,9 +462,34 @@ if ($action === 'orc_orcamento_salvar') {
         $pdo->commit();
     } catch (\Throwable $e) {
         $pdo->rollBack();
-        json_out(['error' => 'Erro ao salvar: ' . $e->getMessage()], 500);
+        error_log('[orc_orcamento_salvar] ' . $e->getMessage());
+        json_out(['error' => 'Erro interno ao salvar orçamento.'], 500);
     }
+
+    if (prop_tabela_existe_orc($pdo, 'prop_propostas')) {
+        try {
+            $pdo->prepare(
+                'UPDATE prop_propostas SET validade = ?, atualizado_em = NOW() WHERE orcamento_id = ?'
+            )->execute([$validade, $id]);
+        } catch (Throwable $e) {
+            error_log('[orc_orcamento_salvar prop sync] ' . $e->getMessage());
+        }
+    }
+
     json_out(['ok' => true, 'id' => $id]);
+}
+
+function prop_tabela_existe_orc(PDO $pdo, string $table): bool
+{
+    static $cache = [];
+    if (isset($cache[$table])) {
+        return $cache[$table];
+    }
+    $st = $pdo->prepare(
+        'SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ? LIMIT 1'
+    );
+    $st->execute([$table]);
+    return $cache[$table] = (bool)$st->fetchColumn();
 }
 
 if ($action === 'orc_itens_salvar') {
@@ -556,7 +590,8 @@ if ($action === 'orc_itens_salvar') {
         $pdo->commit();
     } catch (\Throwable $e) {
         $pdo->rollBack();
-        json_out(['error' => 'Erro ao salvar itens: ' . $e->getMessage()], 500);
+        error_log('[orc_itens_salvar] ' . $e->getMessage());
+        json_out(['error' => 'Erro interno ao salvar itens.'], 500);
     }
     $totais = orc_calcular_totais($orcId, $pdo);
     json_out(['ok' => true, 'totais' => $totais]);
@@ -726,6 +761,7 @@ if ($action === 'orc_aprovacao_get') {
     if (strlen($token) !== 64) json_out(['error' => 'Token inválido'], 400);
 
     $orc = $pdo->prepare('SELECT id, numero, cliente_nome, cliente_contato, status, validade, dias_execucao,
+                                  dias_disponibilidade_equipamentos,
                                   despesa_deslocamento, desconto_pct, desconto_valor, obs_cliente,
                                   condicao_pagamento, aprovado_em, nome_assinante
                           FROM orc_orcamentos WHERE token_aprovacao = ? LIMIT 1');

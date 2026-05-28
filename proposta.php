@@ -7,6 +7,22 @@
  */
 require_once __DIR__ . '/config.php';
 
+$tokenEarly = trim($_GET['t'] ?? '');
+if ($tokenEarly !== '' && strlen($tokenEarly) === 64 && preg_match('/^[0-9a-f]+$/', $tokenEarly)) {
+    require_once __DIR__ . '/lib/PropostaComercial/PropostaService.php';
+    require_once __DIR__ . '/lib/PropostaComercial/proposta_schema.php';
+    $pdoProp = db();
+    proposta_public_ensure_colunas($pdoProp);
+    $propSvc = new PropostaService($pdoProp);
+    $propRow = $propSvc->porToken($tokenEarly);
+    if ($propRow) {
+        $token = $tokenEarly;
+        $prop = $propRow;
+        require __DIR__ . '/includes/proposta_cliente_page.php';
+        exit;
+    }
+}
+
 session_name('aqsid');
 session_set_cookie_params(['lifetime' => SESSION_LIFETIME, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
 session_start();
@@ -235,6 +251,12 @@ body{max-width:820px;margin:0 auto;padding:1.5rem 1rem 3rem}
           <span><?= esc($orc['cliente_contato']) ?></span>
         </div>
         <?php endif; ?>
+        <?php if (!empty(trim((string)($orc['cliente_endereco'] ?? '')))): ?>
+        <div class="info-item" style="grid-column:1/-1">
+          <label>Endereço</label>
+          <span><?= esc($orc['cliente_endereco']) ?></span>
+        </div>
+        <?php endif; ?>
         <?php if ($orc['condominio_nome']): ?>
         <div class="info-item">
           <label>Condomínio</label>
@@ -331,7 +353,7 @@ body{max-width:820px;margin:0 auto;padding:1.5rem 1rem 3rem}
     </div>
 
     <!-- CONDIÇÕES -->
-    <?php if ($orc['condicao_pagamento'] || $orc['dias_execucao']): ?>
+    <?php if ($orc['condicao_pagamento'] || $orc['dias_execucao'] || !empty($orc['dias_disponibilidade_equipamentos'])): ?>
     <div class="section">
       <div class="section-title">Condições Comerciais</div>
       <div class="info-grid">
@@ -345,6 +367,12 @@ body{max-width:820px;margin:0 auto;padding:1.5rem 1rem 3rem}
         <div class="info-item">
           <label>Prazo de Execução</label>
           <span><?= (int)$orc['dias_execucao'] ?> dia<?= $orc['dias_execucao']>1?'s':'' ?> úteis</span>
+        </div>
+        <?php endif; ?>
+        <?php if (!empty($orc['dias_disponibilidade_equipamentos'])): ?>
+        <div class="info-item">
+          <label>Disponibilidade dos Equipamentos</label>
+          <span><?= (int)$orc['dias_disponibilidade_equipamentos'] ?> dia<?= (int)$orc['dias_disponibilidade_equipamentos'] > 1 ? 's' : '' ?> após confirmação do pedido</span>
         </div>
         <?php endif; ?>
         <?php if ($orc['validade']): ?>

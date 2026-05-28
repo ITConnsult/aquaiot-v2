@@ -1,4 +1,7 @@
-<?php require_once __DIR__ . '/includes/asset_version.php'; ?>
+<?php
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/includes/asset_version.php';
+?>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>

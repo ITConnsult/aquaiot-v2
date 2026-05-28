@@ -35,6 +35,11 @@
       <span class="sb-label">Chamados</span>
       <span class="sb-badge" id="sbBadgeChamados" style="display:none"></span>
     </button>
+    <button class="sb-item" data-tab="whatsapp" data-tip="WhatsApp Inbox" onclick="switchTab('whatsapp')">
+      <svg class="sb-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2.2a5.8 5.8 0 00-5.8 5.8c0 1 .3 2 .8 2.9L2 14l3.2-1a5.8 5.8 0 102.8-10.8z"/><path d="M6 6.8c.2-.4.5-.4.7-.4h.3c.1 0 .3 0 .4.2l.6 1.4c.1.2 0 .3 0 .4l-.3.4c-.1.1-.2.2-.1.4.1.2.4.7.9 1.1.6.5 1.1.7 1.3.8.2.1.3 0 .4-.1l.5-.6c.1-.1.3-.2.4-.1l1.3.6c.1 0 .2.1.2.2v.2c-.1.5-.3 1-.7 1.2-.4.3-.8.3-1.1.2-.3-.1-1.3-.5-2.4-1.5-.8-.7-1.4-1.7-1.5-1.9-.1-.3-.4-.9-.2-1.4z"/></svg>
+      <span class="sb-label">WhatsApp Inbox</span>
+      <span class="sb-badge" id="sbBadgeWhatsapp" style="display:none"></span>
+    </button>
     <button class="sb-item" data-tab="financeiro" data-tip="Financeiro" onclick="switchTab('financeiro')">
       <svg class="sb-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="12" height="9" rx="1.5"/><path d="M2 7h12"/><circle cx="8" cy="10.5" r="1.5"/><path d="M5 2.5h6"/></svg>
       <span class="sb-label">Financeiro</span>
@@ -44,6 +49,10 @@
       <svg class="sb-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 5h6M5 7.5h6M5 10h4"/><path d="M12 10.5l1.5 1.5-1.5 1.5" stroke-linecap="round"/></svg>
       <span class="sb-label">Orçamento</span>
       <span class="sb-badge" id="sbBadgeOrcamento" style="display:none"></span>
+    </button>
+    <button class="sb-item" data-tab="instagram" data-tip="Instagram Marketing" onclick="switchTab('instagram')">
+      <svg class="sb-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="10" height="10" rx="3"/><circle cx="8" cy="8" r="2.2"/><circle cx="11.8" cy="4.2" r=".65" fill="currentColor" stroke="none"/></svg>
+      <span class="sb-label">Instagram</span>
     </button>
 
     <div class="sb-section">Monitron</div>
@@ -122,7 +131,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
       <span class="tb-alert-dot" id="tbAlertDot"></span>
     </button>
-    <button class="tb-btn" onclick="openNovoCliente()">
+    <button class="tb-btn" id="tbNovoClienteBtn" onclick="openNovoCliente()">
       <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 2v12M2 8h12"/></svg>
       Novo cliente
     </button>

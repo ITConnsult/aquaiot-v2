@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../lib/CircuitBreaker.php';
+require_once __DIR__ . '/../../lib/AlertasPolitica.php';
 // Thresholds de alerta por sistema (com fallback para defaults globais)
 if ($action === 'alertas_get') {
     $user   = session_cliente();
@@ -9,7 +10,8 @@ if ($action === 'alertas_get') {
     require_plano($codigo, 'alertas');
     $stmt = db()->prepare('SELECT nivel_sup_warn, nivel_sup_crit, nivel_inf_warn, nivel_inf_crit FROM aq_alertas WHERE sistema_codigo = ?');
     $stmt->execute([$codigo]);
-    $row = $stmt->fetch() ?: ['nivel_sup_warn' => 25, 'nivel_sup_crit' => 15, 'nivel_inf_warn' => 25, 'nivel_inf_crit' => 15];
+    $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+    $row = aquaiot_alertas_mescla_niveis_com_defaults(db(), $row);
     json_out(['ok' => true] + $row);
 }
 
@@ -183,7 +185,8 @@ if ($action === 'dashboard') {
 
             $thrStmt = db()->prepare('SELECT nivel_sup_warn, nivel_sup_crit, nivel_inf_warn, nivel_inf_crit FROM aq_alertas WHERE sistema_codigo = ?');
             $thrStmt->execute([$codigo]);
-            $thr  = $thrStmt->fetch() ?: ['nivel_sup_warn' => 25, 'nivel_sup_crit' => 15, 'nivel_inf_warn' => 25, 'nivel_inf_crit' => 15];
+            $thr  = $thrStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+            $thr  = aquaiot_alertas_mescla_niveis_com_defaults(db(), $thr);
             $isSup = ($row['ai01_reservatorio'] !== 'inferior');
             $warn  = $isSup ? (int)$thr['nivel_sup_warn'] : (int)$thr['nivel_inf_warn'];
             $crit  = $isSup ? (int)$thr['nivel_sup_crit'] : (int)$thr['nivel_inf_crit'];

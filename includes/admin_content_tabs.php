@@ -25,7 +25,9 @@ $tabDir = __DIR__ . '/admin_tabs';
 <?php require $tabDir . '/tab_rede.php'; ?>
 <?php require $tabDir . '/tab_contratos.php'; ?>
 <?php require $tabDir . '/tab_chamados.php'; ?>
+<?php require $tabDir . '/tab_whatsapp.php'; ?>
 <?php require $tabDir . '/tab_financeiro.php'; ?>
 <?php require $tabDir . '/tab_orcamento.php'; ?>
+<?php require $tabDir . '/tab_instagram.php'; ?>
 
   </div><!-- /content -->

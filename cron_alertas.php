@@ -444,6 +444,7 @@ foreach ($sistemas as $sis) {
     try {
     $cronTraceMark($codigo, 'início iteração');
 
+    $mcx = null;
     $polMap = aquaiot_alertas_politica_mapa($pdo, $codigo);
 
     // ── Branch MCX/MDR: busca última leitura do banco local ──────────────────
@@ -459,6 +460,7 @@ foreach ($sistemas as $sis) {
         ");
         $mcxRow->execute([$codigo]);
         $mcx = $mcxRow->fetch(PDO::FETCH_ASSOC);
+        $mcx = is_array($mcx) ? $mcx : null;
         $cronTraceMark($codigo, $mcx ? 'após SELECT mcx_leituras (1 linha)' : 'após SELECT mcx_leituras (0 linhas)');
 
         if ($mcx) {
@@ -668,8 +670,58 @@ foreach ($sistemas as $sis) {
     $ea1 = isset($status['entradaAnalogica1']) ? (float)$status['entradaAnalogica1'] : null;
     $ea2 = isset($status['entradaAnalogica2']) ? (float)$status['entradaAnalogica2'] : null;
 
-    // ── Transbordo — Monitron: compara EA com calibração API. MCX: sem EA de tanque separado aqui (evita falso positivo com /config Monitron).
-    if ($hw !== 'mcx30' && $hw !== 'mdr' && ($ea1 !== null || $ea2 !== null)) {
+    // ── Transbordo — Monitron: EA vs /config. MCX/MDR: ai01 vs leitura de referência no topo (reservatorio_altura / calibração).
+    $transbordoSupOk = false;
+    $transbordoInfOk = false;
+    if ($hw === 'mcx30' || $hw === 'mdr') {
+        $aiTopo = ($mcx !== null) ? cron_alertas_mcx_ai01_leitura_no_topo_reservatorio($mcx) : null;
+        $eaM    = $ea1;
+        if ($aiTopo !== null && $eaM !== null && $mcx !== null) {
+            $monSup = (($mcx['ai01_reservatorio'] ?? 'superior') !== 'inferior');
+            // Paralelo ao Monitron com nivel_max_* = null: só leitura analógica acima do “full scale” calibrado.
+            if ($monSup) {
+                $transbordoSupOk = $eaM > $aiTopo;
+            } else {
+                $transbordoInfOk = $eaM > $aiTopo;
+            }
+        }
+        if ($transbordoSupOk && podisparar($pdo, $codigo, 'sup_transbordo', 60, $polMap)) {
+            $supPctTxt = $sup !== null ? (string) $sup : '—';
+            $msg = "🌊 Reservatório superior — leitura AI01 em {$eaM} (referência topo físico ≈ {$aiTopo}). Nível: {$supPctTxt}% — RISCO DE TRANSBORDO!\nSistema: {$nome}";
+            $vars = [
+                'nome' => $nome, 'codigo' => (string) $codigo, 'ea1' => (string) $eaM, 'ea_max_sup' => (string) $aiTopo,
+                'sup' => $sup !== null ? (string) $sup : '', 'nivel_max_sup' => '',
+                'pct_txt' => $sup !== null ? " — nível {$sup}%" : '', 'valor' => (string) $eaM,
+            ];
+            $txt = aquaiot_alertas_politica_texto_notificacao($polMap, 'sup_transbordo', '🌊 Risco de Transbordo', '🌊 Transbordo', $msg, $vars);
+            $res = cron_alertas_push_sistema($polMap, 'sup_transbordo', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'sup_transbordo'));
+            registrarAlerta($pdo, $codigo, 'sup_transbordo', $eaM, $res['enviados']);
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'sup_transbordo', (int)$aid, $txt['titulo_cliente'], "{$nome}: {$txt['corpo']}", $url, true, null, $alertPushTag($codigo, 'sup_transbordo'));
+            }
+            cron_alertas_wa_sistema($polMap, 'sup_transbordo', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
+            $log("  [{$nome}] ALERTA sup_transbordo (MCX) AI01={$eaM} > ref_topo={$aiTopo} sup%={$supPctTxt} → {$res['enviados']} notificados");
+            $totalAlertas++;
+        }
+        if ($transbordoInfOk && podisparar($pdo, $codigo, 'inf_transbordo', 60, $polMap)) {
+            $infPctTxt = $inf !== null ? (string) $inf : '—';
+            $msg = "🌊 Reservatório inferior — leitura AI01 em {$eaM} (referência topo físico ≈ {$aiTopo}). Nível: {$infPctTxt}% — RISCO DE TRANSBORDO!\nSistema: {$nome}";
+            $vars = [
+                'nome' => $nome, 'codigo' => (string) $codigo, 'ea2' => (string) $eaM, 'ea_max_inf' => (string) $aiTopo,
+                'inf' => $inf !== null ? (string) $inf : '', 'nivel_max_inf' => '',
+                'pct_txt' => $inf !== null ? " — nível {$inf}%" : '', 'valor' => (string) $eaM,
+            ];
+            $txt = aquaiot_alertas_politica_texto_notificacao($polMap, 'inf_transbordo', '🌊 Risco de Transbordo', '🌊 Transbordo', $msg, $vars);
+            $res = cron_alertas_push_sistema($polMap, 'inf_transbordo', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'inf_transbordo'));
+            registrarAlerta($pdo, $codigo, 'inf_transbordo', $eaM, $res['enviados']);
+            foreach ($adminIds as $aid) {
+                cron_alertas_push_cliente($polMap, 'inf_transbordo', (int)$aid, $txt['titulo_cliente'], "{$nome}: {$txt['corpo']}", $url, true, null, $alertPushTag($codigo, 'inf_transbordo'));
+            }
+            cron_alertas_wa_sistema($polMap, 'inf_transbordo', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
+            $log("  [{$nome}] ALERTA inf_transbordo (MCX) AI01={$eaM} > ref_topo={$aiTopo} inf%={$infPctTxt} → {$res['enviados']} notificados");
+            $totalAlertas++;
+        }
+    } elseif ($ea1 !== null || $ea2 !== null) {
         $calib = getCalibracaoEA($codigo, $token);
         $eaMaxSup    = $calib['ea_max_sup'];
         $eaMaxInf    = $calib['ea_max_inf'];

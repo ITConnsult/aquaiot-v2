@@ -5,7 +5,9 @@
  * Todas as chamadas: /api/?action=XXX
  */
 require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../lib/AdminPainelAcl.php';
 require_once __DIR__ . '/../lib/ApiObservability.php';
+require_once dirname(__DIR__, 2) . '/includes/request_real_ip.php';
 aquaiot_api_obs_begin();
 
 header('Content-Type: application/json; charset=utf-8');
@@ -13,13 +15,20 @@ header('X-Content-Type-Options: nosniff');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 
-// CORS — lista exata de origens permitidas
+// CORS — lista exata de origens permitidas por ambiente
 $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
 $allowed_origins = [
     'https://aquaiot.com.br',
     'https://www.aquaiot.com.br',
     'https://hmlg.aquaiot.com.br',
 ];
+if (APP_ENV === 'development') {
+    $allowed_origins = array_merge($allowed_origins, [
+        'http://localhost:8081',
+        'http://127.0.0.1:8081',
+        'http://localhost:19006',
+    ]);
+}
 if (in_array($origin, $allowed_origins, true)) {
     header("Access-Control-Allow-Origin: $origin");
     header('Access-Control-Allow-Credentials: true');
@@ -53,6 +62,27 @@ function session_cliente(): array {
     return $data;
 }
 
+/** Códigos de sistema liberados na sessão demo (preenchido em meus_sistemas). */
+function aquaiot_demo_codigo_permitido(int $codigo): bool {
+    if ($codigo <= 0 || empty($_SESSION['aq_demo'])) {
+        return false;
+    }
+    if (!defined('AQUAIOT_DEMO_SISTEMA_CODIGO') || $codigo !== AQUAIOT_DEMO_SISTEMA_CODIGO) {
+        return false;
+    }
+    $list = $_SESSION['aq_demo_codigos'] ?? null;
+
+    return is_array($list) && in_array($codigo, array_map('intval', $list), true);
+}
+
+/** Ações somente leitura / visualização para conta demo@demo.com */
+function aquaiot_demo_acoes_leitura(): array {
+    return [
+        'status', 'dashboard', 'consumo', 'eventos', 'nivel', 'alertas_get',
+        'io_config_get', 'autonomia_get', 'push_subscribe',
+    ];
+}
+
 // Bloqueia ações de escrita para conta demo
 function require_not_demo(): void {
     if (!empty($_SESSION['aq_demo'])) json_out(['error' => 'Ação não disponível na conta de demonstração.'], 403);
@@ -61,6 +91,15 @@ function require_not_demo(): void {
 function require_admin(): void {
     $u = session_cliente();
     if (!$u['admin']) json_out(['error' => 'Acesso negado'], 403);
+}
+
+/** Bloqueia colaboradores com painel limitado (ex.: só WhatsApp). */
+function require_admin_painel_full(): void {
+    require_admin();
+    $tabs = $_SESSION['aq_admin_tabs'] ?? null;
+    if (is_array($tabs) && !aquaiot_admin_painel_tabs_is_full($tabs)) {
+        json_out(['error' => 'Apenas administradores com acesso total podem usar esta função.'], 403);
+    }
 }
 
 // Cache por request: ["{user_id}:{codigo}" => {perfil_id, slug, acoes[]}]
@@ -97,31 +136,119 @@ function _perm_lookup(array $user, int $codigo): ?array {
     return $_perm_cache[$key];
 }
 
+/** Ações liberadas para dono do MikroTik vinculado ao sistema (sem aq_permissoes). */
+function aquaiot_acoes_padrao_dono_rede(): array {
+    return [
+        'status', 'dashboard', 'consumo', 'eventos', 'nivel', 'push_subscribe', 'alertas_get',
+        'sistema_config', 'io_config_get', 'autonomia_get',
+    ];
+}
+
+/** Dono do equipamento de rede vinculado a este sistema (sem exigir linha em aq_permissoes). */
+function cliente_eh_dono_rede_sistema(int $clienteId, int $sistemaCodigo): bool {
+    if ($sistemaCodigo <= 0 || $clienteId <= 0) {
+        return false;
+    }
+    $pdo = db();
+    if (!aquaiot_rede_dispositivo_tem_coluna_cliente_id($pdo)) {
+        return false;
+    }
+    $st = $pdo->prepare('
+        SELECT 1 FROM rede_dispositivos_sistemas rds
+        INNER JOIN rede_dispositivos rd ON rd.id = rds.dispositivo_id AND rd.ativo = 1
+        WHERE rds.sistema_codigo = ? AND rd.cliente_id = ?
+        LIMIT 1
+    ');
+    $st->execute([$sistemaCodigo, $clienteId]);
+
+    return (bool) $st->fetchColumn();
+}
+
 // Verifica se o usuário tem acesso ao sistema e se a action está permitida no perfil.
 // $acao vazio = só verifica acesso ao sistema (qualquer perfil). Admin sempre passa.
 // Retorna o slug do perfil ('admin' para admins).
 function require_perm(array $user, int $codigo, string $acao = ''): string {
-    if ($user['admin']) return 'admin';
-    $perm = _perm_lookup($user, $codigo);
-    if (!$perm) json_out(['error' => 'Acesso negado'], 403);
-    if ($acao !== '' && !in_array($acao, $perm['acoes'], true)) {
-        json_out(['error' => 'Seu perfil não tem acesso a esta funcionalidade'], 403);
+    if ($user['admin']) {
+        return 'admin';
     }
-    return $perm['slug'];
+    if (!empty($user['demo']) && aquaiot_demo_codigo_permitido($codigo)) {
+        if ($acao !== '' && !in_array($acao, aquaiot_demo_acoes_leitura(), true)) {
+            json_out(['error' => 'Indisponível na conta de demonstração.'], 403);
+        }
+
+        return 'demo';
+    }
+    $perm = _perm_lookup($user, $codigo);
+    if ($perm) {
+        if ($acao !== '' && !in_array($acao, $perm['acoes'], true)) {
+            json_out(['error' => 'Seu perfil não tem acesso a esta funcionalidade'], 403);
+        }
+
+        return $perm['slug'];
+    }
+    if (cliente_eh_dono_rede_sistema((int) $user['id'], $codigo)) {
+        if ($acao !== '' && !in_array($acao, aquaiot_acoes_padrao_dono_rede(), true)) {
+            json_out(['error' => 'Seu perfil não tem acesso a esta funcionalidade'], 403);
+        }
+
+        return 'rede';
+    }
+    json_out(['error' => 'Acesso negado'], 403);
 }
 
 // Retorna o slug do perfil do usuário em um sistema sem bloquear (null se não tiver acesso).
 function get_papel(array $user, int $codigo): ?string {
-    if ($user['admin']) return 'admin';
+    if ($user['admin']) {
+        return 'admin';
+    }
+    if (!empty($user['demo']) && aquaiot_demo_codigo_permitido($codigo)) {
+        return 'demo';
+    }
     $perm = _perm_lookup($user, $codigo);
-    return $perm ? $perm['slug'] : null;
+    if ($perm) {
+        return $perm['slug'];
+    }
+    if (cliente_eh_dono_rede_sistema((int) $user['id'], $codigo)) {
+        return 'rede';
+    }
+
+    return null;
 }
 
 // Retorna as ações permitidas para o usuário em um sistema ([] se não tiver acesso).
 function get_acoes(array $user, int $codigo): array {
-    if ($user['admin']) return ['*']; // admin tem tudo
+    if ($user['admin']) {
+        return ['*']; // admin tem tudo
+    }
+    if (!empty($user['demo']) && aquaiot_demo_codigo_permitido($codigo)) {
+        return aquaiot_demo_acoes_leitura();
+    }
     $perm = _perm_lookup($user, $codigo);
-    return $perm ? $perm['acoes'] : [];
+    if ($perm) {
+        return $perm['acoes'];
+    }
+    if (cliente_eh_dono_rede_sistema((int) $user['id'], $codigo)) {
+        return aquaiot_acoes_padrao_dono_rede();
+    }
+
+    return [];
+}
+
+/**
+ * Permissão explícita OU dono do MikroTik vinculado ao sistema (push, rede_wan, etc.).
+ */
+function cliente_tem_acesso_sistema_rede(int $clienteId, int $sistemaCodigo): bool {
+    if ($sistemaCodigo <= 0 || $clienteId <= 0) {
+        return false;
+    }
+    $pdo = db();
+    $st = $pdo->prepare('SELECT 1 FROM aq_permissoes WHERE cliente_id = ? AND sistema_codigo = ? LIMIT 1');
+    $st->execute([$clienteId, $sistemaCodigo]);
+    if ($st->fetchColumn()) {
+        return true;
+    }
+
+    return cliente_eh_dono_rede_sistema($clienteId, $sistemaCodigo);
 }
 
 // Retorna a lista de features habilitadas para um sistema (via plano do condomínio).
@@ -129,6 +256,9 @@ function get_acoes(array $user, int $codigo): array {
 function plano_features(int $codigo): array {
     global $_plano_cache;
     if (!empty($_SESSION['aq_admin'])) return ['*'];
+    if (!empty($_SESSION['aq_demo']) && aquaiot_demo_codigo_permitido($codigo)) {
+        return ['*'];
+    }
     if (isset($_plano_cache[$codigo])) return $_plano_cache[$codigo];
 
     $pdo = db();
@@ -150,7 +280,8 @@ function plano_features(int $codigo): array {
              WHERE p.slug = ?'
         );
         $st2->execute(['nivel']);
-        $features = $st2->fetchAll(PDO::FETCH_COLUMN) ?: ['status', 'nivel', 'alertas'];
+        $features = $st2->fetchAll(PDO::FETCH_COLUMN)
+            ?: ['status', 'nivel', 'alertas', 'push', 'consumo', 'eventos', 'historico'];
     }
 
     $_plano_cache[$codigo] = $features;
@@ -174,7 +305,9 @@ function plano_info(int $codigo): array {
 
 // Verifica se o plano do sistema permite a feature. Admin sempre passa.
 function require_plano(int $codigo, string $feature): void {
-    if (!empty($_SESSION['aq_admin'])) return;
+    if (!empty($_SESSION['aq_admin'])) {
+        return;
+    }
     $features = plano_features($codigo);
     if (in_array('*', $features, true) || in_array($feature, $features, true)) return;
     json_out(['error' => 'Recurso não disponível no plano atual. Entre em contato com a AquaIOT para fazer upgrade.', 'upgrade' => true, 'feature' => $feature], 403);
@@ -182,20 +315,7 @@ function require_plano(int $codigo, string $feature): void {
 
 // ── IP REAL (suporte a Cloudflare, proxies reversos) ───────────────────────
 function get_real_ip(): string {
-    // CF-Connecting-IP: IP real enviado pelo Cloudflare (mais confiável em infra CF)
-    if (!empty($_SERVER['HTTP_CF_CONNECTING_IP']) && filter_var($_SERVER['HTTP_CF_CONNECTING_IP'], FILTER_VALIDATE_IP)) {
-        return $_SERVER['HTTP_CF_CONNECTING_IP'];
-    }
-    // X-Real-IP: enviado por Nginx reverse proxy
-    if (!empty($_SERVER['HTTP_X_REAL_IP']) && filter_var($_SERVER['HTTP_X_REAL_IP'], FILTER_VALIDATE_IP)) {
-        return $_SERVER['HTTP_X_REAL_IP'];
-    }
-    // X-Forwarded-For: usa apenas o primeiro IP (cliente original) — ignora proxies intermediários
-    if (!empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        $first = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
-        if (filter_var($first, FILTER_VALIDATE_IP)) return $first;
-    }
-    return $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    return aquaiot_request_real_ip();
 }
 
 // ── RATE LIMITING ──────────────────────────────────────────────────────────
@@ -235,16 +355,37 @@ $action = $_GET['action'] ?? '';
 aquaiot_api_obs_set_action($action);
 // Parâmetros GET (exceto 'action') + body JSON; body sobrescreve GET em caso de conflito
 $_get_params = $_GET; unset($_get_params['action']);
-$input = array_merge($_get_params, json_decode(file_get_contents('php://input'), true) ?? []);
+$rawBody = file_get_contents('php://input');
+$jsonBody = json_decode($rawBody, true);
+if (!is_array($jsonBody)) {
+    $jsonBody = [];
+}
+// multipart/form-data preenche $_POST; JSON continua a poder sobrescrever chaves homónimas
+$input = array_merge($_get_params, $_POST, $jsonBody);
 
 // ── CSRF — valida em todos os POSTs exceto endpoints públicos ─────────────
 // esqueci_senha/redefinir_senha: endpoints públicos com segurança própria
 // (rate limit por IP + token de 256-bit para reset)
-$_csrf_public = ['login', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar'];
+$_csrf_public = ['login', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar', 'prop_aprovacao_get', 'prop_aprovar', 'prop_registrar_pdf', 'wa_zapi_webhook', 'ig_oauth_callback'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($action, $_csrf_public, true)) {
     $csrf_header = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!$csrf_header || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrf_header)) {
         json_out(['error' => 'Token de segurança inválido. Recarregue a página.'], 403);
+    }
+}
+
+// Painel admin limitado (ex.: só WhatsApp) — sessões antigas sem chave = acesso total
+if (!empty($_SESSION['aq_admin']) && !array_key_exists('aq_admin_tabs', $_SESSION)) {
+    $_SESSION['aq_admin_tabs'] = ['*'];
+}
+if (
+    !empty($_SESSION['aq_id'])
+    && !empty($_SESSION['aq_admin'])
+    && is_array($_SESSION['aq_admin_tabs'] ?? null)
+    && !aquaiot_admin_painel_tabs_is_full($_SESSION['aq_admin_tabs'])
+) {
+    if (!aquaiot_admin_action_allowed_for_limited_painel($action)) {
+        json_out(['error' => 'Acesso restrito a esta área do painel.'], 403);
     }
 }
 

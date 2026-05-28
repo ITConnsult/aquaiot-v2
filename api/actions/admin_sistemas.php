@@ -354,7 +354,8 @@ if ($action === 'admin_perfil_salvar') {
         json_out(['ok' => true, 'id' => $id]);
     } catch (Exception $e) {
         $pdo->rollBack();
-        json_out(['error' => 'Erro ao salvar perfil: ' . $e->getMessage()], 500);
+        error_log('[admin_perfil_salvar] ' . $e->getMessage());
+        json_out(['error' => 'Erro interno ao salvar perfil.'], 500);
     }
 }
 
@@ -540,6 +541,105 @@ if ($action === 'monitron_status') {
         }
     }
     json_out(['ok' => true]);
+}
+
+// ── API MONITRON: disponibilidade + registo de quedas (card Visão Geral) ─────
+if ($action === 'admin_monitron_api_health') {
+    require_admin();
+    require_once dirname(__DIR__, 2) . '/lib/MonitronApiHealth.php';
+    $result = aquaiot_monitron_api_health_run(db(), ['min_cache_sec' => 15, 'force' => false, 'notify' => false]);
+    json_out($result['response']);
+}
+
+// ── MQTT / MCX: ingestão (card Visão Geral — atraso de leituras + heartbeat do coletor) ──
+if ($action === 'admin_mqtt_ingest_health') {
+    require_admin();
+    $pdo = db();
+
+    $nDev = (int) $pdo->query('SELECT COUNT(*) FROM mcx_dispositivos WHERE ativo = 1')->fetchColumn();
+    if ($nDev < 1) {
+        json_out([
+            'ok'                      => true,
+            'mode'                    => 'disabled',
+            'status'                  => 'ok',
+            'summary'                 => 'Nenhum dispositivo MCX/MDR ativo — ingestão MQTT não esperada.',
+            'dispositivos'            => 0,
+            'last_coletado_em'        => null,
+            'data_age_minutes'        => null,
+            'heartbeat_at'            => null,
+            'heartbeat_age_minutes'   => null,
+            'threshold_warn_data_min' => null,
+            'threshold_crit_data_min' => null,
+            'threshold_crit_hb_min'   => null,
+        ]);
+    }
+
+    $lastTs = $pdo->query('SELECT MAX(coletado_em) AS ts FROM mcx_leituras')->fetchColumn();
+    $lastTs = $lastTs ? (string) $lastTs : null;
+    $dataAge = null;
+    if ($lastTs) {
+        $t = strtotime($lastTs);
+        $dataAge = $t ? (time() - $t) / 60.0 : null;
+    }
+
+    $hbAt  = null;
+    $hbAge = null;
+    $tok   = $pdo->query("SELECT token FROM aq_config WHERE chave = 'hb_mqtt_collector' LIMIT 1")->fetchColumn();
+    if ($tok) {
+        $hbJson = json_decode((string) $tok, true);
+        $hbAt   = isset($hbJson['at']) ? (string) $hbJson['at'] : null;
+        if ($hbAt) {
+            $ht = strtotime($hbAt);
+            if ($ht) {
+                $hbAge = (time() - $ht) / 60.0;
+            }
+        }
+    }
+
+    $warnData = (float) ($_ENV['MQTT_VG_WARN_MIN'] ?? 4);
+    $critData = (float) ($_ENV['MQTT_VG_CRIT_MIN'] ?? 10);
+    $critHb   = (float) ($_ENV['MQTT_VG_HB_CRIT_MIN'] ?? 4);
+
+    $status  = 'ok';
+    $summary = 'Leituras MCX a chegar normalmente.';
+    if ($lastTs === null || $dataAge === null) {
+        $status  = 'critical';
+        $summary = 'Sem registos em mcx_leituras — verificar broker (Docker), dispositivos e coletor (Supervisor).';
+    } elseif ($dataAge > $critData) {
+        $status  = 'critical';
+        $summary = 'Última leitura há ~' . (int) round($dataAge) . ' min — dados MQTT provavelmente parados.';
+    } elseif ($hbAge !== null && $hbAge > $critHb) {
+        // HB antigo com dados frescos: o processo está a inserir; falha típica era heartbeat via db()
+        // separado da PDO do coletor. Não elevar a crítico só pelo HB neste caso.
+        if ($dataAge !== null && $dataAge <= $warnData) {
+            $status  = 'warn';
+            $summary = 'Leituras recentes na BD; heartbeat em aq_config atrasado — após atualização do coletor, reinicie o serviço MQTT uma vez.';
+        } else {
+            $status  = 'critical';
+            $summary = 'Coletor MQTT sem heartbeat há ~' . (int) round($hbAge) . ' min — verificar `supervisorctl status` / processo PHP.';
+        }
+    } elseif ($dataAge > $warnData) {
+        $status  = 'warn';
+        $summary = 'Última leitura com atraso (~' . (int) round($dataAge) . ' min) — confirmar publicação e rede.';
+    } elseif ($hbAge !== null && $hbAge > 2.5) {
+        $status  = 'warn';
+        $summary = 'Heartbeat do coletor mais antigo que o habitual — verificar.';
+    }
+
+    json_out([
+        'ok'                      => true,
+        'mode'                    => 'active',
+        'status'                  => $status,
+        'summary'                 => $summary,
+        'dispositivos'            => $nDev,
+        'last_coletado_em'        => $lastTs,
+        'data_age_minutes'        => $dataAge !== null ? round($dataAge, 2) : null,
+        'heartbeat_at'            => $hbAt,
+        'heartbeat_age_minutes'   => $hbAge !== null ? round($hbAge, 2) : null,
+        'threshold_warn_data_min' => $warnData,
+        'threshold_crit_data_min' => $critData,
+        'threshold_crit_hb_min'   => $critHb,
+    ]);
 }
 
 // ── SCORE DE SAÚDE (R5) ────────────────────────────────────────────────────

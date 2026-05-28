@@ -5,6 +5,9 @@
 /storage/uploads/
 /storage/cache/
 /data/
+/pub/ig/*
+!/pub/ig/.htaccess
+!/pub/ig/index.html
 
 # Logs
 /error_log
@@ -26,3 +29,4 @@ api/error_log.*
 .idea/
 .vscode/
 *.swp
+/storage/*.pdf

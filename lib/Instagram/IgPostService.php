@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/IgTokenCrypto.php';
 require_once __DIR__ . '/MetaGraphClient.php';
 require_once __DIR__ . '/InstagramContentGenerator.php';
+require_once __DIR__ . '/IgPostMedia.php';
 
 class IgPostService
 {
@@ -21,7 +22,7 @@ class IgPostService
         return $dir;
     }
 
-    public static function imagemUrlPublica(?string $relativePath): ?string
+    public static function midiaUrlPublica(?string $relativePath): ?string
     {
         if ($relativePath === null || $relativePath === '') {
             return null;
@@ -30,6 +31,16 @@ class IgPostService
         $file = basename($relativePath);
 
         return $base . rawurlencode($file);
+    }
+
+    public static function imagemUrlPublica(?string $relativePath): ?string
+    {
+        return self::midiaUrlPublica($relativePath);
+    }
+
+    public static function videoUrlPublica(?string $relativePath): ?string
+    {
+        return self::midiaUrlPublica($relativePath);
     }
 
     public static function igLog(int $postId, string $evento, ?array $payload = null): void
@@ -65,6 +76,14 @@ class IgPostService
         return 4;
     }
 
+    /** Reels demoram mais a processar na Meta (padrão 600 s). */
+    public static function reelsPollTimeoutSec(): int
+    {
+        $v = (int) ($_ENV['META_IG_REELS_POLL_SEC'] ?? 600);
+
+        return max(120, min(900, $v));
+    }
+
     /**
      * Publica um post (cron ou imediato).
      *
@@ -81,8 +100,15 @@ class IgPostService
         if (! in_array($post['estado'], self::ESTADOS_PUBLICAVEIS, true)) {
             return ['ok' => false, 'error' => 'Estado inválido para publicação: ' . $post['estado']];
         }
-        if (empty($post['imagem_path'])) {
-            return ['ok' => false, 'error' => 'Imagem obrigatória'];
+        if (! self::postTemMidia($post)) {
+            $tipo = self::mediaType($post);
+            $err  = match ($tipo) {
+                'carousel' => 'Carrossel precisa de 2 a 10 imagens',
+                'reels'    => 'Reels precisa de um vídeo MP4 (5–90 s, 9:16)',
+                default    => 'Imagem obrigatória',
+            };
+
+            return ['ok' => false, 'error' => $err];
         }
         $caption = InstagramContentGenerator::montarCaptionFinal(
             (string) ($post['legenda'] ?? ''),
@@ -102,14 +128,23 @@ class IgPostService
             return ['ok' => false, 'error' => 'Token Meta inválido ou expirado'];
         }
 
+        $pdo->prepare("UPDATE ig_posts SET estado = 'publicando', tentativas = tentativas + 1, erro_msg = NULL, atualizado_em = NOW() WHERE id = ?")
+            ->execute([$postId]);
+
+        if (self::mediaType($post) === 'carousel') {
+            return self::publicarCarrossel($postId, $post, $conta, $client, $caption, $pdo);
+        }
+
+        if (self::mediaType($post) === 'reels') {
+            return self::publicarReels($postId, $post, $conta, $client, $caption, $pdo);
+        }
+
         $imageUrl = self::imagemUrlPublica($post['imagem_path']);
         if ($imageUrl === null) {
             return ['ok' => false, 'error' => 'URL da imagem indisponível'];
         }
 
-        $pdo->prepare("UPDATE ig_posts SET estado = 'publicando', tentativas = tentativas + 1, erro_msg = NULL, atualizado_em = NOW() WHERE id = ?")
-            ->execute([$postId]);
-        self::igLog($postId, 'publicando_inicio', ['image_url' => $imageUrl]);
+        self::igLog($postId, 'publicando_inicio', ['image_url' => $imageUrl, 'tipo' => 'feed']);
 
         $create = $client->createImageContainer((string) $conta['ig_user_id'], $imageUrl, $caption);
         if (! $create['ok'] || empty($create['data']['id'])) {
@@ -209,16 +244,206 @@ class IgPostService
         self::igLog($postId, 'falha', array_merge(['msg' => $msg], $payload ? ['meta' => $payload] : []));
     }
 
+    public static function mediaType(array $post): string
+    {
+        $t = strtolower((string) ($post['media_type'] ?? 'feed'));
+
+        return in_array($t, ['carousel', 'reels'], true) ? $t : 'feed';
+    }
+
+    public static function postTemMidia(array $post): bool
+    {
+        if (self::mediaType($post) === 'carousel') {
+            $n = IgPostMedia::countSlides((int) $post['id']);
+
+            return $n >= 2 && $n <= 10;
+        }
+        if (self::mediaType($post) === 'reels') {
+            return ! empty($post['video_path']);
+        }
+
+        return ! empty($post['imagem_path']);
+    }
+
+    /**
+     * @param array<string,mixed> $post
+     * @param array<string,mixed> $conta
+     * @return array{ok:bool,error?:string,ig_media_id?:string,permalink?:?string}
+     */
+    private static function publicarReels(
+        int $postId,
+        array $post,
+        array $conta,
+        MetaGraphClient $client,
+        string $caption,
+        PDO $pdo
+    ): array {
+        $videoUrl = self::videoUrlPublica($post['video_path'] ?? null);
+        if ($videoUrl === null) {
+            return ['ok' => false, 'error' => 'URL do vídeo indisponível'];
+        }
+
+        $igUserId = (string) $conta['ig_user_id'];
+        self::igLog($postId, 'publicando_inicio', ['tipo' => 'reels', 'video_url' => $videoUrl]);
+
+        $create = $client->createReelsContainer($igUserId, $videoUrl, $caption);
+        if (! $create['ok'] || empty($create['data']['id'])) {
+            $err = $create['error'] ?? 'Falha ao criar container Reels';
+            self::marcarFalha($postId, $err, $create['data'] ?? null);
+
+            return ['ok' => false, 'error' => $err];
+        }
+
+        $containerId = (string) $create['data']['id'];
+        $pdo->prepare('UPDATE ig_posts SET ig_container_id = ? WHERE id = ?')->execute([$containerId, $postId]);
+
+        $poll = self::aguardarContainer($client, $containerId, $postId, self::reelsPollTimeoutSec());
+        if (! $poll['ok']) {
+            return $poll;
+        }
+
+        $pub = $client->publishContainer($igUserId, $containerId);
+        if (! $pub['ok'] || empty($pub['data']['id'])) {
+            $err = $pub['error'] ?? 'Falha ao publicar Reels';
+            self::marcarFalha($postId, $err, $pub['data'] ?? null);
+
+            return ['ok' => false, 'error' => $err];
+        }
+
+        $mediaId   = (string) $pub['data']['id'];
+        $permalink = self::fetchPermalink($client, $mediaId);
+        $pdo->prepare("
+            UPDATE ig_posts SET estado = 'publicado', ig_media_id = ?, ig_permalink = ?, publicado_em = NOW(),
+                erro_msg = NULL, atualizado_em = NOW() WHERE id = ?
+        ")->execute([$mediaId, $permalink, $postId]);
+        self::igLog($postId, 'publicado', ['tipo' => 'reels', 'media_id' => $mediaId]);
+
+        return ['ok' => true, 'ig_media_id' => $mediaId, 'permalink' => $permalink];
+    }
+
+    /**
+     * @param array<string,mixed> $post
+     * @param array<string,mixed> $conta
+     * @return array{ok:bool,error?:string,ig_media_id?:string,permalink?:?string}
+     */
+    private static function publicarCarrossel(
+        int $postId,
+        array $post,
+        array $conta,
+        MetaGraphClient $client,
+        string $caption,
+        PDO $pdo
+    ): array {
+        $slides = IgPostMedia::listForPost($postId);
+        if (count($slides) < 2) {
+            return ['ok' => false, 'error' => 'Carrossel precisa de pelo menos 2 imagens'];
+        }
+
+        $igUserId   = (string) $conta['ig_user_id'];
+        $childIds   = [];
+        self::igLog($postId, 'publicando_inicio', ['tipo' => 'carousel', 'slides' => count($slides)]);
+
+        foreach ($slides as $slide) {
+            $url = self::imagemUrlPublica($slide['imagem_path'] ?? null);
+            if ($url === null) {
+                return ['ok' => false, 'error' => 'URL de slide indisponível'];
+            }
+            $create = $client->createCarouselItemContainer($igUserId, $url);
+            if (! $create['ok'] || empty($create['data']['id'])) {
+                $err = $create['error'] ?? 'Falha ao criar slide do carrossel';
+                self::marcarFalha($postId, $err, $create['data'] ?? null);
+
+                return ['ok' => false, 'error' => $err];
+            }
+            $childId = (string) $create['data']['id'];
+            $childIds[] = $childId;
+            $poll = self::aguardarContainer($client, $childId, $postId);
+            if (! $poll['ok']) {
+                return $poll;
+            }
+        }
+
+        $create = $client->createCarouselContainer($igUserId, implode(',', $childIds), $caption);
+        if (! $create['ok'] || empty($create['data']['id'])) {
+            $err = $create['error'] ?? 'Falha ao montar carrossel';
+            self::marcarFalha($postId, $err, $create['data'] ?? null);
+
+            return ['ok' => false, 'error' => $err];
+        }
+
+        $containerId = (string) $create['data']['id'];
+        $pdo->prepare('UPDATE ig_posts SET ig_container_id = ? WHERE id = ?')->execute([$containerId, $postId]);
+        $poll = self::aguardarContainer($client, $containerId, $postId);
+        if (! $poll['ok']) {
+            return $poll;
+        }
+
+        $pub = $client->publishContainer($igUserId, $containerId);
+        if (! $pub['ok'] || empty($pub['data']['id'])) {
+            $err = $pub['error'] ?? 'Falha ao publicar carrossel';
+            self::marcarFalha($postId, $err, $pub['data'] ?? null);
+
+            return ['ok' => false, 'error' => $err];
+        }
+
+        $mediaId   = (string) $pub['data']['id'];
+        $permalink = self::fetchPermalink($client, $mediaId);
+        $pdo->prepare("
+            UPDATE ig_posts SET estado = 'publicado', ig_media_id = ?, ig_permalink = ?, publicado_em = NOW(),
+                erro_msg = NULL, atualizado_em = NOW() WHERE id = ?
+        ")->execute([$mediaId, $permalink, $postId]);
+        self::igLog($postId, 'publicado', ['tipo' => 'carousel', 'media_id' => $mediaId]);
+
+        return ['ok' => true, 'ig_media_id' => $mediaId, 'permalink' => $permalink];
+    }
+
+    /** @return array{ok:bool,error?:string} */
+    private static function aguardarContainer(MetaGraphClient $client, string $containerId, int $postId, ?int $pollSec = null): array
+    {
+        $pollSec  = $pollSec ?? self::publishPollTimeoutSec();
+        $deadline = time() + $pollSec;
+        $status   = 'IN_PROGRESS';
+        while (time() < $deadline) {
+            sleep(self::publishPollIntervalSec());
+            $stRes = $client->getContainerStatus($containerId);
+            if (! $stRes['ok']) {
+                continue;
+            }
+            $status = (string) ($stRes['data']['status_code'] ?? '');
+            if ($status === 'FINISHED') {
+                return ['ok' => true];
+            }
+            if ($status === 'ERROR' || $status === 'EXPIRED') {
+                $err = 'Container Meta: ' . $status;
+                self::marcarFalha($postId, $err, $stRes['data'] ?? null);
+
+                return ['ok' => false, 'error' => $err];
+            }
+        }
+        $msg = 'Timeout aguardando processamento (limite ' . $pollSec . 's).';
+        self::marcarFalha($postId, $msg, ['status' => $status]);
+
+        return ['ok' => false, 'error' => $msg];
+    }
+
     /** Posts prontos para o cron */
     public static function listarParaPublicar(int $limit = 10): array
     {
+        $carouselClause = IgPostMedia::schemaReady()
+            ? "(media_type = 'carousel' AND (SELECT COUNT(*) FROM ig_post_media m WHERE m.post_id = ig_posts.id) >= 2)"
+            : '0';
+        $reelsClause = "media_type = 'reels' AND video_path IS NOT NULL AND video_path != ''";
         $st = db()->prepare("
             SELECT id FROM ig_posts
             WHERE estado IN ('aprovado','agendado','falha')
-              AND imagem_path IS NOT NULL
               AND legenda IS NOT NULL AND legenda != ''
               AND (publish_at IS NULL OR publish_at <= NOW())
               AND tentativas < 5
+              AND (
+                (COALESCE(media_type, 'feed') = 'feed' AND imagem_path IS NOT NULL)
+                OR {$carouselClause}
+                OR {$reelsClause}
+              )
             ORDER BY COALESCE(publish_at, criado_em) ASC
             LIMIT ?
         ");

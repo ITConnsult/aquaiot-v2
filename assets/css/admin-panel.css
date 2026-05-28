@@ -1011,5 +1011,80 @@ tbody td{padding:.7rem 1.1rem;font-size:.78rem;vertical-align:middle}
 .ig-post-row:hover{border-color:rgba(0,180,255,.35)!important;background:rgba(0,180,255,.06)!important}
 #tab-instagram .card{background:rgba(8,16,32,.55);border:1px solid var(--rim);border-radius:12px}
 
+/* Selects / inputs — tema escuro (lista nativa do browser) */
+#tab-instagram select.ig-field-select,
+#tab-instagram #igFiltroEstado{
+  width:100%;
+  background-color:var(--bg3);
+  border:1px solid var(--rim);
+  border-radius:7px;
+  padding:.45rem 2rem .45rem .6rem;
+  color:var(--txt);
+  font-family:'Inter',sans-serif;
+  font-size:.8rem;
+  outline:none;
+  cursor:pointer;
+  color-scheme:dark;
+  -webkit-appearance:none;
+  -moz-appearance:none;
+  appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--txt3) 50%),linear-gradient(135deg,var(--txt3) 50%,transparent 50%),linear-gradient(to right,var(--bg3),var(--bg3));
+  background-position:calc(100% - 15px) calc(50% - 2px),calc(100% - 10px) calc(50% - 2px),100% 0;
+  background-size:5px 5px,5px 5px,2.4em 100%;
+  background-repeat:no-repeat;
+}
+#tab-instagram select.ig-field-select:focus,
+#tab-instagram #igFiltroEstado:focus{border-color:rgba(0,180,255,.55)}
+#tab-instagram select.ig-field-select option,
+#tab-instagram #igFiltroEstado option{
+  background-color:#0f2138;
+  color:#e6f0ff;
+}
+#tab-instagram .ig-field-select--sm{font-size:.78rem;padding:.4rem 2rem .4rem .5rem}
+#tab-instagram .ig-field-select--mb{margin-bottom:.55rem}
+#tab-instagram #igFiltroEstado{margin-bottom:.6rem;font-size:.8rem}
+#tab-instagram input[type=datetime-local].ig-field-input{
+  width:100%;
+  background-color:var(--bg3);
+  border:1px solid var(--rim);
+  border-radius:7px;
+  padding:.45rem .6rem;
+  color:var(--txt);
+  font-family:'Inter',sans-serif;
+  font-size:.82rem;
+  outline:none;
+  color-scheme:dark;
+}
+#tab-instagram input[type=datetime-local].ig-field-input:focus{border-color:rgba(0,180,255,.55)}
+#tab-instagram input[type=file].ig-field-file{
+  width:100%;
+  font-size:.78rem;
+  color:var(--txt2);
+  color-scheme:dark;
+}
+#tab-instagram input[type=file].ig-field-file::file-selector-button{
+  margin-right:.55rem;
+  padding:.38rem .75rem;
+  border:1px solid var(--rim);
+  border-radius:6px;
+  background:var(--bg3);
+  color:var(--txt);
+  font-family:'Inter',sans-serif;
+  font-size:.74rem;
+  cursor:pointer;
+}
+#tab-instagram input[type=file].ig-field-file::file-selector-button:hover{
+  border-color:rgba(0,180,255,.45);
+  background:rgba(0,180,255,.08);
+}
+
+.ig-insights-card .ig-metrics-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:.55rem}
+.ig-metrics-grid--compact{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ig-metric-tile{padding:.5rem .55rem;border:1px solid var(--rim);border-radius:8px;background:rgba(255,255,255,.03);text-align:center}
+.ig-metric-tile .ig-metric-val{display:block;font-size:1.05rem;font-weight:700;color:var(--txt);font-family:'JetBrains Mono',monospace;line-height:1.2}
+.ig-metric-tile .ig-metric-lbl{display:block;font-size:.62rem;color:var(--txt3);margin-top:.2rem;text-transform:uppercase;letter-spacing:.04em}
+.ig-post-metrics{font-size:.62rem;color:var(--txt3);margin-top:.2rem}
+.ig-post-metrics strong{color:var(--cyan);font-weight:600}
+
 .ig-publishing-overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,12,22,.88);backdrop-filter:blur(4px);border-radius:inherit;padding:1.5rem}
 #igEditorCard.ig-is-publishing .ig-publish-action{pointer-events:none;opacity:.45}

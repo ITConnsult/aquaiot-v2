@@ -52,6 +52,34 @@ class MetaGraphClient
         ]);
     }
 
+    /** Item de carrossel (sem legenda no filho). */
+    public function createCarouselItemContainer(string $igUserId, string $imageUrl): array
+    {
+        return $this->post($igUserId . '/media', [
+            'image_url'         => $imageUrl,
+            'is_carousel_item'  => 'true',
+        ]);
+    }
+
+    public function createCarouselContainer(string $igUserId, string $childrenCsv, string $caption): array
+    {
+        return $this->post($igUserId . '/media', [
+            'media_type' => 'CAROUSEL',
+            'children'   => $childrenCsv,
+            'caption'    => $caption,
+        ]);
+    }
+
+    /** Reels — vídeo 5–90 s, 9:16, MP4 via URL pública HTTPS. */
+    public function createReelsContainer(string $igUserId, string $videoUrl, string $caption): array
+    {
+        return $this->post($igUserId . '/media', [
+            'media_type' => 'REELS',
+            'video_url'  => $videoUrl,
+            'caption'    => $caption,
+        ]);
+    }
+
     public function getContainerStatus(string $containerId): array
     {
         return $this->get($containerId, ['fields' => 'status_code,status']);
@@ -67,6 +95,14 @@ class MetaGraphClient
     public function getMediaPermalink(string $mediaId): array
     {
         return $this->get($mediaId, ['fields' => 'permalink']);
+    }
+
+    /** Insights de um media publicado (feed/reels). Requer instagram_manage_insights. */
+    public function getMediaInsights(string $mediaId, string $metrics): array
+    {
+        return $this->get($mediaId . '/insights', [
+            'metric' => $metrics,
+        ]);
     }
 
     /** @return array{ok:bool,data?:array,error?:string,http_code:int} */

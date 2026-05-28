@@ -10,11 +10,23 @@ class InstagramContentGenerator
     public const MAX_CAPTION = 2200;
     public const MAX_HASHTAGS = 30;
 
+  /** @var array<string, string> */
+    public const TOM_PRESETS = [
+        'profissional'  => 'profissional, acessível, foco em gestão inteligente de água e tecnologia AquaIOT para condomínios',
+        'urgente'       => 'urgente mas respeitoso, ênfase em risco, perda financeira e ação imediata',
+        'didatico'      => 'didático, passo a passo, linguagem simples para leigos',
+        'storytelling'  => 'narrativo, exemplo concreto de condomínio (sem nomes reais), envolvente',
+    ];
+
     /**
      * @return array{ok:bool,sugestoes?:list<array{legenda:string,hashtags:string}>,error?:string}
      */
-    public static function gerar(string $briefing, ?string $tomExtra = null): array
-    {
+    public static function gerar(
+        string $briefing,
+        ?string $tomExtra = null,
+        ?string $publico = null,
+        ?string $cta = null
+    ): array {
         $apiKey = CLAUDE_API_KEY;
         if (! $apiKey || str_starts_with($apiKey, 'sk-ant-coloque')) {
             return ['ok' => false, 'error' => 'Claude API key não configurada'];
@@ -25,10 +37,21 @@ class InstagramContentGenerator
             return ['ok' => false, 'error' => 'Briefing vazio'];
         }
 
-        $tom = $tomExtra ?: 'profissional, acessível, foco em gestão inteligente de água e tecnologia AquaIOT para condomínios';
+        $tom = self::resolverTom($tomExtra);
+        $publico = trim((string) $publico);
+        $cta     = trim((string) $cta);
+
+        $ctx = '';
+        if ($publico !== '') {
+            $ctx .= ' Público-alvo: ' . $publico . '.';
+        }
+        if ($cta !== '') {
+            $ctx .= ' CTA obrigatório na última linha (adapte a redação): ' . $cta . '.';
+        }
+
         $prompt = 'Você é redator de marketing da AquaIOT (monitoramento de água e IoT para condomínios). '
             . 'Com base no briefing abaixo, gere EXATAMENTE 3 variações de post para Instagram FEED (1 imagem). '
-            . 'Tom: ' . $tom . '. '
+            . 'Tom: ' . $tom . '.' . $ctx . ' '
             . 'Responda APENAS JSON válido no formato: '
             . '{"sugestoes":[{"legenda":"texto","hashtags":"#tag1 #tag2"}, ...]} '
             . 'Regras da LEGENDA (campo legenda — sem hashtags): '
@@ -86,6 +109,111 @@ class InstagramContentGenerator
         }
 
         return ['ok' => true, 'sugestoes' => $out];
+    }
+
+    public static function resolverTom(?string $tomKeyOrText): string
+    {
+        $t = trim((string) $tomKeyOrText);
+        if ($t === '') {
+            return self::TOM_PRESETS['profissional'];
+        }
+        $key = strtolower($t);
+        if (isset(self::TOM_PRESETS[$key])) {
+            return self::TOM_PRESETS[$key];
+        }
+
+        return $t;
+    }
+
+    /**
+     * Pontuação heurística da legenda antes de aprovar (0–100).
+     *
+     * @return array{score:int,max:int,nivel:string,dicas:list<string>}
+     */
+    public static function avaliarLegenda(string $legenda, ?string $hashtags = null): array
+    {
+        $leg = self::sanitizeCaption($legenda);
+        $tags = self::sanitizeHashtags((string) $hashtags);
+        $dicas = [];
+        $score = 0;
+        $max   = 100;
+
+        $len = mb_strlen($leg);
+        if ($len >= 120 && $len <= 900) {
+            $score += 15;
+        } elseif ($len > 0 && $len < 120) {
+            $score += 5;
+            $dicas[] = 'Legenda curta demais — desenvolva gancho e benefícios.';
+        } elseif ($len > 900) {
+            $score += 8;
+            $dicas[] = 'Legenda longa — o ideal é até ~900 caracteres no feed.';
+        } else {
+            $dicas[] = 'Preencha a legenda antes de publicar.';
+        }
+
+        $lines = array_values(array_filter(explode("\n", $leg), static fn (string $l): bool => trim($l) !== ''));
+        if ($lines !== []) {
+            $hook = trim($lines[0]);
+            if ($hook !== '' && mb_strlen($hook) <= 140) {
+                $score += 20;
+            } else {
+                $dicas[] = 'Encurte o gancho (primeira linha) para prender atenção.';
+            }
+        }
+
+        if (str_contains($leg, "\n\n")) {
+            $score += 15;
+        } else {
+            $dicas[] = 'Separe blocos com linha em branco (gancho, texto, benefícios, CTA).';
+        }
+
+        $checks = preg_match_all('/✅/u', $leg) ?: 0;
+        if ($checks >= 3) {
+            $score += 20;
+        } elseif ($checks >= 1) {
+            $score += 10;
+            $dicas[] = 'Use 3 a 5 benefícios com ✅ (um por linha).';
+        } else {
+            $dicas[] = 'Inclua benefícios com ✅, um por linha.';
+        }
+
+        $ctaWords = '/\b(salve|salvar|comente|comentar|marque|marcar|síndico|link na bio|dm|mensagem|compartilhe)\b/ui';
+        if (preg_match($ctaWords, $leg)) {
+            $score += 15;
+        } else {
+            $dicas[] = 'Adicione um CTA claro (ex.: salvar o post, comentar, marcar o síndico).';
+        }
+
+        if (stripos($leg, 'aquaiot') !== false || stripos($leg, 'monitoramento') !== false) {
+            $score += 10;
+        } else {
+            $dicas[] = 'Mencione AquaIOT ou monitoramento de água em uma linha.';
+        }
+
+        $tagCount = $tags === '' ? 0 : count(explode(' ', $tags));
+        if ($tagCount >= 5 && $tagCount <= 12) {
+            $score += 15;
+        } elseif ($tagCount > 0) {
+            $score += 8;
+            $dicas[] = 'Use entre 8 e 12 hashtags relevantes no campo separado.';
+        } else {
+            $dicas[] = 'Preencha hashtags (8–12) no campo dedicado.';
+        }
+
+        $score = min($max, $score);
+        $nivel = 'fraco';
+        if ($score >= 75) {
+            $nivel = 'bom';
+        } elseif ($score >= 55) {
+            $nivel = 'regular';
+        }
+
+        return [
+            'score' => $score,
+            'max'   => $max,
+            'nivel' => $nivel,
+            'dicas' => array_slice($dicas, 0, 5),
+        ];
     }
 
     public static function sanitizeCaption(string $s): string

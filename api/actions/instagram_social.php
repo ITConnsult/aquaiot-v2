@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__, 2) . '/lib/Instagram/IgMarketingAcl.php';
 require_once dirname(__DIR__, 2) . '/lib/Instagram/IgPostService.php';
+require_once dirname(__DIR__, 2) . '/lib/Instagram/IgInsightsService.php';
+require_once dirname(__DIR__, 2) . '/lib/Instagram/IgInsightsAdvisor.php';
+require_once dirname(__DIR__, 2) . '/lib/Instagram/IgPostMedia.php';
 require_once dirname(__DIR__, 2) . '/lib/Instagram/InstagramContentGenerator.php';
 require_once dirname(__DIR__, 2) . '/lib/Instagram/IgTokenCrypto.php';
 require_once dirname(__DIR__, 2) . '/lib/Instagram/MetaGraphClient.php';
@@ -79,6 +82,8 @@ function ig_oauth_scopes_facebook(): string
         return $custom;
     }
 
+    // Não incluir instagram_manage_insights aqui: sem o produto/permissão no app Meta
+    // o OAuth falha com «Invalid Scopes». Insights entram só via Configuration (config_id).
     return 'instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement';
 }
 
@@ -100,11 +105,43 @@ function ig_token_granted_scopes(string $userToken, string $appId, string $appSe
         'input_token'  => $userToken,
         'access_token' => $appToken,
     ]));
-    if (! $res['ok'] || empty($res['data']['data']['scopes']) || ! is_array($res['data']['data']['scopes'])) {
+    if (! $res['ok'] || empty($res['data']['data']) || ! is_array($res['data']['data'])) {
         return [];
     }
+    $data = $res['data']['data'];
+    $scopes = $data['scopes'] ?? [];
+    if (is_array($scopes) && $scopes !== []) {
+        return $scopes;
+    }
+    $granular = $data['granular_scopes'] ?? [];
+    if (! is_array($granular)) {
+        return [];
+    }
+    $out = [];
+    foreach ($granular as $g) {
+        if (is_array($g) && ! empty($g['scope'])) {
+            $out[] = (string) $g['scope'];
+        }
+    }
 
-    return $res['data']['data']['scopes'];
+    return $out;
+}
+
+/** @return list<string> */
+function ig_required_insights_scopes(): array
+{
+    return ['instagram_manage_insights'];
+}
+
+function ig_token_has_insights_scope(array $scopes): bool
+{
+    foreach (ig_required_insights_scopes() as $need) {
+        if (in_array($need, $scopes, true)) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
 /** ID do Instagram profissional ligado à Page (vários campos/endpoints Meta). */
@@ -532,6 +569,7 @@ if ($action === 'ig_oauth_start') {
         ];
         $configId = trim((string) ($_ENV['META_FB_CONFIG_ID'] ?? ''));
         if ($configId !== '') {
+            // Com config_id, permissões vêm da Configuration no Meta — não enviar scope na URL.
             unset($params['scope']);
             $params['config_id'] = $configId;
         }
@@ -547,6 +585,7 @@ if ($action === 'ig_conta_status') {
     $tokenOk = false;
     $username = null;
     $expira = null;
+    $token = null;
     if ($conta) {
         $username = $conta['username'] ?? null;
         $expira   = $conta['token_expira'] ?? null;
@@ -558,14 +597,39 @@ if ($action === 'ig_conta_status') {
             $tokenOk = $ligada;
         }
     }
+    $scopes       = [];
+    $insightsOk   = false;
+    $missingScope = ig_required_insights_scopes();
+    if ($ligada && ($token ?? null)) {
+        $scopes = ig_token_granted_scopes(
+            (string) $token,
+            ig_meta_app_id(),
+            ig_meta_app_secret()
+        );
+        $insightsOk = ig_token_has_insights_scope($scopes);
+        if ($insightsOk) {
+            $missingScope = [];
+        }
+    }
+
     json_out([
-        'ligada'        => $ligada,
-        'token_valido'  => $tokenOk,
-        'username'      => $username,
-        'ig_user_id'    => $conta['ig_user_id'] ?? null,
-        'token_expira'  => $expira,
-        'meta_config'   => ig_meta_app_id() !== '' && ig_meta_app_secret() !== '',
-        'redirect_uri'  => ig_oauth_redirect_uri(),
+        'ligada'              => $ligada,
+        'token_valido'        => $tokenOk,
+        'username'            => $username,
+        'ig_user_id'          => $conta['ig_user_id'] ?? null,
+        'token_expira'        => $expira,
+        'meta_config'         => ig_meta_app_id() !== '' && ig_meta_app_secret() !== '',
+        'redirect_uri'        => ig_oauth_redirect_uri(),
+        'fb_config_id'        => trim((string) ($_ENV['META_FB_CONFIG_ID'] ?? '')),
+        'token_scopes'        => $scopes,
+        'insights_permission' => $insightsOk,
+        'missing_scopes'      => $missingScope,
+        'insights_hint'       => $insightsOk ? null : (
+            'Métricas: no Meta for Developers → use cases / permissões do app → ative '
+            . 'instagram_manage_insights → depois Facebook Login for Business → Configuration '
+            . trim((string) ($_ENV['META_FB_CONFIG_ID'] ?? ''))
+            . ' → inclua a mesma permissão → guarde → Reconectar Meta (sem scope inválido na URL).'
+        ),
     ]);
 }
 
@@ -573,8 +637,9 @@ if ($action === 'ig_post_listar') {
     require_ig_marketing($action);
     $estado = trim((string) ($input['estado'] ?? $_GET['estado'] ?? ''));
     $limit  = min(100, max(1, (int) ($input['limit'] ?? $_GET['limit'] ?? 50)));
-    $sql    = 'SELECT id, estado, briefing, legenda, hashtags, imagem_path, publish_at, publicado_em,
-                      ig_media_id, ig_permalink, erro_msg, criado_em, atualizado_em, criado_por, aprovado_por
+    $sql    = 'SELECT id, estado, media_type, briefing, legenda, hashtags, imagem_path, publish_at, publicado_em,
+                      ig_media_id, ig_permalink, ig_reach, ig_views, ig_saves, ig_likes, ig_comments,
+                      insights_at, insights_erro, erro_msg, criado_em, atualizado_em, criado_por, aprovado_por
                FROM ig_posts';
     $params = [];
     if ($estado !== '') {
@@ -606,6 +671,7 @@ if ($action === 'ig_post_get') {
     $st->execute([$id]);
     $post['sugestoes']  = $st->fetchAll(PDO::FETCH_ASSOC);
     $post['imagem_url'] = IgPostService::imagemUrlPublica($post['imagem_path'] ?? null);
+    $post['video_url']  = IgPostService::videoUrlPublica($post['video_path'] ?? null);
     if ($post['estado'] === 'publicado' && empty($post['ig_permalink']) && ! empty($post['ig_media_id'])) {
         $post['ig_permalink'] = IgPostService::resolverPermalink($post);
     }
@@ -613,7 +679,138 @@ if ($action === 'ig_post_get') {
         (string) ($post['legenda'] ?? ''),
         $post['hashtags'] ?? null
     );
-    json_out(['post' => $post]);
+    $post['media_type']      = IgPostService::mediaType($post);
+    $post['carousel_slides'] = IgPostMedia::listForPost($id);
+    $post['carousel_ready']  = IgPostService::postTemMidia($post);
+    json_out(['post' => $post, 'carousel_schema' => IgPostMedia::schemaReady()]);
+}
+
+if ($action === 'ig_insights_sugerir_horario') {
+    require_ig_marketing($action);
+    $dias = min(365, max(30, (int) ($input['dias'] ?? $_GET['dias'] ?? 120)));
+    json_out(IgInsightsAdvisor::sugerirHorario($dias));
+}
+
+if ($action === 'ig_ia_pauta_metricas') {
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $tom = trim((string) ($input['briefing_tom'] ?? ''));
+    $r   = IgInsightsAdvisor::gerarPautaComMetricas($tom !== '' ? $tom : null);
+    if ($r['ok']) {
+        audit_log($user, 'ig_ia_pauta_metricas', 'ig_conta', '1');
+    }
+    json_out($r);
+}
+
+if ($action === 'ig_post_set_media_type') {
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $id   = (int) ($input['post_id'] ?? $input['id'] ?? 0);
+    $tipo = trim((string) ($input['media_type'] ?? 'feed'));
+    $post = IgPostService::getPost($id);
+    if (! $post || ! in_array($post['estado'], IgPostService::ESTADOS_EDITAVEIS, true)) {
+        json_out(['error' => 'Post não editável'], 400);
+    }
+    IgPostMedia::setPostMediaType($id, $tipo);
+    audit_log($user, 'ig_post_media_type', 'ig_post', (string) $id, '', ['media_type' => $tipo]);
+    $tipoOk = in_array($tipo, ['carousel', 'reels'], true) ? $tipo : 'feed';
+    json_out(['ok' => true, 'media_type' => $tipoOk]);
+}
+
+if ($action === 'ig_post_upload_slide') {
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $id = (int) ($_POST['post_id'] ?? $input['post_id'] ?? 0);
+    if ($id <= 0) {
+        json_out(['error' => 'post_id obrigatório'], 400);
+    }
+    $post = IgPostService::getPost($id);
+    if (! $post || ! in_array($post['estado'], IgPostService::ESTADOS_EDITAVEIS, true)) {
+        json_out(['error' => 'Post não editável'], 400);
+    }
+    if (empty($_FILES['imagem']) || $_FILES['imagem']['error'] !== UPLOAD_ERR_OK) {
+        json_out(['error' => 'Envie uma imagem (máx. 8 MB)'], 400);
+    }
+    $allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+    $finfo   = finfo_open(FILEINFO_MIME_TYPE);
+    $mime    = finfo_file($finfo, $_FILES['imagem']['tmp_name']);
+    finfo_close($finfo);
+    if (! isset($allowed[$mime])) {
+        json_out(['error' => 'Formato inválido'], 400);
+    }
+    if ($_FILES['imagem']['size'] > 8 * 1024 * 1024) {
+        json_out(['error' => 'Imagem muito grande'], 400);
+    }
+    $name = $id . '_c' . bin2hex(random_bytes(6)) . '.' . $allowed[$mime];
+    $dest = IgPostService::pubIgDir() . '/' . $name;
+    if (! move_uploaded_file($_FILES['imagem']['tmp_name'], $dest)) {
+        json_out(['error' => 'Falha ao guardar'], 500);
+    }
+    try {
+        $slideId = IgPostMedia::addSlide($id, $name, $mime);
+    } catch (Throwable $e) {
+        json_out(['error' => $e->getMessage()], 400);
+    }
+    IgPostService::igLog($id, 'carousel_slide', ['path' => $name]);
+    audit_log($user, 'ig_post_upload_slide', 'ig_post', (string) $id);
+    json_out([
+        'ok'      => true,
+        'slide_id' => $slideId,
+        'slides'  => IgPostMedia::listForPost($id),
+        'count'   => IgPostMedia::countSlides($id),
+    ]);
+}
+
+if ($action === 'ig_post_remove_slide') {
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $postId  = (int) ($input['post_id'] ?? 0);
+    $slideId = (int) ($input['slide_id'] ?? 0);
+    $post = IgPostService::getPost($postId);
+    if (! $post || ! in_array($post['estado'], IgPostService::ESTADOS_EDITAVEIS, true)) {
+        json_out(['error' => 'Post não editável'], 400);
+    }
+    IgPostMedia::removeSlide($slideId, $postId);
+    audit_log($user, 'ig_post_remove_slide', 'ig_post', (string) $postId);
+    json_out([
+        'ok'     => true,
+        'slides' => IgPostMedia::listForPost($postId),
+        'count'  => IgPostMedia::countSlides($postId),
+    ]);
+}
+
+if ($action === 'ig_insights_resumo') {
+    require_ig_marketing($action);
+    $dias = min(365, max(7, (int) ($input['dias'] ?? $_GET['dias'] ?? 90)));
+    json_out(['resumo' => IgInsightsService::resumo($dias)]);
+}
+
+if ($action === 'ig_insights_sync') {
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $id    = (int) ($input['id'] ?? $_GET['id'] ?? 0);
+    $force = ! empty($input['force']) || ($_GET['force'] ?? '') === '1';
+    if ($id > 0) {
+        $r = IgInsightsService::syncPost($id, $force);
+        if ($r['ok']) {
+            audit_log($user, 'ig_insights_sync', 'ig_post', (string) $id);
+        }
+        json_out($r);
+    }
+    $limit = min(30, max(1, (int) ($input['limit'] ?? 15)));
+    $r     = IgInsightsService::syncRecent($limit, 90, $force);
+    audit_log($user, 'ig_insights_sync_lote', 'ig_conta', '1', '', ['synced' => $r['synced'], 'failed' => $r['failed']]);
+    json_out($r);
+}
+
+if ($action === 'ig_post_avaliar_legenda') {
+    require_ig_marketing($action);
+    $legenda  = trim((string) ($input['legenda'] ?? ''));
+    $hashtags = trim((string) ($input['hashtags'] ?? ''));
+    if ($legenda === '') {
+        json_out(['score' => 0, 'max' => 100, 'nivel' => 'fraco', 'dicas' => ['Preencha a legenda.']]);
+    }
+    json_out(InstagramContentGenerator::avaliarLegenda($legenda, $hashtags));
 }
 
 if ($action === 'ig_post_salvar') {
@@ -623,6 +820,9 @@ if ($action === 'ig_post_salvar') {
     $briefing = trim((string) ($input['briefing'] ?? ''));
     $legenda  = trim((string) ($input['legenda'] ?? ''));
     $hashtags = trim((string) ($input['hashtags'] ?? ''));
+    $bPublico = trim((string) ($input['briefing_publico'] ?? ''));
+    $bTom     = trim((string) ($input['briefing_tom'] ?? ''));
+    $bCta     = trim((string) ($input['briefing_cta'] ?? ''));
     $pdo      = db();
 
     if ($id > 0) {
@@ -634,9 +834,13 @@ if ($action === 'ig_post_salvar') {
             json_out(['error' => 'Post não pode ser editado neste estado'], 400);
         }
         $pdo->prepare('
-            UPDATE ig_posts SET briefing=?, legenda=?, hashtags=?, estado=?, atualizado_em=NOW() WHERE id=?
+            UPDATE ig_posts SET briefing=?, briefing_publico=?, briefing_tom=?, briefing_cta=?,
+                legenda=?, hashtags=?, estado=?, atualizado_em=NOW() WHERE id=?
         ')->execute([
-            $briefing ?: $post['briefing'],
+            $briefing !== '' ? $briefing : $post['briefing'],
+            $bPublico !== '' ? $bPublico : ($post['briefing_publico'] ?? null),
+            $bTom !== '' ? $bTom : ($post['briefing_tom'] ?? null),
+            $bCta !== '' ? $bCta : ($post['briefing_cta'] ?? null),
             $legenda !== '' ? InstagramContentGenerator::sanitizeCaption($legenda) : $post['legenda'],
             $hashtags !== '' ? InstagramContentGenerator::sanitizeHashtags($hashtags) : $post['hashtags'],
             $legenda !== '' ? 'em_revisao' : ($post['estado'] === 'rascunho' ? 'rascunho' : 'em_revisao'),
@@ -646,10 +850,13 @@ if ($action === 'ig_post_salvar') {
     }
 
     $pdo->prepare("
-        INSERT INTO ig_posts (conta_id, estado, briefing, legenda, hashtags, criado_por)
-        VALUES (1, 'rascunho', ?, ?, ?, ?)
+        INSERT INTO ig_posts (conta_id, estado, briefing, briefing_publico, briefing_tom, briefing_cta, legenda, hashtags, criado_por)
+        VALUES (1, 'rascunho', ?, ?, ?, ?, ?, ?, ?)
     ")->execute([
         $briefing ?: null,
+        $bPublico ?: null,
+        $bTom ?: null,
+        $bCta ?: null,
         $legenda !== '' ? InstagramContentGenerator::sanitizeCaption($legenda) : null,
         $hashtags !== '' ? InstagramContentGenerator::sanitizeHashtags($hashtags) : null,
         $user['id'],
@@ -696,6 +903,52 @@ if ($action === 'ig_post_upload_imagem') {
     json_out(['ok' => true, 'imagem_url' => IgPostService::imagemUrlPublica($rel)]);
 }
 
+if ($action === 'ig_post_upload_video') {
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $id = (int) ($_POST['post_id'] ?? $input['post_id'] ?? 0);
+    if ($id <= 0) {
+        json_out(['error' => 'post_id obrigatório'], 400);
+    }
+    $post = IgPostService::getPost($id);
+    if (! $post || ! in_array($post['estado'], IgPostService::ESTADOS_EDITAVEIS, true)) {
+        json_out(['error' => 'Post não editável'], 400);
+    }
+    if (IgPostService::mediaType($post) !== 'reels') {
+        json_out(['error' => 'Selecione o formato Reels antes do upload'], 400);
+    }
+    if (empty($_FILES['video']) || $_FILES['video']['error'] !== UPLOAD_ERR_OK) {
+        json_out(['error' => 'Envie um vídeo MP4 ou MOV (máx. 100 MB)'], 400);
+    }
+    $allowed = ['video/mp4' => 'mp4', 'video/quicktime' => 'mov'];
+    $finfo   = finfo_open(FILEINFO_MIME_TYPE);
+    $mime    = finfo_file($finfo, $_FILES['video']['tmp_name']);
+    finfo_close($finfo);
+    if (! isset($allowed[$mime])) {
+        json_out(['error' => 'Use MP4 (recomendado) ou MOV. Proporção 9:16, 5–90 segundos.'], 400);
+    }
+    $maxMb = 100;
+    if ($_FILES['video']['size'] > $maxMb * 1024 * 1024) {
+        json_out(['error' => "Vídeo muito grande (máx. {$maxMb} MB)"], 400);
+    }
+    $name = $id . '_r' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
+    $dest = IgPostService::pubIgDir() . '/' . $name;
+    if (! move_uploaded_file($_FILES['video']['tmp_name'], $dest)) {
+        json_out(['error' => 'Falha ao guardar vídeo'], 500);
+    }
+    db()->prepare("
+        UPDATE ig_posts SET video_path=?, video_mime=?, media_type='reels', imagem_path=NULL, imagem_mime=NULL, atualizado_em=NOW()
+        WHERE id=?
+    ")->execute([$name, $mime, $id]);
+    IgPostService::igLog($id, 'video_upload', ['path' => $name, 'mime' => $mime]);
+    audit_log($user, 'ig_post_upload_video', 'ig_post', (string) $id);
+    json_out([
+        'ok'        => true,
+        'video_url' => IgPostService::videoUrlPublica($name),
+        'video_mime'=> $mime,
+    ]);
+}
+
 if ($action === 'ig_post_gerar_sugestoes') {
     $user = require_ig_marketing($action);
     require_not_demo();
@@ -708,7 +961,10 @@ if ($action === 'ig_post_gerar_sugestoes') {
     if ($briefing === '') {
         json_out(['error' => 'Informe um briefing/tema para a IA'], 400);
     }
-    $gen = InstagramContentGenerator::gerar($briefing);
+    $bPublico = trim((string) ($input['briefing_publico'] ?? $post['briefing_publico'] ?? ''));
+    $bTom     = trim((string) ($input['briefing_tom'] ?? $post['briefing_tom'] ?? ''));
+    $bCta     = trim((string) ($input['briefing_cta'] ?? $post['briefing_cta'] ?? ''));
+    $gen = InstagramContentGenerator::gerar($briefing, $bTom !== '' ? $bTom : null, $bPublico !== '' ? $bPublico : null, $bCta !== '' ? $bCta : null);
     if (! $gen['ok']) {
         json_out(['error' => $gen['error'] ?? 'Falha na IA'], 502);
     }
@@ -719,8 +975,16 @@ if ($action === 'ig_post_gerar_sugestoes') {
         $pdo->prepare('INSERT INTO ig_post_sugestoes (post_id, ordem, legenda, hashtags) VALUES (?,?,?,?)')
             ->execute([$id, $ord++, $s['legenda'], $s['hashtags']]);
     }
-    $pdo->prepare("UPDATE ig_posts SET briefing=?, estado='sugestoes_ia', atualizado_em=NOW() WHERE id=?")
-        ->execute([$briefing, $id]);
+    $pdo->prepare("
+        UPDATE ig_posts SET briefing=?, briefing_publico=?, briefing_tom=?, briefing_cta=?,
+            estado='sugestoes_ia', atualizado_em=NOW() WHERE id=?
+    ")->execute([
+        $briefing,
+        $bPublico !== '' ? $bPublico : null,
+        $bTom !== '' ? $bTom : null,
+        $bCta !== '' ? $bCta : null,
+        $id,
+    ]);
     audit_log($user, 'ig_post_gerar_ia', 'ig_post', (string) $id);
     json_out(['ok' => true, 'sugestoes' => $gen['sugestoes']]);
 }
@@ -776,8 +1040,8 @@ if ($action === 'ig_post_aprovar') {
     if (! in_array($post['estado'], ['em_revisao', 'sugestoes_ia', 'falha'], true)) {
         json_out(['error' => 'Estado inválido para aprovação'], 400);
     }
-    if (empty($post['imagem_path']) || empty($post['legenda'])) {
-        json_out(['error' => 'Imagem e legenda são obrigatórias'], 400);
+    if (! IgPostService::postTemMidia($post) || empty($post['legenda'])) {
+        json_out(['error' => 'Mídia (imagem ou carrossel 2+) e legenda são obrigatórias'], 400);
     }
     $dt = null;
     $estado = 'aprovado';
@@ -837,8 +1101,8 @@ if ($action === 'ig_post_publicar_agora') {
     if (! $post) {
         json_out(['error' => 'Post não encontrado'], 404);
     }
-    if (empty($post['imagem_path']) || empty($post['legenda'])) {
-        json_out(['error' => 'Imagem e legenda são obrigatórias'], 400);
+    if (! IgPostService::postTemMidia($post) || empty($post['legenda'])) {
+        json_out(['error' => 'Mídia e legenda são obrigatórias'], 400);
     }
     db()->prepare("UPDATE ig_posts SET estado='aprovado', publish_at=NOW(), aprovado_por=?, aprovado_em=NOW(), erro_msg=NULL WHERE id=?")
         ->execute([$user['id'], $id]);

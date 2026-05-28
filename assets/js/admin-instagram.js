@@ -19,6 +19,27 @@ const IG_ESTADO_LABEL = {
 
 const IG_ESTADOS_EDITAVEIS = ['rascunho', 'sugestoes_ia', 'em_revisao'];
 
+/** Biblioteca inicial — ver deploy/INSTAGRAM-CRESCIMENTO-VISIBILIDADE-IA.md §9 */
+const IG_IDEIAS_BRIEFING = [
+  { label: '5 sinais de vazamento oculto', texto: 'Cinco sinais de vazamento oculto em condomínio que o síndico costuma ignorar. Tom consultivo. CTA: salvar e enviar ao síndico.' },
+  { label: 'Rateio tradicional e conflitos', texto: 'Por que o rateio tradicional de água gera conflito entre moradores. Sem citar preços.' },
+  { label: 'Medição individual em 60s', texto: 'O que é medição individual de água em condomínio, explicado em linguagem simples em 60 segundos de leitura.' },
+  { label: 'Conta alta no verão', texto: 'Conta de água alta no verão: o que o síndico pode verificar antes de culpar os moradores.' },
+  { label: 'IoT no condomínio — mitos', texto: 'IoT no condomínio: três mitos e três verdades sobre monitoramento de água.' },
+  { label: 'Alerta de consumo anormal', texto: 'Como um alerta de consumo anormal no painel evita desperdício e surpresa na fatura.' },
+  { label: 'Perguntas ao síndico', texto: 'Sete perguntas que todo síndico deve fazer à administradora sobre água e medição.' },
+  { label: 'Hidrômetro condomínio vs unidade', texto: 'Diferença entre hidrômetro do condomínio e da unidade — e por que ambos importam.' },
+  { label: 'Água e condomínio inteligente', texto: 'Sustentabilidade: água como recurso estratégico no condomínio inteligente.' },
+  { label: 'Bastidor instalação', texto: 'Bastidor: o que acontece numa instalação de medidores (sem expor cliente real).' },
+  { label: 'Checklist mensal síndico', texto: 'Checklist mensal do síndico para a rede hidráulica do condomínio.' },
+  { label: 'Visibilidade do consumo', texto: 'Antes e depois da visibilidade de consumo por unidade (dados ilustrativos, sem nomes).' },
+];
+
+let igScoreTimer = null;
+let igLastScore = { score: 0, nivel: 'fraco' };
+let igCarouselSlides = [];
+let igCarouselSchema = false;
+
 function igPostEstadoAtual() {
   return document.getElementById('igPostEstado')?.value || 'rascunho';
 }
@@ -38,11 +59,39 @@ function igSetPublishing(on, msg) {
   document.querySelectorAll('.ig-publish-action').forEach((btn) => { btn.disabled = !!on; });
 }
 
+function igBriefingPayload() {
+  return {
+    briefing: document.getElementById('igBriefing')?.value.trim() || '',
+    briefing_publico: document.getElementById('igBriefingPublico')?.value.trim() || '',
+    briefing_tom: document.getElementById('igBriefingTom')?.value.trim() || '',
+    briefing_cta: document.getElementById('igBriefingCta')?.value.trim() || '',
+  };
+}
+
+function igPreencherIdeiasSelect() {
+  const sel = document.getElementById('igIdeiaPronta');
+  if (!sel || sel.options.length > 1) return;
+  IG_IDEIAS_BRIEFING.forEach((item, i) => {
+    const o = document.createElement('option');
+    o.value = String(i);
+    o.textContent = item.label;
+    sel.appendChild(o);
+  });
+}
+
+function igAplicarIdeiaPronta() {
+  const sel = document.getElementById('igIdeiaPronta');
+  if (!sel || sel.value === '') return;
+  const item = IG_IDEIAS_BRIEFING[parseInt(sel.value, 10)];
+  if (!item) return;
+  document.getElementById('igBriefing').value = item.texto;
+}
+
 async function igSalvarSeEditavel() {
   if (!IG_ESTADOS_EDITAVEIS.includes(igPostEstadoAtual())) return true;
   const r = await post('ig_post_salvar', {
     id: parseInt(document.getElementById('igPostId').value, 10) || 0,
-    briefing: document.getElementById('igBriefing').value.trim(),
+    ...igBriefingPayload(),
     legenda: document.getElementById('igLegenda').value.trim(),
     hashtags: document.getElementById('igHashtags').value.trim(),
   });
@@ -67,6 +116,7 @@ function igOAuthParams() {
 function igInit() {
   if (igInited) {
     igLoadConta();
+    igLoadResumo();
     igLoadPosts();
     return;
   }
@@ -81,10 +131,17 @@ function igInit() {
     history.replaceState(null, '', location.pathname + '#instagram');
   }
   if ((location.hash || '').startsWith('#instagram')) switchTab('instagram');
+  igPreencherIdeiasSelect();
   igLoadConta();
+  igLoadResumo();
+  igLoadHorarioHint();
   igLoadPosts();
   ['igLegenda', 'igHashtags'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('input', igAtualizarPreviewLocal);
+    const el = document.getElementById(id);
+    el?.addEventListener('input', () => {
+      igAtualizarPreviewLocal();
+      igAgendarAvaliacaoLegenda();
+    });
   });
 }
 
@@ -102,8 +159,15 @@ async function igLoadConta() {
     if (btn) btn.style.display = 'none';
     return;
   }
+  const insightsWarn = d.insights_permission === false && d.ligada
+    ? `<div style="margin-top:.5rem;padding:.45rem .6rem;border-radius:6px;background:rgba(255,180,0,.1);border:1px solid rgba(255,180,0,.35);font-size:.72rem;color:var(--amber);line-height:1.45">`
+      + `⚠ Métricas indisponíveis: falta <code style="font-size:.68rem">instagram_manage_insights</code> no token. `
+      + `${esc(d.insights_hint || 'Adicione a permissão na Configuration do Meta e clique em Reconectar Meta.')}`
+      + `</div>`
+    : '';
   if (d.ligada && d.token_valido) {
-    el.innerHTML = `<strong style="color:var(--green)">Conectado</strong> @${esc(d.username || 'conta')} · expira ${esc(d.token_expira || '—')}`;
+    el.innerHTML = `<strong style="color:var(--green)">Conectado</strong> @${esc(d.username || 'conta')} · expira ${esc(d.token_expira || '—')}`
+      + insightsWarn;
     if (btn) { btn.textContent = 'Reconectar Meta'; btn.style.display = ''; }
   } else if (d.ligada) {
     el.innerHTML = `<span style="color:var(--amber)">Token expirando — reconecte</span> @${esc(d.username || '')}`;
@@ -149,11 +213,16 @@ async function igLoadPosts() {
     const igLink = p.estado === 'publicado' && p.ig_permalink
       ? `<a href="${esc(p.ig_permalink)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:.62rem;color:var(--cyan);margin-top:.15rem;display:inline-block">Ver no Instagram ↗</a>`
       : '';
+    const tipo = p.media_type === 'carousel' ? ' · 📑 carrossel' : (p.media_type === 'reels' ? ' · 🎬 reels' : '');
+    const metrics = p.estado === 'publicado' && p.insights_at
+      ? `<div class="ig-post-metrics">Alcance <strong>${igFmtN(p.ig_reach)}</strong> · Saves <strong>${igFmtN(p.ig_saves)}</strong>${p.ig_views != null ? ` · Views <strong>${igFmtN(p.ig_views)}</strong>` : ''}${tipo}</div>`
+      : (p.estado === 'publicado' ? `<div class="ig-post-metrics">Métricas pendentes${tipo}</div>` : '');
     return `<button type="button" class="ig-post-row" onclick="igAbrirPost(${p.id})" style="display:flex;gap:.55rem;align-items:center;width:100%;text-align:left;padding:.5rem .55rem;background:rgba(255,255,255,.03);border:1px solid var(--rim);border-radius:8px;cursor:pointer;color:inherit;font:inherit">
       ${thumb}
       <div style="min-width:0;flex:1">
         <div style="font-size:.78rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((p.legenda || p.briefing || 'Sem título').slice(0, 60))}</div>
         <div style="font-size:.65rem;color:var(--txt3);margin-top:.15rem">${esc(IG_ESTADO_LABEL[p.estado] || p.estado)} · ${esc(String(dt).slice(0, 16))}</div>
+        ${metrics}
         ${igLink}
       </div>
     </button>`;
@@ -165,9 +234,21 @@ function igNovoPost() {
   igSetPostEstado('rascunho');
   igSetPublishing(false);
   document.getElementById('igBriefing').value = '';
+  const ideia = document.getElementById('igIdeiaPronta');
+  if (ideia) ideia.value = '';
+  document.getElementById('igBriefingPublico').value = '';
+  document.getElementById('igBriefingTom').value = 'profissional';
+  document.getElementById('igBriefingCta').value = '';
   document.getElementById('igLegenda').value = '';
   document.getElementById('igHashtags').value = '';
+  igRenderScore(null);
+  igRenderPostMetrics(null);
+  igCarouselSlides = [];
+  if (document.getElementById('igMediaType')) document.getElementById('igMediaType').value = 'feed';
+  igOnMediaTypeChange();
   document.getElementById('igPublishAt').value = '';
+  const hMsg = document.getElementById('igHorarioMsg');
+  if (hMsg) hMsg.textContent = '';
   document.getElementById('igErroBox').style.display = 'none';
   document.getElementById('igSugestoesBox').style.display = 'none';
   document.getElementById('igBtnRetry').style.display = 'none';
@@ -192,6 +273,15 @@ async function igAbrirPost(id) {
   const p = d.post;
   document.getElementById('igPostId').value = p.id;
   document.getElementById('igBriefing').value = p.briefing || '';
+  if (document.getElementById('igBriefingPublico')) {
+    document.getElementById('igBriefingPublico').value = p.briefing_publico || '';
+  }
+  if (document.getElementById('igBriefingTom')) {
+    document.getElementById('igBriefingTom').value = p.briefing_tom || 'profissional';
+  }
+  if (document.getElementById('igBriefingCta')) {
+    document.getElementById('igBriefingCta').value = p.briefing_cta || '';
+  }
   document.getElementById('igLegenda').value = p.legenda || '';
   document.getElementById('igHashtags').value = p.hashtags || '';
   document.getElementById('igEditorTitulo').textContent = 'Post #' + p.id;
@@ -227,12 +317,267 @@ async function igAbrirPost(id) {
   }
   igSugestoesCache = p.sugestoes || [];
   igRenderSugestoes();
-  if (p.imagem_url) {
+  igCarouselSchema = !!d.carousel_schema;
+  igCarouselSlides = p.carousel_slides || [];
+  const mt = document.getElementById('igMediaType');
+  if (mt) mt.value = ['carousel', 'reels'].includes(p.media_type) ? p.media_type : 'feed';
+  igOnMediaTypeChange();
+  igRenderCarouselSlides();
+  if (p.media_type === 'reels' && p.video_url) {
+    document.getElementById('igPreviewImg').innerHTML = `<video src="${esc(p.video_url)}" controls playsinline style="width:100%;height:100%;object-fit:cover"></video>`;
+    const vi = document.getElementById('igVideoInfo');
+    if (vi) vi.innerHTML = `Vídeo carregado · <a href="${esc(p.video_url)}" target="_blank" rel="noopener" style="color:var(--cyan)">abrir URL</a>`;
+  } else if (p.media_type === 'carousel' && igCarouselSlides[0]?.imagem_url) {
+    document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(igCarouselSlides[0].imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+  } else if (p.imagem_url) {
     document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(p.imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+  } else {
+    document.getElementById('igPreviewImg').innerHTML = '<span style="color:var(--txt3);font-size:.8rem">Sem imagem</span>';
   }
   igAtualizarPreviewLocal();
+  igAgendarAvaliacaoLegenda();
+  igRenderPostMetrics(p);
   document.getElementById('igEditorCard').style.display = '';
   document.getElementById('igEditorPlaceholder').style.display = 'none';
+}
+
+function igFmtN(n) {
+  if (n === null || n === undefined || n === '') return '—';
+  return Number(n).toLocaleString('pt-BR');
+}
+
+function igMetricsTiles(metrics, compact) {
+  const items = [
+    { k: 'reach', lbl: 'Alcance', v: metrics?.reach ?? metrics?.ig_reach },
+    { k: 'views', lbl: 'Views', v: metrics?.views ?? metrics?.ig_views },
+    { k: 'saves', lbl: 'Saves', v: metrics?.saves ?? metrics?.ig_saves },
+    { k: 'likes', lbl: 'Curtidas', v: metrics?.likes ?? metrics?.ig_likes },
+    { k: 'comments', lbl: 'Coment.', v: metrics?.comments ?? metrics?.ig_comments },
+  ];
+  if (!compact) {
+    items.push({ k: 'shares', lbl: 'Partilhas', v: metrics?.shares ?? metrics?.ig_shares });
+  }
+  return items.map((m) => `
+    <div class="ig-metric-tile">
+      <span class="ig-metric-val">${igFmtN(m.v)}</span>
+      <span class="ig-metric-lbl">${m.lbl}</span>
+    </div>
+  `).join('');
+}
+
+function igRenderPostMetrics(post) {
+  const box = document.getElementById('igPostMetricsBox');
+  const grid = document.getElementById('igPostMetricsGrid');
+  const meta = document.getElementById('igPostInsightsMeta');
+  if (!box || !grid) return;
+  if (!post || post.estado !== 'publicado') {
+    box.style.display = 'none';
+    return;
+  }
+  box.style.display = '';
+  grid.innerHTML = igMetricsTiles(post, true);
+  if (meta) {
+    if (post.insights_at) {
+      meta.textContent = 'Atualizado em ' + String(post.insights_at).slice(0, 16).replace('T', ' ');
+    } else if (post.insights_erro) {
+      meta.innerHTML = '<span style="color:#f88">' + esc(post.insights_erro) + '</span> — reconecte Meta com permissão insights ou tente de novo.';
+    } else {
+      meta.textContent = 'Ainda sem dados da Meta (pode levar algumas horas após publicar).';
+    }
+  }
+}
+
+async function igLoadHorarioHint() {
+  const el = document.getElementById('igHorarioHint');
+  if (!el) return;
+  const d = await api('ig_insights_sugerir_horario');
+  if (d.mensagem) el.textContent = d.mensagem;
+}
+
+async function igAplicarHorarioSugerido() {
+  const d = await api('ig_insights_sugerir_horario');
+  const msg = document.getElementById('igHorarioMsg');
+  if (d.error) return toast(d.error, 'err');
+  if (!d.sugestao_datetime) {
+    if (msg) msg.textContent = d.mensagem || '';
+    return toast(d.mensagem || 'Sem dados de horário', 'warn');
+  }
+  const loc = new Date(d.sugestao_datetime.replace(' ', 'T'));
+  if (!isNaN(loc)) {
+    const pad = (n) => String(n).padStart(2, '0');
+    document.getElementById('igPublishAt').value =
+      `${loc.getFullYear()}-${pad(loc.getMonth() + 1)}-${pad(loc.getDate())}T${pad(loc.getHours())}:${pad(loc.getMinutes())}`;
+  }
+  if (msg) msg.textContent = d.mensagem || '';
+  toast('Horário sugerido aplicado', 'ok');
+}
+
+async function igGerarPautaMetricas() {
+  let id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) {
+    await igSalvarRascunho();
+    id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  }
+  if (!id) return toast('Crie um rascunho primeiro', 'err');
+  const tom = document.getElementById('igBriefingTom')?.value || '';
+  const r = await post('ig_ia_pauta_metricas', { briefing_tom: tom });
+  if (r.error) return toast(r.error, 'err');
+  if (r.briefing) document.getElementById('igBriefing').value = r.briefing;
+  toast('Pauta gerada com base nos melhores posts — use Gerar sugestões', 'ok');
+}
+
+async function igOnMediaTypeChange() {
+  const tipo = document.getElementById('igMediaType')?.value || 'feed';
+  const feed = document.getElementById('igFeedUpload');
+  const car = document.getElementById('igCarouselUpload');
+  const reels = document.getElementById('igReelsUpload');
+  if (feed) feed.style.display = (tipo === 'feed') ? '' : 'none';
+  if (car) car.style.display = tipo === 'carousel' ? '' : 'none';
+  if (reels) reels.style.display = tipo === 'reels' ? '' : 'none';
+  let id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) {
+    await igSalvarRascunho();
+    id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  }
+  if (id) await post('ig_post_set_media_type', { post_id: id, media_type: tipo });
+}
+
+function igRenderCarouselSlides() {
+  const box = document.getElementById('igCarouselSlides');
+  if (!box) return;
+  if (!igCarouselSlides.length) {
+    box.innerHTML = '<span style="font-size:.7rem;color:var(--txt3)">Nenhum slide</span>';
+    return;
+  }
+  box.innerHTML = igCarouselSlides.map((s, i) => `
+    <div style="position:relative;width:56px;height:56px;border-radius:6px;overflow:hidden;border:1px solid var(--rim)">
+      <img src="${esc(s.imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">
+      <button type="button" onclick="igRemoveSlide(${s.id})" style="position:absolute;top:2px;right:2px;width:18px;height:18px;border:none;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:.65rem;cursor:pointer">×</button>
+      <span style="position:absolute;bottom:2px;left:4px;font-size:.6rem;color:#fff;text-shadow:0 0 3px #000">${i + 1}</span>
+    </div>
+  `).join('');
+}
+
+async function igUploadSlide() {
+  let id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) {
+    await igSalvarRascunho();
+    id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  }
+  if (!id) return toast('Salve o rascunho primeiro', 'err');
+  const file = document.getElementById('igCarouselFile')?.files?.[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('post_id', String(id));
+  fd.append('imagem', file);
+  const r = await postMultipart('ig_post_upload_slide', fd);
+  if (r.error) return toast(r.error, 'err');
+  igCarouselSlides = r.slides || [];
+  igRenderCarouselSlides();
+  if (igCarouselSlides[0]?.imagem_url) {
+    document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(igCarouselSlides[0].imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+  }
+  document.getElementById('igCarouselFile').value = '';
+  toast(`Slide ${r.count || igCarouselSlides.length} adicionado`, 'ok');
+  igLoadPosts();
+}
+
+async function igUploadVideo() {
+  let id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) {
+    await igSalvarRascunho();
+    id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  }
+  if (!id) return toast('Salve o rascunho primeiro', 'err');
+  const file = document.getElementById('igVideoFile')?.files?.[0];
+  if (!file) return;
+  const fd = new FormData();
+  fd.append('post_id', String(id));
+  fd.append('video', file);
+  toast('A enviar vídeo… pode demorar em ficheiros grandes', 'ok');
+  const r = await postMultipart('ig_post_upload_video', fd);
+  if (r.error) return toast(r.error, 'err');
+  if (r.video_url) {
+    document.getElementById('igPreviewImg').innerHTML = `<video src="${esc(r.video_url)}" controls playsinline style="width:100%;height:100%;object-fit:cover"></video>`;
+    const vi = document.getElementById('igVideoInfo');
+    if (vi) vi.innerHTML = `Vídeo pronto (${(file.size / 1024 / 1024).toFixed(1)} MB) · <a href="${esc(r.video_url)}" target="_blank" rel="noopener" style="color:var(--cyan)">URL pública</a>`;
+  }
+  document.getElementById('igVideoFile').value = '';
+  toast('Vídeo enviado', 'ok');
+  igLoadPosts();
+}
+
+async function igRemoveSlide(slideId) {
+  const postId = parseInt(document.getElementById('igPostId').value, 10);
+  const r = await post('ig_post_remove_slide', { post_id: postId, slide_id: slideId });
+  if (r.error) return toast(r.error, 'err');
+  igCarouselSlides = r.slides || [];
+  igRenderCarouselSlides();
+  igLoadPosts();
+}
+
+async function igLoadResumo() {
+  const card = document.getElementById('igInsightsCard');
+  const grid = document.getElementById('igMetricsGrid');
+  const sub = document.getElementById('igInsightsSub');
+  const melhor = document.getElementById('igMelhorPost');
+  if (!card || !grid) return;
+  const d = await api('ig_insights_resumo');
+  if (d.error) {
+    card.style.display = 'none';
+    return;
+  }
+  const r = d.resumo || {};
+  if ((r.posts_publicados || 0) === 0) {
+    card.style.display = 'none';
+    return;
+  }
+  card.style.display = '';
+  if (sub) {
+    sub.textContent = `${r.posts_com_metricas || 0} de ${r.posts_publicados || 0} posts com métricas · média alcance ${igFmtN(r.media_reach)}`;
+  }
+  grid.innerHTML = `
+    ${igMetricsTiles({ reach: r.reach_total, views: r.views_total, saves: r.saves_total, likes: r.likes_total, comments: r.comments_total, shares: null })}
+  `;
+  if (melhor && r.melhor_post) {
+    melhor.style.display = '';
+    const mp = r.melhor_post;
+    const link = mp.permalink
+      ? `<a href="${esc(mp.permalink)}" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">Ver post ↗</a>`
+      : '';
+    melhor.innerHTML = `Melhor alcance: <strong>${igFmtN(mp.ig_reach)}</strong> · ${esc(mp.titulo)} ${link}`;
+  } else if (melhor) {
+    melhor.style.display = 'none';
+  }
+}
+
+async function igSyncInsightsPost() {
+  const id = parseInt(document.getElementById('igPostId').value, 10);
+  if (!id) return;
+  const r = await post('ig_insights_sync', { id, force: 1 });
+  if (r.error) return toast(r.error, 'err');
+  toast(r.cached ? 'Métricas em cache (atualizadas há menos de 1 h)' : 'Métricas atualizadas', 'ok');
+  await igAbrirPost(id);
+  igLoadPosts();
+  igLoadResumo();
+}
+
+async function igSyncInsightsAll() {
+  const st = await api('ig_conta_status');
+  if (st.insights_permission === false) {
+    return toast(st.insights_hint || 'Reconecte a Meta com permissão instagram_manage_insights', 'err');
+  }
+  const r = await post('ig_insights_sync', { limit: 20, force: 1 });
+  if (r.error) return toast(r.error, 'err');
+  const msg = r.synced !== undefined
+    ? `Sincronizados: ${r.synced} ok, ${r.failed || 0} falha(s)`
+    : 'Métricas atualizadas';
+  toast(msg, r.failed ? 'warn' : 'ok');
+  if (r.errors?.length) console.warn('ig insights', r.errors);
+  igLoadPosts();
+  igLoadResumo();
+  const id = parseInt(document.getElementById('igPostId').value, 10);
+  if (id) igAbrirPost(id);
 }
 
 function igRenderSugestoes() {
@@ -263,11 +608,60 @@ function igAtualizarPreviewLocal() {
   el.textContent = cap.length > 125 ? cap.slice(0, 122) + '…' : (cap || 'Legenda aparecerá aqui…');
 }
 
+function igRenderScore(data) {
+  const box = document.getElementById('igScoreBox');
+  const val = document.getElementById('igScoreValor');
+  const bar = document.getElementById('igScoreBar');
+  const list = document.getElementById('igScoreDicas');
+  if (!box || !val || !bar || !list) return;
+  if (!data || !document.getElementById('igLegenda')?.value.trim()) {
+    box.style.display = 'none';
+    return;
+  }
+  igLastScore = data;
+  box.style.display = '';
+  const pct = Math.round((data.score / (data.max || 100)) * 100);
+  val.textContent = `${data.score}/${data.max || 100} · ${data.nivel === 'bom' ? 'Bom' : data.nivel === 'regular' ? 'Regular' : 'Fraco'}`;
+  const cor = data.nivel === 'bom' ? 'var(--green)' : data.nivel === 'regular' ? 'var(--amber)' : '#f88';
+  bar.style.width = pct + '%';
+  bar.style.background = cor;
+  val.style.color = cor;
+  list.innerHTML = (data.dicas || []).map((d) => `<li>${esc(d)}</li>`).join('') || '<li style="list-style:none;margin-left:-1rem;color:var(--green)">Legenda pronta para aprovar.</li>';
+}
+
+function igAgendarAvaliacaoLegenda() {
+  clearTimeout(igScoreTimer);
+  igScoreTimer = setTimeout(igAvaliarLegenda, 450);
+}
+
+async function igAvaliarLegenda() {
+  const leg = document.getElementById('igLegenda')?.value.trim() || '';
+  if (!leg) {
+    igRenderScore(null);
+    return;
+  }
+  const r = await post('ig_post_avaliar_legenda', {
+    legenda: leg,
+    hashtags: document.getElementById('igHashtags')?.value.trim() || '',
+  });
+  if (r.error) return;
+  igRenderScore(r);
+}
+
+async function igConfirmarSeScoreBaixo(acaoLabel) {
+  await igAvaliarLegenda();
+  if (igLastScore.score >= 55) return true;
+  return confirm(
+    `A legenda está com pontuação ${igLastScore.score}/100 (${igLastScore.nivel}).\n`
+    + `Recomendamos melhorar antes de ${acaoLabel}.\n\nContinuar mesmo assim?`
+  );
+}
+
 async function igSalvarRascunho() {
   const id = parseInt(document.getElementById('igPostId').value, 10) || 0;
   const body = {
     id,
-    briefing: document.getElementById('igBriefing').value.trim(),
+    ...igBriefingPayload(),
     legenda: document.getElementById('igLegenda').value.trim(),
     hashtags: document.getElementById('igHashtags').value.trim(),
   };
@@ -285,8 +679,7 @@ async function igGerarSugestoes() {
     id = parseInt(document.getElementById('igPostId').value, 10) || 0;
   }
   if (!id) return;
-  const briefing = document.getElementById('igBriefing').value.trim();
-  const r = await post('ig_post_gerar_sugestoes', { id, briefing });
+  const r = await post('ig_post_gerar_sugestoes', { id, ...igBriefingPayload() });
   if (r.error) return toast(r.error, 'err');
   toast('Sugestões geradas', 'ok');
   igSugestoesCache = (r.sugestoes || []).map((s, i) => ({ id: 0, ordem: i + 1, ...s }));
@@ -326,6 +719,7 @@ async function igAprovar() {
   const id = parseInt(document.getElementById('igPostId').value, 10);
   if (!id) return toast('Salve o post primeiro', 'err');
   if (!(await igSalvarSeEditavel())) return;
+  if (!(await igConfirmarSeScoreBaixo('aprovar'))) return;
   const publishAt = document.getElementById('igPublishAt').value;
   const body = { id };
   if (publishAt) body.publish_at = publishAt.replace('T', ' ') + ':00';
@@ -345,7 +739,11 @@ async function igRejeitar() {
   igLoadPosts();
 }
 
-async function igPollPublicacao(id, maxSec = 360) {
+async function igPollPublicacao(id, maxSec) {
+  if (maxSec === undefined) {
+    const mt = document.getElementById('igMediaType')?.value || 'feed';
+    maxSec = mt === 'reels' ? 720 : 360;
+  }
   const start = Date.now();
   while ((Date.now() - start) / 1000 < maxSec) {
     await new Promise((r) => setTimeout(r, 4000));
@@ -372,7 +770,9 @@ async function igPublicarAgora() {
   if (!id) return toast('Salve o post primeiro', 'err');
   if (!confirm('Publicar agora no Instagram? Esta ação não pode ser desfeita.')) return;
   if (!(await igSalvarSeEditavel())) return;
-  igSetPublishing(true, 'A publicar no Instagram…');
+  if (!(await igConfirmarSeScoreBaixo('publicar'))) return;
+  const isReels = document.getElementById('igMediaType')?.value === 'reels';
+  igSetPublishing(true, isReels ? 'A publicar Reels… a Meta pode levar vários minutos' : 'A publicar no Instagram…');
   try {
     const r = await post('ig_post_publicar_agora', { id });
     if (r.error) {

@@ -22,6 +22,7 @@ return [
         'ig_post_publicar_agora',
         'ig_post_cancelar',
         'ig_post_retry',
+        'ig_post_excluir',
         'ig_insights_resumo',
         'ig_insights_sync',
         'ig_insights_sugerir_horario',

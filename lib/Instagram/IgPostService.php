@@ -452,4 +452,45 @@ class IgPostService
 
         return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN));
     }
+
+    /** Remove post e ficheiros locais (não publicados). */
+    public static function excluirPost(int $id): array
+    {
+        $post = self::getPost($id);
+        if (! $post) {
+            return ['error' => 'Post não encontrado'];
+        }
+        if (in_array($post['estado'], ['publicado', 'publicando'], true)) {
+            return ['error' => 'Posts publicados ou em publicação não podem ser excluídos'];
+        }
+
+        $dir = self::pubIgDir();
+        $unlink = static function (?string $rel) use ($dir): void {
+            if ($rel === null || $rel === '') {
+                return;
+            }
+            $path = $dir . '/' . basename($rel);
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        };
+
+        $unlink($post['imagem_path'] ?? null);
+        $unlink($post['video_path'] ?? null);
+        if (IgPostMedia::schemaReady()) {
+            foreach (IgPostMedia::listForPost($id) as $slide) {
+                $unlink($slide['imagem_path'] ?? null);
+            }
+        }
+
+        $pdo = db();
+        $pdo->prepare('DELETE FROM ig_post_sugestoes WHERE post_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM ig_post_log WHERE post_id = ?')->execute([$id]);
+        if (IgPostMedia::schemaReady()) {
+            $pdo->prepare('DELETE FROM ig_post_media WHERE post_id = ?')->execute([$id]);
+        }
+        $pdo->prepare('DELETE FROM ig_posts WHERE id = ?')->execute([$id]);
+
+        return ['ok' => true];
+    }
 }

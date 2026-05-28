@@ -243,6 +243,7 @@ function igNovoPost() {
   document.getElementById('igHashtags').value = '';
   igRenderScore(null);
   igRenderPostMetrics(null);
+  igAtualizarBotoesPost(null);
   igCarouselSlides = [];
   if (document.getElementById('igMediaType')) document.getElementById('igMediaType').value = 'feed';
   igOnMediaTypeChange();
@@ -256,7 +257,8 @@ function igNovoPost() {
   document.getElementById('igEditorEstado').textContent = 'Rascunho';
   const pubBox = document.getElementById('igPublicadoBox');
   if (pubBox) pubBox.style.display = 'none';
-  document.getElementById('igPreviewImg').innerHTML = '<span style="color:var(--txt3);font-size:.8rem">Sem imagem</span>';
+  igSyncPreviewLayout('feed');
+  document.getElementById('igPreviewImg').innerHTML = '<span class="ig-preview-placeholder">Sem imagem</span>';
   document.getElementById('igPreviewCaption').textContent = 'Legenda aparecerá aqui…';
   document.getElementById('igEditorCard').style.display = '';
   document.getElementById('igEditorPlaceholder').style.display = 'none';
@@ -321,6 +323,7 @@ async function igAbrirPost(id) {
   igCarouselSlides = p.carousel_slides || [];
   const mt = document.getElementById('igMediaType');
   if (mt) mt.value = ['carousel', 'reels'].includes(p.media_type) ? p.media_type : 'feed';
+  igSyncPreviewLayout(p.media_type);
   igOnMediaTypeChange();
   igRenderCarouselSlides();
   if (p.media_type === 'reels' && p.video_url) {
@@ -332,11 +335,12 @@ async function igAbrirPost(id) {
   } else if (p.imagem_url) {
     document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(p.imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
   } else {
-    document.getElementById('igPreviewImg').innerHTML = '<span style="color:var(--txt3);font-size:.8rem">Sem imagem</span>';
+    document.getElementById('igPreviewImg').innerHTML = '<span class="ig-preview-placeholder">Sem imagem</span>';
   }
   igAtualizarPreviewLocal();
   igAgendarAvaliacaoLegenda();
   igRenderPostMetrics(p);
+  igAtualizarBotoesPost(p);
   document.getElementById('igEditorCard').style.display = '';
   document.getElementById('igEditorPlaceholder').style.display = 'none';
 }
@@ -346,23 +350,59 @@ function igFmtN(n) {
   return Number(n).toLocaleString('pt-BR');
 }
 
-function igMetricsTiles(metrics, compact) {
-  const items = [
-    { k: 'reach', lbl: 'Alcance', v: metrics?.reach ?? metrics?.ig_reach },
-    { k: 'views', lbl: 'Views', v: metrics?.views ?? metrics?.ig_views },
-    { k: 'saves', lbl: 'Saves', v: metrics?.saves ?? metrics?.ig_saves },
-    { k: 'likes', lbl: 'Curtidas', v: metrics?.likes ?? metrics?.ig_likes },
-    { k: 'comments', lbl: 'Coment.', v: metrics?.comments ?? metrics?.ig_comments },
-  ];
-  if (!compact) {
-    items.push({ k: 'shares', lbl: 'Partilhas', v: metrics?.shares ?? metrics?.ig_shares });
+const IG_METRIC_DEFS = [
+  { k: 'reach', lbl: 'Alcance', icon: '◎', field: ['reach', 'ig_reach'] },
+  { k: 'views', lbl: 'Views', icon: '▶', field: ['views', 'ig_views'] },
+  { k: 'saves', lbl: 'Saves', icon: '◇', field: ['saves', 'ig_saves'] },
+  { k: 'likes', lbl: 'Curtidas', icon: '♥', field: ['likes', 'ig_likes'] },
+  { k: 'comments', lbl: 'Coment.', icon: '◻', field: ['comments', 'ig_comments'] },
+  { k: 'shares', lbl: 'Partilhas', icon: '↗', field: ['shares', 'ig_shares'], resumoOnly: true },
+];
+
+function igMetricValue(metrics, fields) {
+  for (const f of fields) {
+    if (metrics && metrics[f] !== null && metrics[f] !== undefined && metrics[f] !== '') {
+      return metrics[f];
+    }
   }
-  return items.map((m) => `
-    <div class="ig-metric-tile">
-      <span class="ig-metric-val">${igFmtN(m.v)}</span>
+  return null;
+}
+
+function igMetricsTiles(metrics, postPanel) {
+  const items = IG_METRIC_DEFS.filter((m) => !m.resumoOnly || !postPanel);
+  return items.map((m) => {
+    const v = igMetricValue(metrics, m.field);
+    return `
+    <div class="ig-metric-tile ig-metric-tile--${m.k}" title="${m.lbl}">
+      <span class="ig-metric-icon" aria-hidden="true">${m.icon}</span>
+      <span class="ig-metric-val">${igFmtN(v)}</span>
       <span class="ig-metric-lbl">${m.lbl}</span>
     </div>
-  `).join('');
+  `;
+  }).join('');
+}
+
+function igPodeExcluirPost(post) {
+  const estado = post?.estado || igPostEstadoAtual();
+  const id = parseInt(post?.id ?? document.getElementById('igPostId')?.value, 10) || 0;
+  return id > 0 && estado !== 'publicado' && estado !== 'publicando';
+}
+
+function igAtualizarBotoesPost(post) {
+  const btnDel = document.getElementById('igBtnExcluir');
+  if (btnDel) btnDel.style.display = igPodeExcluirPost(post) ? '' : 'none';
+}
+
+async function igExcluirPost() {
+  const id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) return;
+  const titulo = (document.getElementById('igBriefing')?.value || document.getElementById('igLegenda')?.value || '').slice(0, 50);
+  if (!confirm(`Excluir o post #${id}${titulo ? ` (“${titulo}…”)` : ''}? Esta ação não pode ser desfeita.`)) return;
+  const r = await post('ig_post_excluir', { id });
+  if (r.error) return toast(r.error, 'err');
+  toast('Post excluído', 'ok');
+  igFecharEditor();
+  igLoadPosts();
 }
 
 function igRenderPostMetrics(post) {
@@ -372,10 +412,12 @@ function igRenderPostMetrics(post) {
   if (!box || !grid) return;
   if (!post || post.estado !== 'publicado') {
     box.style.display = 'none';
+    igAtualizarBotoesPost(post);
     return;
   }
   box.style.display = '';
   grid.innerHTML = igMetricsTiles(post, true);
+  igAtualizarBotoesPost(post);
   if (meta) {
     if (post.insights_at) {
       meta.textContent = 'Atualizado em ' + String(post.insights_at).slice(0, 16).replace('T', ' ');
@@ -426,8 +468,15 @@ async function igGerarPautaMetricas() {
   toast('Pauta gerada com base nos melhores posts — use Gerar sugestões', 'ok');
 }
 
+function igSyncPreviewLayout(tipo) {
+  const t = tipo || document.getElementById('igMediaType')?.value || 'feed';
+  const prev = document.getElementById('igPreviewFeed');
+  if (prev) prev.classList.toggle('ig-preview-feed--reels', t === 'reels');
+}
+
 async function igOnMediaTypeChange() {
   const tipo = document.getElementById('igMediaType')?.value || 'feed';
+  igSyncPreviewLayout(tipo);
   const feed = document.getElementById('igFeedUpload');
   const car = document.getElementById('igCarouselUpload');
   const reels = document.getElementById('igReelsUpload');

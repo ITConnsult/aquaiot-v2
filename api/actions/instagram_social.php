@@ -1134,3 +1134,18 @@ if ($action === 'ig_post_retry') {
     db()->prepare("UPDATE ig_posts SET estado='aprovado', erro_msg=NULL WHERE id=?")->execute([$id]);
     ig_dispatch_publicar($id, $user, 'ig_post_retry');
 }
+
+if ($action === 'ig_post_excluir') {
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $id = (int) ($input['id'] ?? $input['post_id'] ?? 0);
+    if ($id <= 0) {
+        json_out(['error' => 'id obrigatório'], 400);
+    }
+    $r = IgPostService::excluirPost($id);
+    if (! empty($r['error'])) {
+        json_out(['error' => $r['error']], 400);
+    }
+    audit_log($user, 'ig_post_excluir', 'ig_post', (string) $id);
+    json_out(['ok' => true]);
+}

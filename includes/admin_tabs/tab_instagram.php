@@ -72,8 +72,8 @@
         <button class="btn btn-secondary btn-sm" type="button" onclick="igFecharEditor()">Fechar</button>
       </div>
 
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
-        <div>
+      <div class="ig-editor-layout">
+        <div class="ig-editor-main">
           <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Ideia pronta (opcional)</label>
           <select id="igIdeiaPronta" class="ig-field-select ig-field-select--mb" onchange="igAplicarIdeiaPronta()">
             <option value="">— Escolher tema da biblioteca —</option>
@@ -135,10 +135,11 @@
             <ul id="igScoreDicas" style="margin:.45rem 0 0;padding-left:1.1rem;font-size:.68rem;color:var(--txt3);line-height:1.45"></ul>
           </div>
 
-          <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem">
+          <div class="ig-editor-actions">
             <button class="btn btn-secondary btn-sm" type="button" onclick="igSalvarRascunho()">💾 Salvar rascunho</button>
             <button class="btn btn-success btn-sm ig-publish-action" type="button" id="igBtnAprovar" onclick="igAprovar()">✅ Aprovar / agendar</button>
             <button class="btn btn-danger btn-sm ig-publish-action" type="button" id="igBtnRejeitar" onclick="igRejeitar()">✕ Rejeitar</button>
+            <button class="btn btn-danger btn-sm" type="button" id="igBtnExcluir" style="display:none" onclick="igExcluirPost()">🗑 Excluir post</button>
           </div>
           <div style="margin-top:.65rem">
             <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Publicar em (opcional — vazio = fila imediata após aprovar)</label>
@@ -154,51 +155,57 @@
           </div>
           <div id="igErroBox" style="display:none;margin-top:.65rem;padding:.55rem .75rem;background:rgba(255,80,80,.08);border:1px solid rgba(255,80,80,.25);border-radius:8px;font-size:.78rem;color:#f88"></div>
 
-          <div id="igPostMetricsBox" style="display:none;margin-top:.85rem;padding:.65rem .75rem;border:1px solid var(--rim);border-radius:8px;background:rgba(0,180,255,.04)">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.5rem">
-              <span style="font-size:.72rem;font-weight:700;color:var(--cyan)">Métricas deste post</span>
+          <div id="igPostMetricsBox" class="ig-post-metrics-panel" style="display:none">
+            <div class="ig-post-metrics-panel__head">
+              <span class="ig-post-metrics-panel__title">Métricas deste post</span>
               <button class="btn btn-secondary btn-sm" type="button" onclick="igSyncInsightsPost()">↻ Atualizar</button>
             </div>
-            <div class="ig-metrics-grid ig-metrics-grid--compact" id="igPostMetricsGrid"></div>
-            <div id="igPostInsightsMeta" style="font-size:.65rem;color:var(--txt3);margin-top:.4rem"></div>
+            <div class="ig-metrics-grid ig-metrics-grid--post" id="igPostMetricsGrid"></div>
+            <div id="igPostInsightsMeta" class="ig-post-metrics-panel__meta"></div>
           </div>
         </div>
 
-        <div>
-          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Formato</label>
-          <select id="igMediaType" class="ig-field-select ig-field-select--sm" onchange="igOnMediaTypeChange()" style="margin-bottom:.55rem">
-            <option value="feed">Feed — 1 imagem</option>
-            <option value="carousel">Carrossel — 2 a 10 imagens</option>
-            <option value="reels">Reels — vídeo MP4</option>
-          </select>
-          <div id="igFeedUpload">
-            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Imagem do feed</label>
-            <input type="file" id="igImagemFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadImagem()" style="margin-bottom:.5rem">
-          </div>
-          <div id="igCarouselUpload" style="display:none">
-            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Slides do carrossel</label>
-            <input type="file" id="igCarouselFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadSlide()" style="margin-bottom:.5rem">
-            <div id="igCarouselSlides" style="display:flex;flex-wrap:wrap;gap:.4rem;margin-bottom:.5rem"></div>
-            <div style="font-size:.65rem;color:var(--txt3)">Mínimo 2 imagens · ordem = ordem de upload</div>
-          </div>
-          <div id="igReelsUpload" style="display:none">
-            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Vídeo do Reels</label>
-            <input type="file" id="igVideoFile" class="ig-field-file" accept="video/mp4,video/quicktime,.mp4,.mov" onchange="igUploadVideo()" style="margin-bottom:.5rem">
-            <div id="igVideoInfo" style="font-size:.65rem;color:var(--txt3);line-height:1.45">
-              MP4 ou MOV · 9:16 · 5–90 s · máx. 100 MB · URL pública em pub/ig/
+        <aside class="ig-editor-aside" aria-label="Mídia e pré-visualização">
+          <div class="ig-editor-media">
+            <div class="ig-editor-media__title">Mídia</div>
+            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Formato</label>
+            <select id="igMediaType" class="ig-field-select ig-field-select--sm" onchange="igOnMediaTypeChange()" style="margin-bottom:.55rem">
+              <option value="feed">Feed — 1 imagem</option>
+              <option value="carousel">Carrossel — 2 a 10 imagens</option>
+              <option value="reels">Reels — vídeo MP4</option>
+            </select>
+            <div id="igFeedUpload">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Imagem do feed</label>
+              <input type="file" id="igImagemFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadImagem()">
+            </div>
+            <div id="igCarouselUpload" style="display:none">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Slides do carrossel</label>
+              <input type="file" id="igCarouselFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadSlide()">
+              <div id="igCarouselSlides" class="ig-carousel-slides"></div>
+              <div style="font-size:.65rem;color:var(--txt3);margin-top:.35rem">Mínimo 2 imagens · ordem = ordem de upload</div>
+            </div>
+            <div id="igReelsUpload" style="display:none">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Vídeo do Reels</label>
+              <input type="file" id="igVideoFile" class="ig-field-file" accept="video/mp4,video/quicktime,.mp4,.mov" onchange="igUploadVideo()">
+              <div id="igVideoInfo" style="font-size:.65rem;color:var(--txt3);margin-top:.35rem;line-height:1.45">
+                MP4 ou MOV · 9:16 · 5–90 s · máx. 100 MB
+              </div>
             </div>
           </div>
-          <div id="igPreviewFeed" class="ig-preview-feed">
-            <div class="ig-preview-header">
-              <span class="ig-preview-avatar"></span>
-              <span class="ig-preview-user">aquaiot</span>
+          <div class="ig-preview-wrap">
+            <div class="ig-preview-wrap__label">Pré-visualização</div>
+            <div id="igPreviewFeed" class="ig-preview-feed">
+              <div class="ig-preview-header">
+                <span class="ig-preview-avatar"></span>
+                <span class="ig-preview-user">aquaiot</span>
+              </div>
+              <div id="igPreviewImg" class="ig-preview-img">
+                <span class="ig-preview-placeholder">Sem imagem</span>
+              </div>
+              <div id="igPreviewCaption" class="ig-preview-caption">Legenda aparecerá aqui…</div>
             </div>
-            <div id="igPreviewImg" class="ig-preview-img">
-              <span style="color:var(--txt3);font-size:.8rem">Sem imagem</span>
-            </div>
-            <div id="igPreviewCaption" class="ig-preview-caption">Legenda aparecerá aqui…</div>
           </div>
-        </div>
+        </aside>
       </div>
     </div>
 

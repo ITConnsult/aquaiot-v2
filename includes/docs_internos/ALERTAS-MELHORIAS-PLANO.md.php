@@ -1,3 +1,4 @@
+<?php defined('AQ_DOC_INTERNO') || (http_response_code(404) && exit); ?>
 # Plano de melhorias — alertas, cron e push
 
 Documento vivo para evolução do pipeline sensível (níveis, WAN, dados parados, push). Itens concluídos ficam marcados; novos entram no fim.

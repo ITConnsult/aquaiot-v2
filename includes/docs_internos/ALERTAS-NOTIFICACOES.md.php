@@ -1,3 +1,4 @@
+<?php defined('AQ_DOC_INTERNO') || (http_response_code(404) && exit); ?>
 # Alertas e notificações (AquaIOT v2)
 
 Documento de referência: **onde as notificações nascem**, **catálogo oficial de tipos** e **regra de níveis “abaixo do mínimo”** (push + WhatsApp).

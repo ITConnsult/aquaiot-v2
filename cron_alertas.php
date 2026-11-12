@@ -15,7 +15,7 @@
  * uma execução demorar mais de 5 minutos (ver plano B2.1). Libertação em `finally`.
  *
  * Token Monitron: `monitron_token_cli()` (aq_config, sem die no CLI). Plano de evolução:
- * `docs/ALERTAS-MELHORIAS-PLANO.md`.
+ * `includes/docs_internos/ALERTAS-MELHORIAS-PLANO.md.php` (via doc_interno.php).
  *
  * Debug Web Push (log): definir no `.env` ou na linha do cron, p.ex.
  *   AQ_DEBUG_PUSH_SISTEMAS=431

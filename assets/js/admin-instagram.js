@@ -33,6 +33,56 @@ const IG_IDEIAS_BRIEFING = [
   { label: 'Bastidor instalação', texto: 'Bastidor: o que acontece numa instalação de medidores (sem expor cliente real).' },
   { label: 'Checklist mensal síndico', texto: 'Checklist mensal do síndico para a rede hidráulica do condomínio.' },
   { label: 'Visibilidade do consumo', texto: 'Antes e depois da visibilidade de consumo por unidade (dados ilustrativos, sem nomes).' },
+
+  // Individualização para quem gere vários condomínios. Além do texto, ajustam público, tom e CTA.
+  {
+    grupo: 'Individualização — administradoras e síndicos profissionais',
+    label: 'Rateio de água sem planilha',
+    texto: 'Para administradoras: como a individualização acaba com a leitura manual de hidrômetros e a planilha de rateio todo mês. O extrato por apartamento sai pronto (água, esgoto e rateio da área comum) e a IA lê a conta da concessionária. Foque no tempo que a equipe ganha. Sem citar preços.',
+    publico: 'Administradoras de condomínios e síndicos profissionais',
+    tom: 'profissional',
+    cta: 'Convide a visitar o link na bio para demonstração',
+  },
+  {
+    grupo: 'Individualização — administradoras e síndicos profissionais',
+    label: 'Fim da briga da conta de água',
+    texto: 'Para síndicos profissionais: como a medição individual acaba com a discussão de “quem gasta mais” em assembleia. Cada morador vê o próprio consumo no app e pode contestar pelo app, com histórico registrado. Menos atrito para quem cuida de vários prédios.',
+    publico: 'Administradoras de condomínios e síndicos profissionais',
+    tom: 'storytelling',
+    cta: 'Peça para comentar uma palavra-chave para engajamento',
+  },
+  {
+    grupo: 'Individualização — administradoras e síndicos profissionais',
+    label: 'Um painel para todos os condomínios',
+    texto: 'Para quem administra vários condomínios: um só login com todos os prédios da carteira, extrato por apartamento em PDF, relatórios em Excel e arquivo CSV pronto para importar no sistema de boleto. Formato carrossel, um recurso por slide.',
+    publico: 'Administradoras de condomínios e síndicos profissionais',
+    tom: 'didatico',
+    cta: 'Convide a visitar o link na bio para demonstração',
+  },
+  {
+    grupo: 'Individualização — administradoras e síndicos profissionais',
+    label: 'Diferencial para captar condomínios',
+    texto: 'Para administradoras: individualização com telemetria (vazamento, reservatórios e bombas monitorados 24h) como diferencial para captar e manter condomínios na carteira. O síndico liga menos com emergência. Tom consultivo, sem parecer anúncio.',
+    publico: 'Administradoras de condomínios e síndicos profissionais',
+    tom: 'profissional',
+    cta: 'Convide a chamar no WhatsApp para conhecer a parceria',
+  },
+  {
+    grupo: 'Individualização — administradoras e síndicos profissionais',
+    label: 'Parceria com comissão recorrente',
+    texto: 'Convite para administradoras e síndicos profissionais conhecerem a parceria AquaIOT: indicação com comissão recorrente enquanto o condomínio for cliente, sem custo de operação; instalação, suporte e atendimento ao morador ficam com a equipe AquaIOT. Não cite percentuais nem preços.',
+    publico: 'Administradoras de condomínios e síndicos profissionais',
+    tom: 'profissional',
+    cta: 'Convide a chamar no WhatsApp para conhecer a parceria',
+  },
+  {
+    grupo: 'Individualização — administradoras e síndicos profissionais',
+    label: 'Da visita ao primeiro extrato',
+    texto: 'Como é a implantação da individualização num condomínio: visita técnica, proposta aprovada, equipamentos em até 20 dias úteis, instalação com aceite do condomínio e primeiro extrato automático no mês seguinte. A mensalidade só começa no aceite. Didático, formato carrossel.',
+    publico: 'Administradoras de condomínios e síndicos profissionais',
+    tom: 'didatico',
+    cta: 'Peça para salvar o post e enviar ao síndico',
+  },
 ];
 
 let igScoreTimer = null;
@@ -71,11 +121,18 @@ function igBriefingPayload() {
 function igPreencherIdeiasSelect() {
   const sel = document.getElementById('igIdeiaPronta');
   if (!sel || sel.options.length > 1) return;
+  const grupos = {};
   IG_IDEIAS_BRIEFING.forEach((item, i) => {
+    const nome = item.grupo || 'Síndico e moradores';
+    if (!grupos[nome]) {
+      grupos[nome] = document.createElement('optgroup');
+      grupos[nome].label = nome;
+      sel.appendChild(grupos[nome]);
+    }
     const o = document.createElement('option');
     o.value = String(i);
     o.textContent = item.label;
-    sel.appendChild(o);
+    grupos[nome].appendChild(o);
   });
 }
 
@@ -85,6 +142,11 @@ function igAplicarIdeiaPronta() {
   const item = IG_IDEIAS_BRIEFING[parseInt(sel.value, 10)];
   if (!item) return;
   document.getElementById('igBriefing').value = item.texto;
+  // Ideia com público/tom/CTA próprios: ajusta os seletores (só se a opção existir).
+  [['igBriefingPublico', item.publico], ['igBriefingTom', item.tom], ['igBriefingCta', item.cta]].forEach(([id, valor]) => {
+    const el = document.getElementById(id);
+    if (el && valor && Array.from(el.options).some((o) => o.value === valor)) el.value = valor;
+  });
 }
 
 async function igSalvarSeEditavel() {
@@ -230,6 +292,7 @@ async function igLoadPosts() {
 }
 
 function igNovoPost() {
+  igIaImagemReset();
   document.getElementById('igPostId').value = '0';
   igSetPostEstado('rascunho');
   igSetPublishing(false);
@@ -273,6 +336,7 @@ async function igAbrirPost(id) {
   const d = await api('ig_post_get&id=' + id);
   if (d.error) return toast(d.error, 'err');
   const p = d.post;
+  if (String(p.id) !== document.getElementById('igPostId').value) igIaImagemReset();
   document.getElementById('igPostId').value = p.id;
   document.getElementById('igBriefing').value = p.briefing || '';
   if (document.getElementById('igBriefingPublico')) {
@@ -483,6 +547,10 @@ async function igOnMediaTypeChange() {
   if (feed) feed.style.display = (tipo === 'feed') ? '' : 'none';
   if (car) car.style.display = tipo === 'carousel' ? '' : 'none';
   if (reels) reels.style.display = tipo === 'reels' ? '' : 'none';
+  const iaBox = document.getElementById('igIaImagemBox');
+  if (iaBox) iaBox.style.display = tipo === 'reels' ? 'none' : '';
+  const iaSlide = document.getElementById('igIaSlideWrap');
+  if (iaSlide) iaSlide.style.display = tipo === 'carousel' ? '' : 'none';
   let id = parseInt(document.getElementById('igPostId').value, 10) || 0;
   if (!id) {
     await igSalvarRascunho();
@@ -886,4 +954,143 @@ async function postMultipart(action, formData) {
     credentials: 'same-origin',
   });
   return res.json();
+}
+
+// ── Imagem com IA: Claude descreve a cena, Google Gemini gera, sistema aplica a moldura ──
+let igIaGerando = false;
+
+function igIaImagemReset() {
+  const painel = document.getElementById('igIaImagemPainel');
+  if (painel) painel.style.display = 'none';
+  ['igIaPrompt', 'igIaTitulo', 'igIaSlide'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  const cands = document.getElementById('igIaCandidatas');
+  if (cands) cands.innerHTML = '';
+}
+
+function igIaBusy(btnId, on, txtOn) {
+  const b = document.getElementById(btnId);
+  if (!b) return;
+  if (on) {
+    b.dataset.txt = b.textContent;
+    b.textContent = txtOn;
+  } else if (b.dataset.txt) {
+    b.textContent = b.dataset.txt;
+  }
+  b.disabled = !!on;
+}
+
+/** Garante o post salvo (com briefing e legenda atuais) e devolve o id. */
+async function igIaPostId() {
+  let id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) {
+    await igSalvarRascunho();
+    id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  } else if (!(await igSalvarSeEditavel())) {
+    return 0;
+  }
+  return id;
+}
+
+async function igIaImagemAbrir() {
+  const painel = document.getElementById('igIaImagemPainel');
+  if (!painel) return;
+  const aberto = painel.style.display !== 'none';
+  painel.style.display = aberto ? 'none' : '';
+  if (!aberto && !document.getElementById('igIaPrompt').value.trim()) {
+    await igIaImagemPrompt();
+  }
+}
+
+async function igIaImagemPrompt() {
+  const legenda = document.getElementById('igLegenda').value.trim();
+  const briefing = document.getElementById('igBriefing').value.trim();
+  if (!briefing && !legenda) return toast('Escreva o briefing ou a legenda antes de gerar a imagem', 'err');
+  const id = await igIaPostId();
+  if (!id) return toast('Salve o rascunho primeiro', 'err');
+  igIaBusy('igIaPromptBtn', true, 'Escrevendo cena…');
+  const r = await post('ig_ia_imagem_prompt', {
+    post_id: id,
+    briefing,
+    briefing_publico: document.getElementById('igBriefingPublico')?.value || '',
+    legenda,
+    slide: document.getElementById('igMediaType')?.value === 'carousel' ? (document.getElementById('igIaSlide')?.value || '') : '',
+  });
+  igIaBusy('igIaPromptBtn', false);
+  if (r.error) return toast(r.error, 'err');
+  document.getElementById('igIaPrompt').value = r.prompt || '';
+  document.getElementById('igIaTitulo').value = r.titulo || '';
+}
+
+async function igIaImagemGerar() {
+  if (igIaGerando) return;
+  const prompt = document.getElementById('igIaPrompt').value.trim();
+  if (!prompt) return toast('Gere ou escreva a cena primeiro', 'err');
+  const id = await igIaPostId();
+  if (!id) return toast('Salve o rascunho primeiro', 'err');
+  igIaGerando = true;
+  igIaBusy('igIaGerarBtn', true, 'Gerando… (até 30 s)');
+  const box = document.getElementById('igIaCandidatas');
+  const body = {
+    post_id: id,
+    prompt,
+    titulo: document.getElementById('igIaTitulo').value.trim(),
+    moldura: document.getElementById('igIaMoldura').checked,
+  };
+  const slots = [0, 1].map(() => {
+    const el = document.createElement('div');
+    el.className = 'ig-ia-cand';
+    el.style.cssText = 'aspect-ratio:4/5;border:1px solid var(--rim);border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative';
+    el.innerHTML = '<span class="spinner"></span>';
+    box.prepend(el);
+    return el;
+  });
+  let erro = '';
+  await Promise.all(slots.map(async (el) => {
+    const r = await post('ig_ia_imagem_gerar', body);
+    if (r.error || !r.candidata) {
+      erro = r.error || 'Falha ao gerar';
+      el.remove();
+      return;
+    }
+    igIaRenderCandidata(el, r.candidata, r.url);
+  }));
+  igIaGerando = false;
+  igIaBusy('igIaGerarBtn', false);
+  if (erro) toast(erro, 'err');
+}
+
+function igIaRenderCandidata(el, nome, url) {
+  const carrossel = document.getElementById('igMediaType')?.value === 'carousel';
+  el.innerHTML = `
+    <img src="${esc(url)}" alt="Opção gerada por IA" style="width:100%;height:100%;object-fit:cover;cursor:zoom-in" onclick="window.open('${esc(url)}','_blank')">
+    <button type="button" class="btn btn-primary btn-sm" style="position:absolute;left:4px;right:4px;bottom:4px;font-size:.65rem;padding:.25rem"
+      onclick="igIaImagemUsar('${esc(nome)}', this)">${carrossel ? '+ Adicionar ao carrossel' : 'Usar esta'}</button>`;
+}
+
+async function igIaImagemUsar(nome, btn) {
+  const id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) return;
+  const carrossel = document.getElementById('igMediaType')?.value === 'carousel';
+  if (btn) btn.disabled = true;
+  const r = await post('ig_ia_imagem_usar', { post_id: id, candidata: nome, destino: carrossel ? 'slide' : 'feed' });
+  if (r.error) {
+    if (btn) btn.disabled = false;
+    return toast(r.error, 'err');
+  }
+  btn?.closest('.ig-ia-cand')?.remove();
+  if (carrossel) {
+    igCarouselSlides = r.slides || [];
+    igRenderCarouselSlides();
+    if (igCarouselSlides[0]?.imagem_url) {
+      document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(igCarouselSlides[0].imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    }
+    toast(`Slide ${r.count || igCarouselSlides.length} adicionado`, 'ok');
+  } else {
+    document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(r.imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    toast('Imagem aplicada ao post', 'ok');
+  }
+  igLoadPosts();
 }

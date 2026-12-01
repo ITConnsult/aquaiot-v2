@@ -88,6 +88,7 @@
                 <option value="">— Padrão —</option>
                 <option value="Síndicos de condomínios residenciais">Síndicos</option>
                 <option value="Administradoras de condomínios">Administradoras</option>
+                <option value="Administradoras de condomínios e síndicos profissionais">Administradoras e síndicos profissionais</option>
                 <option value="Moradores conscientes e conselho fiscal">Moradores</option>
                 <option value="Engenheiros e gestores de facilities">Facilities / engenharia</option>
               </select>
@@ -109,6 +110,7 @@
             <option value="Peça para comentar uma palavra-chave para engajamento">Comentar palavra-chave</option>
             <option value="Peça para marcar o síndico nos comentários">Marcar o síndico</option>
             <option value="Convide a visitar o link na bio para demonstração">Link na bio / demonstração</option>
+            <option value="Convide a chamar no WhatsApp para conhecer a parceria">WhatsApp / conhecer a parceria</option>
           </select>
           <button class="btn btn-primary btn-sm" type="button" style="margin-top:.5rem" onclick="igGerarSugestoes()">✨ Gerar sugestões com IA</button>
 
@@ -183,6 +185,31 @@
               <input type="file" id="igCarouselFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadSlide()">
               <div id="igCarouselSlides" class="ig-carousel-slides"></div>
               <div style="font-size:.65rem;color:var(--txt3);margin-top:.35rem">Mínimo 2 imagens · ordem = ordem de upload</div>
+            </div>
+            <div id="igIaImagemBox" class="ig-ia-box" style="margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--rim)">
+              <button type="button" class="btn btn-secondary btn-sm" id="igIaImagemBtn" onclick="igIaImagemAbrir()" style="width:100%">🎨 Gerar imagem com IA</button>
+              <div id="igIaImagemPainel" style="display:none;margin-top:.55rem">
+                <div id="igIaSlideWrap" style="display:none">
+                  <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Assunto deste slide (opcional)</label>
+                  <input type="text" id="igIaSlide" maxlength="200" placeholder="Ex.: extrato por apartamento em PDF"
+                    style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.4rem;color:var(--txt);font-size:.75rem;margin-bottom:.45rem">
+                </div>
+                <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Cena (escrita pela IA, pode editar)</label>
+                <textarea id="igIaPrompt" rows="5" maxlength="2000" placeholder="A IA descreve a cena a partir do briefing e da legenda…"
+                  style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.45rem;color:var(--txt);font-size:.72rem;line-height:1.45"></textarea>
+                <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin:.4rem 0 .25rem">Título sobre a imagem</label>
+                <input type="text" id="igIaTitulo" maxlength="60" placeholder="Até 6 palavras"
+                  style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.4rem;color:var(--txt);font-size:.75rem">
+                <label style="display:flex;align-items:center;gap:.35rem;font-size:.7rem;color:var(--txt2);margin:.45rem 0">
+                  <input type="checkbox" id="igIaMoldura" checked> Moldura AquaIOT (título, logo e site)
+                </label>
+                <div style="display:flex;gap:.35rem">
+                  <button type="button" class="btn btn-secondary btn-sm" id="igIaPromptBtn" onclick="igIaImagemPrompt()" style="flex:1">↻ Nova cena</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="igIaGerarBtn" onclick="igIaImagemGerar()" style="flex:1">Gerar 2 opções</button>
+                </div>
+                <div id="igIaCandidatas" style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.55rem"></div>
+                <div style="font-size:.62rem;color:var(--txt3);margin-top:.35rem;line-height:1.4">Google Gemini · cerca de US$ 0,07 por imagem · opções não usadas somem em 1 dia</div>
+              </div>
             </div>
             <div id="igReelsUpload" style="display:none">
               <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Vídeo do Reels</label>

@@ -903,6 +903,84 @@ if ($action === 'ig_post_upload_imagem') {
     json_out(['ok' => true, 'imagem_url' => IgPostService::imagemUrlPublica($rel)]);
 }
 
+// ── Imagem por IA (Claude descreve a cena, Gemini gera, sistema aplica a moldura) ──
+if ($action === 'ig_ia_imagem_prompt' || $action === 'ig_ia_imagem_gerar' || $action === 'ig_ia_imagem_usar') {
+    require_once dirname(__DIR__, 2) . '/lib/Instagram/IgImageAi.php';
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $id   = (int) ($input['post_id'] ?? 0);
+    $post = $id > 0 ? IgPostService::getPost($id) : null;
+    if (! $post || ! in_array($post['estado'], IgPostService::ESTADOS_EDITAVEIS, true)) {
+        json_out(['error' => 'Salve o post (rascunho) antes de gerar a imagem'], 400);
+    }
+
+    if ($action === 'ig_ia_imagem_prompt') {
+        $r = IgImageAi::criarPrompt(
+            trim((string) ($input['briefing'] ?? $post['briefing'] ?? '')),
+            trim((string) ($input['briefing_publico'] ?? $post['briefing_publico'] ?? '')),
+            trim((string) ($input['legenda'] ?? $post['legenda'] ?? '')),
+            isset($input['slide']) ? (string) $input['slide'] : null
+        );
+        json_out($r, $r['ok'] ? 200 : 502);
+    }
+
+    if ($action === 'ig_ia_imagem_gerar') {
+        if (! IgImageAi::configured()) {
+            json_out(['error' => 'GEMINI_API_KEY não configurada no .env'], 400);
+        }
+        $prompt = trim((string) ($input['prompt'] ?? ''));
+        if ($prompt === '' || mb_strlen($prompt) > 2000) {
+            json_out(['error' => 'Descrição da imagem vazia ou longa demais'], 400);
+        }
+        @set_time_limit(120);
+        $g = IgImageAi::gerarImagem($prompt);
+        if (! $g['ok']) {
+            json_out(['error' => $g['error']], 502);
+        }
+        try {
+            $jpeg = IgImageAi::aplicarMarca($g['bytes'], (string) ($input['titulo'] ?? ''), ! empty($input['moldura']));
+            $name = IgImageAi::salvarCandidata($id, $jpeg);
+        } catch (Throwable $e) {
+            json_out(['error' => $e->getMessage()], 500);
+        }
+        IgPostService::igLog($id, 'imagem_ia_gerada', [
+            'modelo'            => IgImageAi::model(),
+            'custo_usd_estimado'=> IgImageAi::estimatedCostUsd(),
+            'prompt'            => mb_substr($prompt, 0, 500),
+        ]);
+        audit_log($user, 'ig_ia_imagem_gerar', 'ig_post', (string) $id);
+        json_out(['ok' => true, 'candidata' => $name, 'url' => IgPostService::imagemUrlPublica($name)]);
+    }
+
+    // ig_ia_imagem_usar
+    $cand    = (string) ($input['candidata'] ?? '');
+    $destino = (string) ($input['destino'] ?? 'feed');
+    if (! IgImageAi::candidataValida($id, $cand)) {
+        json_out(['error' => 'Imagem gerada não encontrada (expira em 1 dia). Gere de novo.'], 404);
+    }
+    if ($destino === 'slide') {
+        if (IgPostMedia::countSlides($id) >= 10) {
+            json_out(['error' => 'Máximo de 10 imagens no carrossel'], 400);
+        }
+        $final = IgImageAi::promover($id, $cand);
+        try {
+            IgPostMedia::addSlide($id, $final, 'image/jpeg');
+        } catch (Throwable $e) {
+            @unlink(IgPostService::pubIgDir() . '/' . $final);
+            json_out(['error' => $e->getMessage()], 400);
+        }
+        IgPostService::igLog($id, 'carousel_slide', ['path' => $final, 'origem' => 'ia']);
+        audit_log($user, 'ig_ia_imagem_usar', 'ig_post', (string) $id);
+        json_out(['ok' => true, 'slides' => IgPostMedia::listForPost($id), 'count' => IgPostMedia::countSlides($id)]);
+    }
+    $final = IgImageAi::promover($id, $cand);
+    db()->prepare('UPDATE ig_posts SET imagem_path=?, imagem_mime=?, atualizado_em=NOW() WHERE id=?')
+        ->execute([$final, 'image/jpeg', $id]);
+    IgPostService::igLog($id, 'imagem_upload', ['path' => $final, 'origem' => 'ia']);
+    audit_log($user, 'ig_ia_imagem_usar', 'ig_post', (string) $id);
+    json_out(['ok' => true, 'imagem_url' => IgPostService::imagemUrlPublica($final)]);
+}
+
 if ($action === 'ig_post_upload_video') {
     $user = require_ig_marketing($action);
     require_not_demo();

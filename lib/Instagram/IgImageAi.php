@@ -52,7 +52,7 @@ class IgImageAi
      *
      * @return array{ok: bool, prompt?: string, titulo?: string, error?: string}
      */
-    public static function criarPrompt(string $briefing, ?string $publico, ?string $legenda, ?string $slide = null): array
+    public static function criarPrompt(string $briefing, ?string $publico, ?string $legenda, ?string $slide = null, ?string $catalogoTelas = null): array
     {
         $apiKey = CLAUDE_API_KEY;
         if (! $apiKey || str_starts_with($apiKey, 'sk-ant-coloque')) {
@@ -63,8 +63,17 @@ class IgImageAi
             return ['ok' => false, 'error' => 'Informe o briefing ou a legenda antes de gerar a imagem'];
         }
 
+        $comTelas = trim((string) $catalogoTelas) !== '';
         $texto = 'Você é diretor de arte da AquaIOT (telemetria de água e medição individual para condomínios no Brasil). '
-            . 'Crie a imagem de um post de Instagram. Responda APENAS JSON: {"prompt":"...","titulo":"..."}. '
+            . 'Crie a imagem de um post de Instagram. Responda APENAS JSON: '
+            . ($comTelas ? '{"prompt":"...","titulo":"...","tela":id_ou_null}. ' : '{"prompt":"...","titulo":"..."}. ')
+            . ($comTelas
+                ? 'Telas REAIS do sistema disponíveis (id: título — descrição):' . "\n" . trim((string) $catalogoTelas) . "\n"
+                  . 'Se uma delas mostra o assunto do post, informe o id em "tela" e descreva uma cena em que uma pessoa usa o aparelho certo '
+                  . 'mostrando ESSA tela, bem visível e de frente: "tela de computador" SÓ em notebook ou monitor (NUNCA em celular); '
+                  . '"tela de celular" SÓ em celular. '
+                  . 'ela será enviada como imagem de referência e deve aparecer exatamente como é. Se nenhuma combinar, "tela": null. '
+                : '')
             . 'Campo "prompt", EM INGLÊS, para um modelo de geração de imagem: uma cena fotográfica realista e específica '
             . '(lugar, pessoas ou objetos, ação, luz, enquadramento, lente). Contexto brasileiro: condomínio residencial, '
             . 'casa de máquinas, hidrômetros, síndico ou administradora usando celular ou notebook, reunião de condomínio. '
@@ -97,7 +106,9 @@ class IgImageAi
             return ['ok' => false, 'error' => 'A IA não devolveu a descrição da imagem'];
         }
 
-        return ['ok' => true, 'prompt' => mb_substr($prompt, 0, 2000), 'titulo' => self::limparTitulo((string) ($json['titulo'] ?? ''))];
+        $tela = is_numeric($json['tela'] ?? null) ? (int) $json['tela'] : null;
+
+        return ['ok' => true, 'prompt' => mb_substr($prompt, 0, 2000), 'titulo' => self::limparTitulo((string) ($json['titulo'] ?? '')), 'tela_id' => $tela];
     }
 
     public static function limparTitulo(string $t): string
@@ -113,7 +124,7 @@ class IgImageAi
      *
      * @return array{ok: bool, bytes?: string, mime?: string, error?: string}
      */
-    public static function gerarImagem(string $prompt): array
+    public static function gerarImagem(string $prompt, ?string $referencia = null): array
     {
         if (! self::configured()) {
             return ['ok' => false, 'error' => 'GEMINI_API_KEY não configurada no .env'];
@@ -122,10 +133,20 @@ class IgImageAi
         if ($prompt === '') {
             return ['ok' => false, 'error' => 'Descrição da imagem vazia'];
         }
-        $prompt .= ' Absolutely no text, letters, numbers, logos or watermarks anywhere in the image.';
+        $parts = [];
+        if ($referencia !== null && $referencia !== '') {
+            // Tela real do sistema: vai como imagem de referência e deve aparecer fiel no aparelho da cena.
+            $info = @getimagesizefromstring($referencia);
+            $parts[] = ['inlineData' => ['mimeType' => $info['mime'] ?? 'image/png', 'data' => base64_encode($referencia)]];
+            $prompt .= ' The device screen must display exactly the provided reference image (the real app screen), undistorted, sharp and fully visible.'
+                . ' No other text, letters, logos or watermarks anywhere except the content of that screen.';
+        } else {
+            $prompt .= ' Absolutely no text, letters, numbers, logos or watermarks anywhere in the image.';
+        }
+        $parts[] = ['text' => $prompt];
 
         $body = [
-            'contents'         => [['parts' => [['text' => $prompt]]]],
+            'contents'         => [['parts' => $parts]],
             'generationConfig' => [
                 'responseModalities' => ['IMAGE'],
                 'imageConfig'        => ['aspectRatio' => '4:5'],

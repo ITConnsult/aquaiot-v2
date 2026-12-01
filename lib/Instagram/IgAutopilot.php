@@ -6,6 +6,7 @@ require_once __DIR__ . '/IgInsightsAdvisor.php';
 require_once __DIR__ . '/IgInsightsService.php';
 require_once __DIR__ . '/IgImageAi.php';
 require_once __DIR__ . '/IgVideoAi.php';
+require_once __DIR__ . '/IgAcervo.php';
 require_once dirname(__DIR__) . '/Mailer.php';
 
 /**
@@ -416,11 +417,17 @@ class IgAutopilot
     /** Gera imagem com moldura e a aplica ao post (formato feed). */
     private static function gerarImagemDoPost(int $id, string $briefing, string $publico, string $legenda): array
     {
-        $p = IgImageAi::criarPrompt($briefing, $publico, $legenda);
+        // Telas reais do acervo: o Claude escolhe uma que combine e ela vai como referência para o Google.
+        $p = IgImageAi::criarPrompt($briefing, $publico, $legenda, null, IgAcervo::catalogoTexto());
         if (! $p['ok']) {
             return $p;
         }
-        $g = IgImageAi::gerarImagem($p['prompt']);
+        $ref = $p['tela_id'] ? IgAcervo::bytes((int) $p['tela_id']) : null;
+        $g = IgImageAi::gerarImagem($p['prompt'], $ref);
+        if (! $g['ok'] && $ref !== null) {
+            $ref = null; // sem a tela, tenta de novo só com a cena
+            $g = IgImageAi::gerarImagem($p['prompt']);
+        }
         if (! $g['ok']) {
             return $g;
         }
@@ -429,7 +436,7 @@ class IgAutopilot
         file_put_contents(IgPostService::pubIgDir() . '/' . $name, $jpeg);
         db()->prepare("UPDATE ig_posts SET media_type='feed', imagem_path=?, imagem_mime='image/jpeg', video_path=NULL, atualizado_em=NOW() WHERE id=?")
             ->execute([$name, $id]);
-        IgPostService::igLog($id, 'imagem_ia_gerada', ['modelo' => IgImageAi::model(), 'custo_usd_estimado' => IgImageAi::estimatedCostUsd(), 'autopilot' => true]);
+        IgPostService::igLog($id, 'imagem_ia_gerada', ['modelo' => IgImageAi::model(), 'custo_usd_estimado' => IgImageAi::estimatedCostUsd(), 'autopilot' => true, 'tela_id' => $ref !== null ? $p['tela_id'] : null]);
 
         return ['ok' => true];
     }

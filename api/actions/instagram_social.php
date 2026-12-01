@@ -915,12 +915,23 @@ if ($action === 'ig_ia_imagem_prompt' || $action === 'ig_ia_imagem_gerar' || $ac
     }
 
     if ($action === 'ig_ia_imagem_prompt') {
+        require_once dirname(__DIR__, 2) . '/lib/Instagram/IgAcervo.php';
+        // tela: 'auto' (Claude escolhe no acervo), 'nenhuma' ou o id de uma tela.
+        $telaPedida = (string) ($input['tela'] ?? 'auto');
+        $catalogo = $telaPedida === 'auto' ? IgAcervo::catalogoTexto() : null;
         $r = IgImageAi::criarPrompt(
             trim((string) ($input['briefing'] ?? $post['briefing'] ?? '')),
             trim((string) ($input['briefing_publico'] ?? $post['briefing_publico'] ?? '')),
             trim((string) ($input['legenda'] ?? $post['legenda'] ?? '')),
-            isset($input['slide']) ? (string) $input['slide'] : null
+            isset($input['slide']) ? (string) $input['slide'] : null,
+            $catalogo
         );
+        if ($r['ok'] && ctype_digit($telaPedida) && IgAcervo::obter((int) $telaPedida)) {
+            $r['tela_id'] = (int) $telaPedida;
+            $r['prompt'] .= ' A person uses a device whose screen shows the provided reference image, clearly visible and facing the camera.';
+        } elseif ($r['ok'] && ($r['tela_id'] ?? null) && ! IgAcervo::obter((int) $r['tela_id'])) {
+            $r['tela_id'] = null;
+        }
         json_out($r, $r['ok'] ? 200 : 502);
     }
 
@@ -933,7 +944,9 @@ if ($action === 'ig_ia_imagem_prompt' || $action === 'ig_ia_imagem_gerar' || $ac
             json_out(['error' => 'Descrição da imagem vazia ou longa demais'], 400);
         }
         @set_time_limit(120);
-        $g = IgImageAi::gerarImagem($prompt);
+        require_once dirname(__DIR__, 2) . '/lib/Instagram/IgAcervo.php';
+        $telaId = (int) ($input['tela_id'] ?? 0);
+        $g = IgImageAi::gerarImagem($prompt, $telaId > 0 ? IgAcervo::bytes($telaId) : null);
         if (! $g['ok']) {
             json_out(['error' => $g['error']], 502);
         }
@@ -947,6 +960,7 @@ if ($action === 'ig_ia_imagem_prompt' || $action === 'ig_ia_imagem_gerar' || $ac
             'modelo'            => IgImageAi::model(),
             'custo_usd_estimado'=> IgImageAi::estimatedCostUsd(),
             'prompt'            => mb_substr($prompt, 0, 500),
+            'tela_id'           => $telaId ?: null,
         ]);
         audit_log($user, 'ig_ia_imagem_gerar', 'ig_post', (string) $id);
         json_out(['ok' => true, 'candidata' => $name, 'url' => IgPostService::imagemUrlPublica($name)]);
@@ -1174,6 +1188,52 @@ if (in_array($action, ['ig_autopilot_get', 'ig_autopilot_salvar', 'ig_autopilot_
         'ranking'  => IgAutopilot::ranking($agora->modify('-365 days'), $agora),
         'posts_auto' => (int) db()->query("SELECT COUNT(*) FROM ig_posts WHERE origem='auto'")->fetchColumn(),
     ]);
+}
+
+// ── Acervo de telas reais do sistema ──
+if (in_array($action, ['ig_acervo_listar', 'ig_acervo_upload', 'ig_acervo_salvar', 'ig_acervo_remover', 'ig_acervo_post'], true)) {
+    require_once dirname(__DIR__, 2) . '/lib/Instagram/IgAcervo.php';
+    $user = require_ig_marketing($action);
+    if ($action !== 'ig_acervo_listar') {
+        require_not_demo();
+    }
+    try {
+        if ($action === 'ig_acervo_upload') {
+            if (empty($_FILES['imagem']) || $_FILES['imagem']['error'] !== UPLOAD_ERR_OK) {
+                json_out(['error' => 'Envie a imagem da tela (PNG, JPEG ou WebP, até 8 MB)'], 400);
+            }
+            $t = IgAcervo::adicionar((string) file_get_contents($_FILES['imagem']['tmp_name']),
+                (string) ($_POST['titulo'] ?? ''), (string) ($_POST['descricao'] ?? ''), (string) ($_POST['sistema'] ?? 'app'));
+            audit_log($user, 'ig_acervo_upload', 'ig_acervo', (string) $t['id'], $t['titulo']);
+        } elseif ($action === 'ig_acervo_salvar') {
+            IgAcervo::atualizar((int) ($input['id'] ?? 0), $input);
+            audit_log($user, 'ig_acervo_salvar', 'ig_acervo', (string) ($input['id'] ?? ''));
+        } elseif ($action === 'ig_acervo_remover') {
+            IgAcervo::remover((int) ($input['id'] ?? 0));
+            audit_log($user, 'ig_acervo_remover', 'ig_acervo', (string) ($input['id'] ?? ''));
+        } elseif ($action === 'ig_acervo_post') {
+            // Post "tela real" (sem IA): o print dentro de um celular/notebook com título e moldura.
+            $id   = (int) ($input['post_id'] ?? 0);
+            $post = $id > 0 ? IgPostService::getPost($id) : null;
+            if (! $post || ! in_array($post['estado'], IgPostService::ESTADOS_EDITAVEIS, true)) {
+                json_out(['error' => 'Salve o post (rascunho) antes'], 400);
+            }
+            $jpeg = IgAcervo::mockup((int) ($input['tela_id'] ?? 0), (string) ($input['titulo'] ?? ''));
+            $name = $id . '_tela' . bin2hex(random_bytes(7)) . '.jpg';
+            file_put_contents(IgPostService::pubIgDir() . '/' . $name, $jpeg);
+            if (($input['destino'] ?? 'feed') === 'slide') {
+                IgPostMedia::addSlide($id, $name, 'image/jpeg');
+                IgPostService::igLog($id, 'carousel_slide', ['path' => $name, 'origem' => 'tela_real', 'tela_id' => (int) $input['tela_id']]);
+                json_out(['ok' => true, 'slides' => IgPostMedia::listForPost($id), 'count' => IgPostMedia::countSlides($id)]);
+            }
+            db()->prepare("UPDATE ig_posts SET imagem_path=?, imagem_mime='image/jpeg', atualizado_em=NOW() WHERE id=?")->execute([$name, $id]);
+            IgPostService::igLog($id, 'imagem_upload', ['path' => $name, 'origem' => 'tela_real', 'tela_id' => (int) $input['tela_id']]);
+            json_out(['ok' => true, 'imagem_url' => IgPostService::imagemUrlPublica($name)]);
+        }
+    } catch (RuntimeException $e) {
+        json_out(['error' => $e->getMessage()], 400);
+    }
+    json_out(['ok' => true, 'telas' => IgAcervo::listar(), 'sistemas' => IgAcervo::SISTEMAS]);
 }
 
 if ($action === 'ig_post_upload_video') {

@@ -639,6 +639,7 @@ async function igRemoveSlide(slideId) {
 
 async function igLoadResumo() {
   igApLoad(); // piloto automático (cartão logo abaixo do desempenho)
+  igAcervoLoad(); // telas reais do sistema
   const card = document.getElementById('igInsightsCard');
   const grid = document.getElementById('igMetricsGrid');
   const sub = document.getElementById('igInsightsSub');
@@ -965,6 +966,9 @@ async function postMultipart(action, formData) {
 let igIaGerando = false;
 
 function igIaImagemReset() {
+  igIaTelaUsada = null;
+  const sel = document.getElementById('igIaTela');
+  if (sel) sel.value = 'auto';
   const painel = document.getElementById('igIaImagemPainel');
   if (painel) painel.style.display = 'none';
   ['igIaPrompt', 'igIaTitulo', 'igIaSlide'].forEach((id) => {
@@ -1018,6 +1022,7 @@ async function igIaImagemPrompt() {
   igIaBusy('igIaPromptBtn', true, 'Escrevendo cena…');
   const r = await post('ig_ia_imagem_prompt', {
     post_id: id,
+    tela: document.getElementById('igIaTela')?.value || 'auto',
     briefing,
     briefing_publico: document.getElementById('igBriefingPublico')?.value || '',
     legenda,
@@ -1027,6 +1032,8 @@ async function igIaImagemPrompt() {
   if (r.error) return toast(r.error, 'err');
   document.getElementById('igIaPrompt').value = r.prompt || '';
   document.getElementById('igIaTitulo').value = r.titulo || '';
+  igIaTelaUsada = r.tela_id || null;
+  igIaTelaInfo();
 }
 
 async function igIaImagemGerar() {
@@ -1043,6 +1050,7 @@ async function igIaImagemGerar() {
     prompt,
     titulo: document.getElementById('igIaTitulo').value.trim(),
     moldura: document.getElementById('igIaMoldura').checked,
+    tela_id: igIaTelaUsada || 0,
   };
   const slots = [0, 1].map(() => {
     const el = document.createElement('div');
@@ -1377,4 +1385,126 @@ async function igApPrepararAgora() {
   igApRender(d);
   igLoadPosts();
   toast('Post preparado e agendado', 'ok');
+}
+
+
+// ── Telas do sistema (acervo de prints reais) ──
+var igAcervoTelas = [];
+var igIaTelaUsada = null;
+
+async function igAcervoLoad() {
+  const d = await api('ig_acervo_listar');
+  if (d.error) return;
+  igAcervoRender(d);
+}
+
+function igAcervoRender(d) {
+  igAcervoTelas = d.telas || [];
+  const sis = d.sistemas || {};
+  const selSis = document.getElementById('igAcervoSistema');
+  if (selSis && !selSis.options.length) Object.entries(sis).forEach(([k, v]) => selSis.add(new Option(v, k)));
+  const grid = document.getElementById('igAcervoGrid');
+  if (grid) {
+    grid.innerHTML = igAcervoTelas.length ? igAcervoTelas.map((t) => `
+      <div style="border:1px solid var(--rim);border-radius:8px;padding:.45rem;display:flex;flex-direction:column;gap:.3rem;${t.ativo ? '' : 'opacity:.5'}">
+        <a href="${esc(t.url)}" target="_blank" rel="noopener"><img src="${esc(t.url)}" alt="${esc(t.titulo)}" style="width:100%;height:120px;object-fit:contain;background:#0a0f18;border-radius:6px"></a>
+        <input type="text" value="${esc(t.titulo)}" maxlength="120" data-campo="titulo" data-id="${t.id}" style="background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem;color:var(--txt);font-size:.72rem;font-weight:600">
+        <textarea rows="2" maxlength="500" data-campo="descricao" data-id="${t.id}" style="resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem;color:var(--txt2);font-size:.66rem">${esc(t.descricao)}</textarea>
+        <div style="display:flex;gap:.3rem;align-items:center;font-size:.64rem;color:var(--txt3)">
+          <label style="display:flex;gap:.2rem;align-items:center"><input type="checkbox" data-campo="ativo" data-id="${t.id}" ${t.ativo ? 'checked' : ''}> ativa</label>
+          <span style="flex:1">${esc(sis[t.sistema] || t.sistema)} · ${t.formato}</span>
+        </div>
+        <div style="display:flex;gap:.3rem">
+          <button type="button" class="btn btn-secondary btn-sm" style="flex:1;font-size:.64rem;padding:.2rem" onclick="igAcervoSalvar(${t.id})">Salvar</button>
+          <button type="button" class="btn btn-secondary btn-sm" style="font-size:.64rem;padding:.2rem .4rem" onclick="igAcervoRemover(${t.id})" title="Remover">🗑</button>
+        </div>
+      </div>`).join('') : '<div style="color:var(--txt3);font-size:.74rem">Nenhuma tela ainda. Adicione prints do app e do painel (conta demo).</div>';
+  }
+  // Seletor de tela no editor de imagem.
+  const sel = document.getElementById('igIaTela');
+  if (sel) {
+    const atual = sel.value;
+    sel.innerHTML = '<option value="auto">Automático (a IA escolhe se combinar)</option><option value="nenhuma">Nenhuma</option>'
+      + igAcervoTelas.filter((t) => t.ativo).map((t) => `<option value="${t.id}">${esc(t.titulo)}</option>`).join('');
+    if (Array.from(sel.options).some((o) => o.value === atual)) sel.value = atual;
+  }
+}
+
+function igAcervoToggleForm() {
+  const f = document.getElementById('igAcervoForm');
+  if (f) f.style.display = f.style.display === 'none' ? '' : 'none';
+}
+
+async function igAcervoEnviar() {
+  const file = document.getElementById('igAcervoArquivo')?.files?.[0];
+  const titulo = document.getElementById('igAcervoTitulo').value.trim();
+  if (!file) return toast('Escolha a imagem da tela', 'err');
+  if (!titulo) return toast('Dê um título para a tela', 'err');
+  const fd = new FormData();
+  fd.append('imagem', file);
+  fd.append('titulo', titulo);
+  fd.append('descricao', document.getElementById('igAcervoDescricao').value.trim());
+  fd.append('sistema', document.getElementById('igAcervoSistema').value);
+  const r = await postMultipart('ig_acervo_upload', fd);
+  if (r.error) return toast(r.error, 'err');
+  ['igAcervoArquivo', 'igAcervoTitulo', 'igAcervoDescricao'].forEach((i) => { document.getElementById(i).value = ''; });
+  igAcervoRender(r);
+  toast('Tela adicionada ao acervo', 'ok');
+}
+
+async function igAcervoSalvar(id) {
+  const v = (campo) => document.querySelector(`[data-id="${id}"][data-campo="${campo}"]`);
+  const t = igAcervoTelas.find((x) => x.id === id) || {};
+  const r = await post('ig_acervo_salvar', {
+    id, titulo: v('titulo').value.trim(), descricao: v('descricao').value.trim(), ativo: v('ativo').checked, sistema: t.sistema,
+  });
+  if (r.error) return toast(r.error, 'err');
+  igAcervoRender(r);
+  toast('Tela atualizada', 'ok');
+}
+
+async function igAcervoRemover(id) {
+  if (!confirm('Remover esta tela do acervo?')) return;
+  const r = await post('ig_acervo_remover', { id });
+  if (r.error) return toast(r.error, 'err');
+  igAcervoRender(r);
+}
+
+function igIaTelaMudou() {
+  const v = document.getElementById('igIaTela')?.value || 'auto';
+  igIaTelaUsada = /^\d+$/.test(v) ? parseInt(v, 10) : (v === 'nenhuma' ? null : igIaTelaUsada);
+  igIaTelaInfo();
+}
+
+function igIaTelaInfo() {
+  const btn = document.getElementById('igIaTelaPostBtn');
+  const t = igAcervoTelas.find((x) => x.id === igIaTelaUsada);
+  if (btn) btn.textContent = t ? `📱 Post com a tela real: ${t.titulo} (sem IA)` : '📱 Post com a tela real (sem IA, grátis)';
+}
+
+async function igIaPostTelaReal() {
+  const telaId = igIaTelaUsada || parseInt(document.getElementById('igIaTela')?.value, 10) || 0;
+  if (!telaId) return toast('Escolha a tela em "Tela real do sistema"', 'err');
+  const id = await igIaPostId();
+  if (!id) return toast('Salve o rascunho primeiro', 'err');
+  const carrossel = document.getElementById('igMediaType')?.value === 'carousel';
+  igIaBusy('igIaTelaPostBtn', true, 'Montando…');
+  const r = await post('ig_acervo_post', {
+    post_id: id, tela_id: telaId, titulo: document.getElementById('igIaTitulo').value.trim(), destino: carrossel ? 'slide' : 'feed',
+  });
+  igIaBusy('igIaTelaPostBtn', false);
+  igIaTelaInfo();
+  if (r.error) return toast(r.error, 'err');
+  if (carrossel) {
+    igCarouselSlides = r.slides || [];
+    igRenderCarouselSlides();
+    if (igCarouselSlides[0]?.imagem_url) {
+      document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(igCarouselSlides[0].imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    }
+    toast(`Slide ${r.count || igCarouselSlides.length} adicionado`, 'ok');
+  } else {
+    document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(r.imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
+    toast('Post com a tela real aplicado', 'ok');
+  }
+  igLoadPosts();
 }

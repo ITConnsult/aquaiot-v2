@@ -217,6 +217,36 @@
               <div id="igVideoInfo" style="font-size:.65rem;color:var(--txt3);margin-top:.35rem;line-height:1.45">
                 MP4 ou MOV · 9:16 · 5–90 s · máx. 100 MB
               </div>
+              <div id="igIaVideoBox" style="margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--rim)">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="igIaVideoAbrir()" style="width:100%">🎬 Gerar Reels com IA</button>
+                <div id="igIaVideoPainel" style="display:none;margin-top:.55rem">
+                  <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Cena do vídeo (escrita pela IA, pode editar)</label>
+                  <textarea id="igIaVideoPrompt" rows="6" maxlength="2000" placeholder="A IA descreve os planos, o movimento de câmera e o som…"
+                    style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.45rem;color:var(--txt);font-size:.72rem;line-height:1.45"></textarea>
+                  <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin:.4rem 0 .25rem">Título no início do vídeo</label>
+                  <input type="text" id="igIaVideoTitulo" maxlength="60" placeholder="Até 6 palavras (vazio = sem título)"
+                    style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.4rem;color:var(--txt);font-size:.75rem">
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.4rem">
+                    <select id="igIaVideoSegundos" class="ig-field-select ig-field-select--sm" onchange="igIaVideoCusto()">
+                      <option value="6">6 segundos</option>
+                      <option value="8" selected>8 segundos</option>
+                      <option value="10">10 segundos</option>
+                      <option value="15">15 segundos</option>
+                    </select>
+                    <select id="igIaVideoResolucao" class="ig-field-select ig-field-select--sm" onchange="igIaVideoCusto()">
+                      <option value="720p" selected>720p</option>
+                      <option value="1080p">1080p</option>
+                    </select>
+                  </div>
+                  <div style="display:flex;gap:.35rem;margin-top:.45rem">
+                    <button type="button" class="btn btn-secondary btn-sm" id="igIaVideoPromptBtn" onclick="igIaVideoPromptGerar()" style="flex:1">↻ Nova cena</button>
+                    <button type="button" class="btn btn-primary btn-sm" id="igIaVideoGerarBtn" onclick="igIaVideoGerar()" style="flex:1">Gerar vídeo</button>
+                  </div>
+                  <div id="igIaVideoCusto" style="font-size:.62rem;color:var(--txt3);margin-top:.35rem"></div>
+                  <div id="igIaVideoStatus" style="font-size:.72rem;color:var(--txt2);margin-top:.45rem"></div>
+                  <div id="igIaVideoResultado" style="margin-top:.45rem"></div>
+                </div>
+              </div>
             </div>
           </div>
           <div class="ig-preview-wrap">

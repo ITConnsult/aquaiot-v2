@@ -981,6 +981,112 @@ if ($action === 'ig_ia_imagem_prompt' || $action === 'ig_ia_imagem_gerar' || $ac
     json_out(['ok' => true, 'imagem_url' => IgPostService::imagemUrlPublica($final)]);
 }
 
+// ── Reels por IA (Claude descreve, Gemini Omni Flash gera em segundo plano, ffmpeg aplica a marca) ──
+if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_status', 'ig_ia_video_usar'], true)) {
+    require_once dirname(__DIR__, 2) . '/lib/Instagram/IgVideoAi.php';
+    $user = require_ig_marketing($action);
+    require_not_demo();
+    $id   = (int) ($input['post_id'] ?? 0);
+    $post = $id > 0 ? IgPostService::getPost($id) : null;
+    if (! $post || ! in_array($post['estado'], IgPostService::ESTADOS_EDITAVEIS, true)) {
+        json_out(['error' => 'Salve o post (rascunho) antes de gerar o vídeo'], 400);
+    }
+
+    if ($action === 'ig_ia_video_prompt') {
+        $r = IgVideoAi::criarPrompt(
+            trim((string) ($input['briefing'] ?? $post['briefing'] ?? '')),
+            trim((string) ($input['briefing_publico'] ?? $post['briefing_publico'] ?? '')),
+            trim((string) ($input['legenda'] ?? $post['legenda'] ?? '')),
+            IgVideoAi::duracao($input['segundos'] ?? 8)
+        );
+        json_out($r, $r['ok'] ? 200 : 502);
+    }
+
+    if ($action === 'ig_ia_video_gerar') {
+        $prompt = trim((string) ($input['prompt'] ?? ''));
+        if ($prompt === '' || mb_strlen($prompt) > 2000) {
+            json_out(['error' => 'Descrição do vídeo vazia ou longa demais'], 400);
+        }
+        if (IgVideoAi::emAndamento($id)) {
+            json_out(['error' => 'Já há um vídeo sendo gerado para este post. Aguarde terminar.'], 409);
+        }
+        $seg = IgVideoAi::duracao($input['segundos'] ?? 8);
+        $res = IgVideoAi::resolucao($input['resolucao'] ?? '720p');
+        $r = IgVideoAi::iniciar($prompt, $seg, $res);
+        if (! $r['ok']) {
+            json_out(['error' => $r['error']], 502);
+        }
+        IgPostService::igLog($id, 'video_ia_iniciado', [
+            'id' => $r['id'], 'modelo' => IgVideoAi::model(), 'segundos' => $seg, 'resolucao' => $res,
+            'custo_usd_estimado' => IgVideoAi::custoUsd($seg, $res),
+            'titulo' => IgImageAi::limparTitulo((string) ($input['titulo'] ?? '')),
+            'prompt' => mb_substr($prompt, 0, 500),
+        ]);
+        audit_log($user, 'ig_ia_video_gerar', 'ig_post', (string) $id);
+        json_out(['ok' => true, 'status' => 'in_progress']);
+    }
+
+    if ($action === 'ig_ia_video_status') {
+        $u = IgVideoAi::ultimaGeracao($id);
+        if (! $u) {
+            json_out(['status' => 'none']);
+        }
+        if ($u['evento'] === 'video_ia_pronto') {
+            $cand = (string) ($u['payload']['candidata'] ?? '');
+            json_out(IgVideoAi::candidataValida($id, $cand)
+                ? ['status' => 'completed', 'candidata' => $cand, 'url' => IgPostService::videoUrlPublica($cand)]
+                : ['status' => 'none']);
+        }
+        if ($u['evento'] === 'video_ia_falhou') {
+            json_out(['status' => 'failed', 'error' => (string) ($u['payload']['erro'] ?? 'Falha na geração')]);
+        }
+        if (! IgVideoAi::emAndamento($id)) {
+            json_out(['status' => 'failed', 'error' => 'A geração demorou demais e foi abandonada. Tente de novo.']);
+        }
+        $desde = max(0, time() - strtotime($u['criado_em']));
+        // Uma consulta por vez por post: evita baixar e processar o mesmo vídeo duas vezes.
+        $lock = fopen(IgPostService::pubIgDir() . '/.lock_video_' . $id, 'c');
+        if (! $lock || ! flock($lock, LOCK_EX | LOCK_NB)) {
+            json_out(['status' => 'in_progress', 'segundos' => $desde]);
+        }
+        try {
+            if (IgVideoAi::ultimaGeracao($id)['evento'] !== 'video_ia_iniciado') {
+                json_out(['status' => 'in_progress', 'segundos' => $desde]); // outra consulta acabou de concluir
+            }
+            @set_time_limit(100);
+            $c = IgVideoAi::consultar((string) ($u['payload']['id'] ?? ''));
+            if ($c['status'] === 'in_progress') {
+                json_out(['status' => 'in_progress', 'segundos' => $desde]);
+            }
+            if ($c['status'] === 'failed') {
+                IgPostService::igLog($id, 'video_ia_falhou', ['id' => $u['payload']['id'] ?? null, 'erro' => $c['error']]);
+                json_out(['status' => 'failed', 'error' => $c['error']]);
+            }
+            $mp4  = IgVideoAi::aplicarMarca($c['bytes'], (string) ($u['payload']['titulo'] ?? ''));
+            $cand = IgVideoAi::salvarCandidata($id, $mp4);
+            IgPostService::igLog($id, 'video_ia_pronto', ['id' => $u['payload']['id'] ?? null, 'candidata' => $cand, 'segundos_geracao' => $desde]);
+            json_out(['status' => 'completed', 'candidata' => $cand, 'url' => IgPostService::videoUrlPublica($cand)]);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    // ig_ia_video_usar
+    $cand = (string) ($input['candidata'] ?? '');
+    if (! IgVideoAi::candidataValida($id, $cand)) {
+        json_out(['error' => 'Vídeo gerado não encontrado (expira em 1 dia). Gere de novo.'], 404);
+    }
+    $final = IgVideoAi::promover($id, $cand);
+    db()->prepare("
+        UPDATE ig_posts SET video_path=?, video_mime='video/mp4', media_type='reels', imagem_path=NULL, imagem_mime=NULL, atualizado_em=NOW()
+        WHERE id=?
+    ")->execute([$final, $id]);
+    IgPostService::igLog($id, 'video_upload', ['path' => $final, 'mime' => 'video/mp4', 'origem' => 'ia']);
+    audit_log($user, 'ig_ia_video_usar', 'ig_post', (string) $id);
+    json_out(['ok' => true, 'video_url' => IgPostService::videoUrlPublica($final), 'video_mime' => 'video/mp4']);
+}
+
 if ($action === 'ig_post_upload_video') {
     $user = require_ig_marketing($action);
     require_not_demo();

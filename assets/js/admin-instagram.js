@@ -293,6 +293,7 @@ async function igLoadPosts() {
 
 function igNovoPost() {
   igIaImagemReset();
+  igIaVideoReset();
   document.getElementById('igPostId').value = '0';
   igSetPostEstado('rascunho');
   igSetPublishing(false);
@@ -336,7 +337,10 @@ async function igAbrirPost(id) {
   const d = await api('ig_post_get&id=' + id);
   if (d.error) return toast(d.error, 'err');
   const p = d.post;
-  if (String(p.id) !== document.getElementById('igPostId').value) igIaImagemReset();
+  if (String(p.id) !== document.getElementById('igPostId').value) {
+    igIaImagemReset();
+    igIaVideoReset();
+  }
   document.getElementById('igPostId').value = p.id;
   document.getElementById('igBriefing').value = p.briefing || '';
   if (document.getElementById('igBriefingPublico')) {
@@ -1092,5 +1096,142 @@ async function igIaImagemUsar(nome, btn) {
     document.getElementById('igPreviewImg').innerHTML = `<img src="${esc(r.imagem_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`;
     toast('Imagem aplicada ao post', 'ok');
   }
+  igLoadPosts();
+}
+
+// ── Reels com IA: Claude descreve, Google Gemini Omni Flash gera em segundo plano, ffmpeg aplica a marca ──
+let igIaVideoTimer = null;
+const IG_IA_VIDEO_USD_S = { '720p': 0.07, '1080p': 0.104 };
+
+function igIaVideoReset() {
+  if (igIaVideoTimer) clearTimeout(igIaVideoTimer);
+  igIaVideoTimer = null;
+  const painel = document.getElementById('igIaVideoPainel');
+  if (painel) painel.style.display = 'none';
+  ['igIaVideoPrompt', 'igIaVideoTitulo'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['igIaVideoStatus', 'igIaVideoResultado'].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
+  igIaVideoBotao(false);
+}
+
+function igIaVideoCusto() {
+  const s = parseInt(document.getElementById('igIaVideoSegundos')?.value || '8', 10);
+  const r = document.getElementById('igIaVideoResolucao')?.value || '720p';
+  const usd = (s * (IG_IA_VIDEO_USD_S[r] || 0.07)).toFixed(2);
+  const el = document.getElementById('igIaVideoCusto');
+  if (el) el.textContent = `Google Gemini Omni · estimativa US$ ${usd} por vídeo · leva cerca de 1 minuto`;
+  return usd;
+}
+
+function igIaVideoBotao(gerando) {
+  const b = document.getElementById('igIaVideoGerarBtn');
+  if (!b) return;
+  b.disabled = !!gerando;
+  b.textContent = gerando ? 'Gerando…' : 'Gerar vídeo';
+}
+
+async function igIaVideoAbrir() {
+  const painel = document.getElementById('igIaVideoPainel');
+  if (!painel) return;
+  const aberto = painel.style.display !== 'none';
+  painel.style.display = aberto ? 'none' : '';
+  if (aberto) return;
+  igIaVideoCusto();
+  // Retoma uma geração em andamento (ou já pronta) deste post.
+  await igIaVideoConsultar(true);
+  if (!document.getElementById('igIaVideoPrompt').value.trim() && !igIaVideoTimer
+      && !document.getElementById('igIaVideoResultado').innerHTML.trim()) {
+    await igIaVideoPromptGerar();
+  }
+}
+
+async function igIaVideoPromptGerar() {
+  const legenda = document.getElementById('igLegenda').value.trim();
+  const briefing = document.getElementById('igBriefing').value.trim();
+  if (!briefing && !legenda) return toast('Escreva o briefing ou a legenda antes de gerar o vídeo', 'err');
+  const id = await igIaPostId();
+  if (!id) return toast('Salve o rascunho primeiro', 'err');
+  igIaBusy('igIaVideoPromptBtn', true, 'Escrevendo cena…');
+  const r = await post('ig_ia_video_prompt', {
+    post_id: id, briefing, legenda,
+    briefing_publico: document.getElementById('igBriefingPublico')?.value || '',
+    segundos: document.getElementById('igIaVideoSegundos')?.value || 8,
+  });
+  igIaBusy('igIaVideoPromptBtn', false);
+  if (r.error) return toast(r.error, 'err');
+  document.getElementById('igIaVideoPrompt').value = r.prompt || '';
+  document.getElementById('igIaVideoTitulo').value = r.titulo || '';
+}
+
+async function igIaVideoGerar() {
+  const prompt = document.getElementById('igIaVideoPrompt').value.trim();
+  if (!prompt) return toast('Gere ou escreva a cena primeiro', 'err');
+  const usd = igIaVideoCusto();
+  if (!confirm(`Gerar o vídeo custa cerca de US$ ${usd} no Google. Continuar?`)) return;
+  const id = await igIaPostId();
+  if (!id) return toast('Salve o rascunho primeiro', 'err');
+  igIaVideoBotao(true);
+  const r = await post('ig_ia_video_gerar', {
+    post_id: id, prompt,
+    titulo: document.getElementById('igIaVideoTitulo').value.trim(),
+    segundos: document.getElementById('igIaVideoSegundos').value,
+    resolucao: document.getElementById('igIaVideoResolucao').value,
+  });
+  if (r.error) {
+    igIaVideoBotao(false);
+    return toast(r.error, 'err');
+  }
+  document.getElementById('igIaVideoResultado').innerHTML = '';
+  document.getElementById('igIaVideoStatus').innerHTML = '<span class="spinner"></span> Gerando no Google… pode continuar editando o post.';
+  igIaVideoTimer = setTimeout(() => igIaVideoConsultar(false), 8000);
+}
+
+async function igIaVideoConsultar(silencioso) {
+  igIaVideoTimer = null;
+  const id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) return;
+  const r = await post('ig_ia_video_status', { post_id: id });
+  if (String(id) !== document.getElementById('igPostId').value) return; // trocou de post
+  const st = document.getElementById('igIaVideoStatus');
+  if (r.error) {
+    if (!silencioso) toast(r.error, 'err');
+    igIaVideoBotao(false);
+    return;
+  }
+  if (r.status === 'in_progress') {
+    igIaVideoBotao(true);
+    st.innerHTML = `<span class="spinner"></span> Gerando no Google… ${r.segundos ? r.segundos + ' s' : ''}`;
+    igIaVideoTimer = setTimeout(() => igIaVideoConsultar(false), 8000);
+    return;
+  }
+  igIaVideoBotao(false);
+  if (r.status === 'failed') {
+    st.textContent = '';
+    if (!silencioso) toast(r.error || 'Falha ao gerar o vídeo', 'err');
+    return;
+  }
+  if (r.status === 'completed' && r.url) {
+    st.textContent = 'Vídeo pronto. Confira antes de usar:';
+    document.getElementById('igIaVideoResultado').innerHTML = `
+      <video src="${esc(r.url)}" controls playsinline style="width:100%;max-height:420px;border-radius:8px;background:#000"></video>
+      <button type="button" class="btn btn-primary btn-sm" style="width:100%;margin-top:.35rem" onclick="igIaVideoUsar('${esc(r.candidata)}', this)">Usar este vídeo</button>`;
+    if (!silencioso) toast('Vídeo gerado', 'ok');
+    return;
+  }
+  st.textContent = '';
+}
+
+async function igIaVideoUsar(nome, btn) {
+  const id = parseInt(document.getElementById('igPostId').value, 10) || 0;
+  if (!id) return;
+  if (btn) btn.disabled = true;
+  const r = await post('ig_ia_video_usar', { post_id: id, candidata: nome });
+  if (r.error) {
+    if (btn) btn.disabled = false;
+    return toast(r.error, 'err');
+  }
+  document.getElementById('igIaVideoResultado').innerHTML = '';
+  document.getElementById('igIaVideoStatus').textContent = 'Vídeo aplicado ao post.';
+  document.getElementById('igPreviewImg').innerHTML = `<video src="${esc(r.video_url)}" controls playsinline style="width:100%;height:100%;object-fit:cover"></video>`;
+  toast('Vídeo aplicado ao Reels', 'ok');
   igLoadPosts();
 }

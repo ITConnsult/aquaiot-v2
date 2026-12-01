@@ -273,7 +273,7 @@ class IgImageAi
     }
 
     /** @return list<string> */
-    private static function quebrarLinhas(string $texto, string $font, int $size, int $maxW): array
+    public static function quebrarLinhas(string $texto, string $font, int $size, int $maxW): array
     {
         $lines = [];
         $cur = '';
@@ -293,7 +293,7 @@ class IgImageAi
         return $lines;
     }
 
-    private static function larguraTexto(string $t, string $font, int $size): int
+    public static function larguraTexto(string $t, string $font, int $size): int
     {
         $b = imagettfbbox($size, 0, $font, $t);
 

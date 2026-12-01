@@ -77,6 +77,40 @@ final class IgVideoAiTest extends TestCase
         $this->assertSame(['aac'], $audio);
     }
 
+    public function testCaptionsBreakBySentenceInBalancedChunks(): void
+    {
+        $this->assertSame(
+            ['Vazamento de madrugada?', 'A AquaIOT avisa', 'na hora.', 'Fale com a gente.'],
+            IgVideoAi::blocosLegenda('Vazamento de madrugada? A AquaIOT avisa na hora. Fale com a gente.')
+        );
+    }
+
+    public function testBrandIsSpokenPhoneticallyButCaptionKeepsName(): void
+    {
+        unset($_ENV['IG_TTS_MARCA']);
+        $this->assertSame('Com a Áqua I O T, já.', IgVideoAi::textoParaFala('Com a AquaIOT, já.'));
+        $_ENV['IG_TTS_MARCA'] = 'Áqua ai ou tí';
+        $this->assertSame('A Áqua ai ou tí avisa', IgVideoAi::textoParaFala('A Aqua IoT avisa'));
+        unset($_ENV['IG_TTS_MARCA']);
+        $this->assertStringContainsString('AquaIOT', IgVideoAi::legendaAss(720, 1280, 'A AquaIOT avisa.', 0.4, 2.0));
+    }
+
+    public function testVideoLengthFollowsNarration(): void
+    {
+        $this->assertSame(6, IgVideoAi::duracaoParaNarracao(1.0));
+        $this->assertSame(8, IgVideoAi::duracaoParaNarracao(4.6));
+        $this->assertSame(15, IgVideoAi::duracaoParaNarracao(12.5));
+    }
+
+    public function testCaptionTimesCoverTheNarration(): void
+    {
+        $ass = IgVideoAi::legendaAss(720, 1280, 'Vazamento de madrugada? A AquaIOT avisa na hora.', 0.4, 4.0);
+        preg_match_all('/Dialogue: 0,([\d:.]+),([\d:.]+),/', $ass, $m);
+        $this->assertSame('0:00:00.40', $m[1][0], 'começa com a fala');
+        $this->assertSame('0:00:04.40', end($m[2]), 'termina junto com a fala');
+        $this->assertSame(count($m[1]), count(array_unique($m[1])), 'blocos em sequência');
+    }
+
     public function testCandidateNameCannotEscapeOrBelongToAnotherPost(): void
     {
         $this->assertFalse(IgVideoAi::candidataValida(7, '../../config.php'));

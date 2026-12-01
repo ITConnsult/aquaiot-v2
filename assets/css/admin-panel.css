@@ -1017,7 +1017,13 @@ tbody td{padding:.7rem 1.1rem;font-size:.78rem;vertical-align:middle}
   top:.75rem;
   align-self:start;
   max-height:calc(100vh - 100px);
+  /* Fixa na tela: o que passar da altura (painéis de IA abertos) rola dentro da coluna. */
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding-right:.3rem;
 }
+.ig-editor-aside::-webkit-scrollbar{width:6px}
+.ig-editor-aside > *{flex-shrink:0}
 .ig-editor-media{
   padding:.75rem .85rem;
   border:1px solid var(--rim);

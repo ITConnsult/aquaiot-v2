@@ -37,6 +37,73 @@
     </div>
   </div>
 
+  <div id="igAutopilotCard" class="card" style="margin-bottom:1rem;padding:1rem 1.2rem">
+    <div style="display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between">
+      <div>
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan)">Piloto automático</div>
+        <div id="igApResumo" style="font-size:.78rem;color:var(--txt2);margin-top:.25rem">Carregando…</div>
+      </div>
+      <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+        <button class="btn btn-secondary btn-sm" type="button" onclick="igApToggleConfig()">⚙ Configurar</button>
+        <button class="btn btn-secondary btn-sm" type="button" id="igApPrepararBtn" onclick="igApPrepararAgora()" title="Prepara já o post do próximo horário (para conferir antes)">Preparar próximo agora</button>
+      </div>
+    </div>
+
+    <div id="igApConfig" style="display:none;margin-top:.8rem;padding-top:.8rem;border-top:1px solid var(--rim)">
+      <label style="display:flex;align-items:center;gap:.45rem;font-size:.82rem;font-weight:600;margin-bottom:.6rem">
+        <input type="checkbox" id="igApAtivo"> Ligado (posta sozinho nos dias e horário abaixo)
+      </label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:.75rem">
+        <div>
+          <div style="font-size:.68rem;font-weight:600;color:var(--txt2);margin-bottom:.3rem">Dias e formato</div>
+          <div id="igApDias" style="display:flex;flex-direction:column;gap:.25rem;font-size:.78rem"></div>
+        </div>
+        <div>
+          <div style="font-size:.68rem;font-weight:600;color:var(--txt2);margin-bottom:.3rem">Horário</div>
+          <select id="igApHora" class="ig-field-select ig-field-select--sm"></select>
+          <div style="font-size:.68rem;font-weight:600;color:var(--txt2);margin:.6rem 0 .3rem">Revisão</div>
+          <select id="igApModo" class="ig-field-select ig-field-select--sm">
+            <option value="avisar">Publica sozinho e avisa 24h antes (posso cancelar)</option>
+            <option value="aprovar">Só publica se eu aprovar</option>
+            <option value="silencioso">Publica sozinho, sem aviso</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:.68rem;font-weight:600;color:var(--txt2);margin-bottom:.3rem">E-mail para avisos e relatório</div>
+          <input type="email" id="igApEmail" style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.4rem;color:var(--txt);font-size:.78rem">
+          <div style="font-size:.68rem;font-weight:600;color:var(--txt2);margin:.6rem 0 .3rem">Voz da narração dos Reels</div>
+          <select id="igApVoz" class="ig-field-select ig-field-select--sm" style="margin-bottom:.1rem">
+            <option value="masculina">Masculina</option>
+            <option value="feminina">Feminina</option>
+          </select>
+          <div style="font-size:.68rem;font-weight:600;color:var(--txt2);margin:.6rem 0 .3rem">Relatório de assuntos</div>
+          <select id="igApRelatorio" class="ig-field-select ig-field-select--sm">
+            <option value="mensal">Mensal (todo dia 1)</option>
+            <option value="semanal">Semanal (toda segunda)</option>
+            <option value="nenhum">Só no painel</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-sm" type="button" style="margin-top:.75rem" onclick="igApSalvar()">Salvar</button>
+      <div style="font-size:.66rem;color:var(--txt3);margin-top:.45rem;line-height:1.5">
+        O post é preparado 24h antes (legenda pelo Claude, imagem ou Reels pelo Google, com a moldura AquaIOT) e fica agendado na lista de posts, onde dá para editar ou cancelar.
+        Os assuntos alternam entre <b>testar</b> um assunto pouco usado e <b>repetir</b> o de melhor resultado com ângulo novo.
+        Custo estimado: US$ 0,07 por imagem e US$ 0,56 por Reels de 8 s.
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;margin-top:.8rem">
+      <div>
+        <div style="font-size:.68rem;font-weight:700;color:var(--txt2);margin-bottom:.35rem">Próximos posts automáticos</div>
+        <div id="igApProximos" style="display:flex;flex-direction:column;gap:.3rem;font-size:.76rem"></div>
+      </div>
+      <div>
+        <div style="font-size:.68rem;font-weight:700;color:var(--txt2);margin-bottom:.35rem">Assuntos que mais funcionaram (12 meses)</div>
+        <div id="igApRanking" style="font-size:.74rem"></div>
+      </div>
+    </div>
+  </div>
+
   <div style="display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:1rem;align-items:start">
     <div class="card" style="padding:.85rem">
       <div style="font-size:.75rem;font-weight:700;color:var(--txt2);margin-bottom:.6rem">Posts</div>
@@ -223,11 +290,23 @@
                   <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Cena do vídeo (escrita pela IA, pode editar)</label>
                   <textarea id="igIaVideoPrompt" rows="6" maxlength="2000" placeholder="A IA descreve os planos, o movimento de câmera e o som…"
                     style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.45rem;color:var(--txt);font-size:.72rem;line-height:1.45"></textarea>
+                  <label style="display:flex;align-items:center;gap:.35rem;font-size:.7rem;color:var(--txt2);margin:.45rem 0 .25rem">
+                    <input type="checkbox" id="igIaVideoNarrar" checked onchange="igIaVideoNarrarUi()"> Narração em português + legenda na tela
+                  </label>
+                  <div id="igIaVideoNarrBox">
+                    <textarea id="igIaVideoNarracao" rows="3" maxlength="400" placeholder="O que a voz fala (a legenda na tela acompanha)…"
+                      style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.45rem;color:var(--txt);font-size:.75rem;line-height:1.45"></textarea>
+                    <select id="igIaVideoVoz" class="ig-field-select ig-field-select--sm" style="margin-top:.3rem">
+                      <option value="masculina">Voz masculina</option>
+                      <option value="feminina">Voz feminina</option>
+                    </select>
+                    <div style="font-size:.62rem;color:var(--txt3);margin-top:.2rem">A duração do vídeo segue a narração (até 15 s).</div>
+                  </div>
                   <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin:.4rem 0 .25rem">Título no início do vídeo</label>
                   <input type="text" id="igIaVideoTitulo" maxlength="60" placeholder="Até 6 palavras (vazio = sem título)"
                     style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.4rem;color:var(--txt);font-size:.75rem">
                   <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.4rem">
-                    <select id="igIaVideoSegundos" class="ig-field-select ig-field-select--sm" onchange="igIaVideoCusto()">
+                    <select id="igIaVideoSegundos" class="ig-field-select ig-field-select--sm" onchange="igIaVideoCusto()" style="display:none">
                       <option value="6">6 segundos</option>
                       <option value="8" selected>8 segundos</option>
                       <option value="10">10 segundos</option>

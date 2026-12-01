@@ -997,7 +997,8 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
             trim((string) ($input['briefing'] ?? $post['briefing'] ?? '')),
             trim((string) ($input['briefing_publico'] ?? $post['briefing_publico'] ?? '')),
             trim((string) ($input['legenda'] ?? $post['legenda'] ?? '')),
-            IgVideoAi::duracao($input['segundos'] ?? 8)
+            IgVideoAi::duracao($input['segundos'] ?? 8),
+            ! array_key_exists('narracao', $input) || ! empty($input['narracao'])
         );
         json_out($r, $r['ok'] ? 200 : 502);
     }
@@ -1012,8 +1013,25 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
         }
         $seg = IgVideoAi::duracao($input['segundos'] ?? 8);
         $res = IgVideoAi::resolucao($input['resolucao'] ?? '720p');
+        // Narração: a voz é gerada antes e define a duração do vídeo.
+        $narrTexto = IgVideoAi::limparNarracao((string) ($input['narracao_texto'] ?? ''));
+        $narr = [];
+        if ($narrTexto !== '') {
+            @set_time_limit(100);
+            $voz = (string) ($input['voz'] ?? 'masculina');
+            $n = IgVideoAi::gerarNarracao($narrTexto, $voz);
+            if (! $n['ok']) {
+                json_out(['error' => $n['error']], 502);
+            }
+            $seg = IgVideoAi::duracaoParaNarracao($n['segundos']);
+            $narr = ['narracao_wav' => IgVideoAi::salvarNarracao($id, $n['wav']), 'narracao_texto' => $narrTexto,
+                'narracao_seg' => $n['segundos'], 'voz' => $voz];
+        }
         $r = IgVideoAi::iniciar($prompt, $seg, $res);
         if (! $r['ok']) {
+            if ($narr) {
+                @unlink((string) IgVideoAi::caminhoNarracao($narr['narracao_wav']));
+            }
             json_out(['error' => $r['error']], 502);
         }
         IgPostService::igLog($id, 'video_ia_iniciado', [
@@ -1021,9 +1039,9 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
             'custo_usd_estimado' => IgVideoAi::custoUsd($seg, $res),
             'titulo' => IgImageAi::limparTitulo((string) ($input['titulo'] ?? '')),
             'prompt' => mb_substr($prompt, 0, 500),
-        ]);
+        ] + $narr);
         audit_log($user, 'ig_ia_video_gerar', 'ig_post', (string) $id);
-        json_out(['ok' => true, 'status' => 'in_progress']);
+        json_out(['ok' => true, 'status' => 'in_progress', 'segundos' => $seg]);
     }
 
     if ($action === 'ig_ia_video_status') {
@@ -1062,7 +1080,11 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
                 IgPostService::igLog($id, 'video_ia_falhou', ['id' => $u['payload']['id'] ?? null, 'erro' => $c['error']]);
                 json_out(['status' => 'failed', 'error' => $c['error']]);
             }
-            $mp4  = IgVideoAi::aplicarMarca($c['bytes'], (string) ($u['payload']['titulo'] ?? ''));
+            $wav  = IgVideoAi::caminhoNarracao($u['payload']['narracao_wav'] ?? null);
+            $mp4  = IgVideoAi::aplicarMarca($c['bytes'], (string) ($u['payload']['titulo'] ?? ''), $wav, $u['payload']['narracao_texto'] ?? null);
+            if ($wav) {
+                @unlink($wav);
+            }
             $cand = IgVideoAi::salvarCandidata($id, $mp4);
             IgPostService::igLog($id, 'video_ia_pronto', ['id' => $u['payload']['id'] ?? null, 'candidata' => $cand, 'segundos_geracao' => $desde]);
             json_out(['status' => 'completed', 'candidata' => $cand, 'url' => IgPostService::videoUrlPublica($cand)]);
@@ -1085,6 +1107,73 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
     IgPostService::igLog($id, 'video_upload', ['path' => $final, 'mime' => 'video/mp4', 'origem' => 'ia']);
     audit_log($user, 'ig_ia_video_usar', 'ig_post', (string) $id);
     json_out(['ok' => true, 'video_url' => IgPostService::videoUrlPublica($final), 'video_mime' => 'video/mp4']);
+}
+
+// ── Piloto automático (configuração, próximos posts e ranking de assuntos) ──
+if (in_array($action, ['ig_autopilot_get', 'ig_autopilot_salvar', 'ig_autopilot_preparar_agora'], true)) {
+    require_once dirname(__DIR__, 2) . '/lib/Instagram/IgAutopilot.php';
+    $user = require_ig_marketing($action);
+    if ($action !== 'ig_autopilot_get') {
+        require_not_demo();
+    }
+
+    if ($action === 'ig_autopilot_salvar') {
+        $cfg = IgAutopilot::salvarConfig([
+            'ativo'     => ! empty($input['ativo']),
+            'dias'      => (array) ($input['dias'] ?? []),
+            'hora'      => (int) ($input['hora'] ?? 9),
+            'formatos'  => (array) ($input['formatos'] ?? []),
+            'modo'      => (string) ($input['modo'] ?? 'avisar'),
+            'email'     => (string) ($input['email'] ?? ''),
+            'relatorio' => (string) ($input['relatorio'] ?? 'mensal'),
+            'voz'       => (string) ($input['voz'] ?? 'masculina'),
+        ]);
+        audit_log($user, 'ig_autopilot_salvar', 'ig_autopilot', '1', '', ['ativo' => $cfg['ativo'], 'dias' => $cfg['dias'], 'hora' => $cfg['hora']]);
+    }
+
+    if ($action === 'ig_autopilot_preparar_agora') {
+        $cfg = IgAutopilot::config();
+        $agora = new DateTimeImmutable('now');
+        $slots = IgAutopilot::slots($cfg + ['dias' => []], $agora, $agora->modify('+14 days'));
+        if ($slots === []) {
+            json_out(['error' => 'Escolha ao menos um dia da semana'], 400);
+        }
+        @set_time_limit(100);
+        $r = IgAutopilot::prepararSlot($slots[0], IgAutopilot::formatoDoSlot($cfg, $slots[0]));
+        audit_log($user, 'ig_autopilot_preparar_agora', 'ig_post', (string) ($r['post_id'] ?? ''));
+        if (! $r['ok']) {
+            json_out(['error' => $r['error'] ?? 'Falha ao preparar'], 502);
+        }
+        if (! empty($r['ja_existia'])) {
+            json_out(['error' => 'O post de ' . $slots[0]->format('d/m H\h') . ' já foi preparado (#' . $r['post_id'] . ').'], 409);
+        }
+    }
+
+    $cfg = IgAutopilot::config();
+    $agora = new DateTimeImmutable('now');
+    $proximos = [];
+    foreach (array_slice(IgAutopilot::slots($cfg, $agora, $agora->modify('+21 days')), 0, 4) as $slot) {
+        $st = db()->prepare("SELECT p.id, p.estado, p.tema, p.media_type, p.imagem_path, p.video_path FROM ig_post_log l
+            JOIN ig_posts p ON p.id = l.post_id WHERE l.evento='autopilot_criado' AND l.payload_json LIKE ? LIMIT 1");
+        $st->execute(['%"slot":"' . $slot->format('Y-m-d H:i:s') . '"%']);
+        $p = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        $proximos[] = [
+            'quando'  => $slot->format('Y-m-d H:i:s'),
+            'formato' => IgAutopilot::formatoDoSlot($cfg, $slot),
+            'post'    => $p ? [
+                'id' => (int) $p['id'], 'estado' => $p['estado'], 'media_type' => $p['media_type'],
+                'tema' => IgAutopilot::TEMAS[$p['tema']]['label'] ?? $p['tema'],
+                'midia_pronta' => ($p['media_type'] === 'reels' ? (bool) $p['video_path'] : (bool) $p['imagem_path']),
+            ] : null,
+        ];
+    }
+    json_out([
+        'ok'       => true,
+        'config'   => $cfg,
+        'proximos' => $proximos,
+        'ranking'  => IgAutopilot::ranking($agora->modify('-365 days'), $agora),
+        'posts_auto' => (int) db()->query("SELECT COUNT(*) FROM ig_posts WHERE origem='auto'")->fetchColumn(),
+    ]);
 }
 
 if ($action === 'ig_post_upload_video') {

@@ -52,12 +52,18 @@ class IgVideoAi
         return round($segundos * (self::USD_POR_SEGUNDO[$resolucao] ?? 0.07), 2);
     }
 
+    /** Palavras por segundo da voz de narração (medido: ~2,4 p/s no gemini-3.8-flash-tts; margem de segurança). */
+    public const PALAVRAS_POR_SEGUNDO = 2.1;
+
+    /** Duração máxima da fala, deixando a tela final (2,5 s) dentro dos 15 s do vídeo. */
+    public const NARRACAO_MAX_SEG = 12.5;
+
     /**
-     * Claude: cena do vídeo + título.
+     * Claude: cena do vídeo + título (+ roteiro da narração, se $narracao).
      *
-     * @return array{ok: bool, prompt?: string, titulo?: string, error?: string}
+     * @return array{ok: bool, prompt?: string, titulo?: string, narracao?: string, error?: string}
      */
-    public static function criarPrompt(string $briefing, ?string $publico, ?string $legenda, int $segundos): array
+    public static function criarPrompt(string $briefing, ?string $publico, ?string $legenda, int $segundos, bool $narracao = false): array
     {
         $apiKey = CLAUDE_API_KEY;
         if (! $apiKey || str_starts_with($apiKey, 'sk-ant-coloque')) {
@@ -67,17 +73,27 @@ class IgVideoAi
             return ['ok' => false, 'error' => 'Informe o briefing ou a legenda antes de gerar o vídeo'];
         }
 
+        $maxPalavras = (int) floor(self::NARRACAO_MAX_SEG * self::PALAVRAS_POR_SEGUNDO);
         $texto = 'Você é diretor de vídeo da AquaIOT (telemetria de água e medição individual para condomínios no Brasil). '
-            . "Crie um Reels vertical de {$segundos} segundos. Responda APENAS JSON: {\"prompt\":\"...\",\"titulo\":\"...\"}. "
+            . ($narracao
+                ? "Crie um Reels vertical de 10 a 15 segundos COM NARRAÇÃO. Responda APENAS JSON: {\"prompt\":\"...\",\"titulo\":\"...\",\"narracao\":\"...\"}. "
+                : "Crie um Reels vertical de {$segundos} segundos. Responda APENAS JSON: {\"prompt\":\"...\",\"titulo\":\"...\"}. ")
             . 'Campo "prompt", EM INGLÊS, para um modelo de geração de vídeo: descreva 1 a 3 planos contínuos com movimento de câmera '
             . '(dolly, travelling, close-up), ação, luz e som. Primeiro segundo forte para prender a atenção. '
             . 'Contexto brasileiro: condomínio residencial, casa de máquinas, hidrômetro, síndico ou administradora com celular ou notebook. '
             . 'Se aparecer o equipamento AquaIOT, é UM único gateway pequeno branco com um LED ciano. '
             . 'Paleta com azul-marinho profundo e acentos ciano, aparência premium. '
-            . 'Áudio: som ambiente e trilha eletrônica suave; SEM fala, SEM narração. '
+            . ($narracao
+                ? 'Áudio do vídeo: só som ambiente e trilha eletrônica suave e BAIXA, SEM fala (a narração é gravada à parte). As imagens acompanham a narração, na mesma ordem. '
+                : 'Áudio: som ambiente e trilha eletrônica suave; SEM fala, SEM narração. ')
             . 'Proibido: texto, letras, números legíveis, logotipos, marcas reais, telas com texto legível. '
             . 'Máximo 110 palavras. '
             . 'Campo "titulo", em português do Brasil: gancho de no máximo 6 palavras, sem emoji, sem hashtag, sem ponto final. '
+            . ($narracao
+                ? "Campo \"narracao\", em português do Brasil, para ser FALADO por um locutor: no máximo {$maxPalavras} palavras, "
+                  . 'frases curtas e naturais de falar; a 1ª frase prende a atenção (dor ou pergunta); cite AquaIOT uma única vez; '
+                  . 'termine com chamada curta (ex.: "Fale com a AquaIOT."). Sem emoji, sem hashtag, sem siglas difíceis de pronunciar, números por extenso. '
+                : '')
             . 'Briefing: ' . trim($briefing)
             . (trim((string) $publico) !== '' ? ' | Público: ' . trim((string) $publico) : '')
             . (trim((string) $legenda) !== '' ? ' | Legenda do post: ' . mb_substr(trim((string) $legenda), 0, 1200) : '');
@@ -100,7 +116,20 @@ class IgVideoAi
             return ['ok' => false, 'error' => 'A IA não devolveu a descrição do vídeo'];
         }
 
-        return ['ok' => true, 'prompt' => mb_substr($prompt, 0, 2000), 'titulo' => IgImageAi::limparTitulo((string) ($json['titulo'] ?? ''))];
+        $out = ['ok' => true, 'prompt' => mb_substr($prompt, 0, 2000), 'titulo' => IgImageAi::limparTitulo((string) ($json['titulo'] ?? ''))];
+        if ($narracao) {
+            $out['narracao'] = self::limparNarracao((string) ($json['narracao'] ?? ''));
+        }
+
+        return $out;
+    }
+
+    public static function limparNarracao(string $t): string
+    {
+        $t = trim(preg_replace('/\s+/u', ' ', strip_tags($t)) ?? '');
+        $t = preg_replace('/[#*_~`]+/u', '', $t) ?? $t;
+
+        return mb_substr($t, 0, 400);
     }
 
     /** @return array{0:int,1:?array,2:string} [http, json, erro curl] */
@@ -301,7 +330,7 @@ class IgVideoAi
     /**
      * Aplica título (início) e tela final (logo + site). Sem ffmpeg ou se falhar, devolve o original.
      */
-    public static function aplicarMarca(string $mp4, string $titulo): string
+    public static function aplicarMarca(string $mp4, string $titulo, ?string $narracaoWav = null, ?string $narracaoTexto = null): string
     {
         if (! self::ffmpegDisponivel()) {
             return $mp4;
@@ -327,15 +356,34 @@ class IgVideoAi
                 $last = "[v$n]";
                 $n++;
             }
+            // Narração: legenda na tela (ASS) + voz misturada ao som do vídeo, mais baixo.
+            $temNarracao = $narracaoWav !== null && is_file($narracaoWav) && trim((string) $narracaoTexto) !== '';
+            $audioMap = ['-map', '0:a?'];
+            if ($temNarracao) {
+                $narrDur = self::duracaoAudio($narracaoWav);
+                file_put_contents("$tmp/leg.ass", self::legendaAss($w, $h, (string) $narracaoTexto, self::ATRASO_NARRACAO, $narrDur));
+                $filters[] = "{$last}ass=$tmp/leg.ass:fontsdir=" . __DIR__ . "/fonts[vleg]";
+                $last = '[vleg]';
+            }
             $fim = max(0.5, $dur - 2.2);
             imagepng(self::quadroFinal($w, $h), "$tmp/final.png");
             $inputs = array_merge($inputs, ['-loop', '1', '-t', (string) $dur, '-i', "$tmp/final.png"]);
             $filters[] = "[$n:v]format=rgba,fade=in:st=" . round($fim, 2) . ":d=0.5:alpha=1[f]";
             $filters[] = "{$last}[f]overlay=0:0:shortest=1,format=yuv420p[out]";
+            $n++;
+            if ($temNarracao) {
+                $inputs = array_merge($inputs, ['-i', $narracaoWav]);
+                $ms = (int) round(self::ATRASO_NARRACAO * 1000);
+                $filters[] = "[$n:a]adelay={$ms}|{$ms},volume=1.15,apad[vo]";
+                $filters[] = self::temAudio("$tmp/in.mp4")
+                    ? "[0:a]volume=0.22[bg];[bg][vo]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[aout]"
+                    : "[vo]atrim=0:" . round($dur, 2) . "[aout]";
+                $audioMap = ['-map', '[aout]'];
+            }
 
             $cmd = array_merge(['/usr/bin/ffmpeg', '-v', 'error', '-y'], $inputs, [
                 '-filter_complex', implode(';', $filters),
-                '-map', '[out]', '-map', '0:a?',
+                '-map', '[out]'], $audioMap, ['-t', (string) round($dur, 3),
                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
                 '-c:a', 'aac', '-b:a', '128k',
                 '-movflags', '+faststart',
@@ -355,6 +403,204 @@ class IgVideoAi
             }
             @rmdir($tmp);
         }
+    }
+
+    // ── Narração (voz) ───────────────────────────────────────────────────────────
+
+    public const DEFAULT_TTS_MODEL = 'gemini-3.8-flash-tts';
+
+    /** Vozes do Google usadas para a narração. */
+    public const VOZES = ['masculina' => 'Charon', 'feminina' => 'Kore'];
+
+    /** A fala começa um pouco depois do início do vídeo. */
+    public const ATRASO_NARRACAO = 0.4;
+
+    /** Como a voz deve pronunciar a marca (a legenda continua escrevendo AquaIOT). .env: IG_TTS_MARCA */
+    public const MARCA_PRONUNCIA_PADRAO = 'Áqua I O T';
+
+    public static function textoParaFala(string $texto): string
+    {
+        $pron = trim((string) ($_ENV['IG_TTS_MARCA'] ?? '')) ?: self::MARCA_PRONUNCIA_PADRAO;
+
+        return preg_replace('/aqua\s*-?\s*iot/iu', $pron, $texto) ?? $texto;
+    }
+
+    public static function ttsModel(): string
+    {
+        $m = trim((string) ($_ENV['GEMINI_TTS_MODEL'] ?? ''));
+
+        return preg_match('/^[a-z0-9.\-]+$/', $m) ? $m : self::DEFAULT_TTS_MODEL;
+    }
+
+    /** Duração do vídeo para caber a narração + a tela final (2,5 s), entre 6 e 15 s. */
+    public static function duracaoParaNarracao(float $narrSeg): int
+    {
+        return max(6, min(15, (int) ceil($narrSeg + self::ATRASO_NARRACAO + 2.5)));
+    }
+
+    /**
+     * Gera a voz da narração (WAV mono), sem silêncio nas pontas e acelerada até 1,2× se passar do limite.
+     *
+     * @return array{ok: bool, wav?: string, segundos?: float, error?: string}
+     */
+    public static function gerarNarracao(string $texto, string $voz = 'masculina'): array
+    {
+        $texto = self::limparNarracao($texto);
+        if ($texto === '') {
+            return ['ok' => false, 'error' => 'Narração vazia'];
+        }
+        if (! self::ffmpegDisponivel()) {
+            return ['ok' => false, 'error' => 'ffmpeg indisponível no servidor'];
+        }
+        $nomeVoz = self::VOZES[$voz] ?? self::VOZES['masculina'];
+        [$code, $j, $err] = self::http('POST', 'https://generativelanguage.googleapis.com/v1beta/models/' . self::ttsModel() . ':generateContent', [
+            // Só o texto da fala: o modelo lê em voz alta qualquer instrução que vier junto.
+            'contents'         => [['parts' => [['text' => self::textoParaFala($texto)]]]],
+            'generationConfig' => [
+                'responseModalities' => ['AUDIO'],
+                'speechConfig'       => ['languageCode' => 'pt-BR', 'voiceConfig' => ['prebuiltVoiceConfig' => ['voiceName' => $nomeVoz]]],
+            ],
+        ], 90);
+        if ($err !== '' || $code !== 200) {
+            return ['ok' => false, 'error' => 'Voz: ' . self::mensagemErro($code, $j, $err)];
+        }
+        $part = $j['candidates'][0]['content']['parts'][0]['inlineData'] ?? null;
+        $bytes = is_array($part) ? base64_decode((string) ($part['data'] ?? ''), true) : false;
+        if (! $bytes) {
+            return ['ok' => false, 'error' => 'O Google não devolveu o áudio da narração'];
+        }
+        $mime = strtolower((string) ($part['mimeType'] ?? ''));
+
+        $tmp = self::tmpDir() . '/ign_' . bin2hex(random_bytes(6));
+        @mkdir($tmp, 0700);
+        try {
+            // PCM cru (L16) vem sem cabeçalho: informa o formato ao ffmpeg.
+            $in = ['-i', "$tmp/in.wav"];
+            if (str_contains($mime, 'l16') || str_contains($mime, 'pcm')) {
+                $rate = preg_match('/rate=(\d+)/', $mime, $m) ? $m[1] : '24000';
+                $in = ['-f', 's16le', '-ar', $rate, '-ac', '1', '-i', "$tmp/in.wav"];
+            }
+            file_put_contents("$tmp/in.wav", $bytes);
+            $semSilencio = 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse';
+            $r = self::run(array_merge(['/usr/bin/ffmpeg', '-v', 'error', '-y'], $in, ['-af', $semSilencio, '-ac', '1', '-ar', '24000', "$tmp/a.wav"]), 60);
+            if ($r['code'] !== 0) {
+                return ['ok' => false, 'error' => 'Falha ao tratar o áudio da narração'];
+            }
+            $seg = self::duracaoAudio("$tmp/a.wav");
+            if ($seg > self::NARRACAO_MAX_SEG) {
+                $fator = $seg / self::NARRACAO_MAX_SEG;
+                if ($fator > 1.2) {
+                    return ['ok' => false, 'error' => sprintf('A narração ficou com %.0f s; o máximo é %.0f s. Encurte o texto.', $seg, self::NARRACAO_MAX_SEG)];
+                }
+                self::run(['/usr/bin/ffmpeg', '-v', 'error', '-y', '-i', "$tmp/a.wav", '-af', 'atempo=' . round($fator, 3), "$tmp/b.wav"], 60);
+                rename("$tmp/b.wav", "$tmp/a.wav");
+                $seg = self::duracaoAudio("$tmp/a.wav");
+            }
+
+            return ['ok' => true, 'wav' => (string) file_get_contents("$tmp/a.wav"), 'segundos' => round($seg, 2)];
+        } finally {
+            foreach (glob("$tmp/*") ?: [] as $f) {
+                @unlink($f);
+            }
+            @rmdir($tmp);
+        }
+    }
+
+    /** Guarda a narração até o vídeo ficar pronto (pasta fora do público). Limpa as de mais de 3 dias. */
+    public static function salvarNarracao(int $postId, string $wav): string
+    {
+        $dir = dirname(__DIR__, 2) . '/storage/ig_narracao';
+        if (! is_dir($dir)) {
+            mkdir($dir, 0750, true);
+        }
+        foreach (glob($dir . '/*.wav') ?: [] as $old) {
+            if (@filemtime($old) < time() - 3 * 86400) {
+                @unlink($old);
+            }
+        }
+        $name = $postId . '_' . bin2hex(random_bytes(8)) . '.wav';
+        file_put_contents($dir . '/' . $name, $wav);
+
+        return $name;
+    }
+
+    public static function caminhoNarracao(?string $name): ?string
+    {
+        if ($name === null || preg_match('/^\d+_[a-f0-9]{16}\.wav$/', $name) !== 1) {
+            return null;
+        }
+        $path = dirname(__DIR__, 2) . '/storage/ig_narracao/' . $name;
+
+        return is_file($path) ? $path : null;
+    }
+
+    public static function duracaoAudio(string $path): float
+    {
+        $out = self::run(['/usr/bin/ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', $path]);
+
+        return (float) trim($out['stdout']);
+    }
+
+    private static function temAudio(string $mp4): bool
+    {
+        $out = self::run(['/usr/bin/ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', $mp4]);
+
+        return trim($out['stdout']) !== '';
+    }
+
+    /**
+     * Divide a narração em blocos curtos (até 4 palavras, quebrando na pontuação).
+     *
+     * @return list<string>
+     */
+    public static function blocosLegenda(string $texto): array
+    {
+        $blocos = [];
+        // Frases (ou trechos entre vírgulas longos) e, dentro delas, blocos equilibrados de até 4 palavras.
+        foreach (preg_split('/(?<=[.!?;])\s+/u', trim($texto)) ?: [] as $frase) {
+            $palavras = array_values(array_filter(preg_split('/\s+/u', $frase) ?: [], fn ($p) => $p !== ''));
+            $n = count($palavras);
+            if ($n === 0) {
+                continue;
+            }
+            $partes = (int) ceil($n / 4);
+            $tam = (int) ceil($n / $partes);
+            for ($i = 0; $i < $n; $i += $tam) {
+                $blocos[] = implode(' ', array_slice($palavras, $i, $tam));
+            }
+        }
+
+        return $blocos;
+    }
+
+    /** Legenda ASS sincronizada pela proporção de letras de cada bloco ao longo da fala. */
+    public static function legendaAss(int $w, int $h, string $texto, float $inicio, float $duracao): string
+    {
+        $blocos = self::blocosLegenda($texto);
+        $pesos = array_map(fn ($b) => mb_strlen($b) + 3, $blocos);
+        $total = max(1, array_sum($pesos));
+        $fs = (int) round($w * 0.074);
+        $mv = (int) round($h * 0.27);
+        $ass = "[Script Info]\nScriptType: v4.00+\nPlayResX: $w\nPlayResY: $h\nWrapStyle: 0\n\n"
+            . "[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+            . "Style: Leg,Montserrat ExtraBold,$fs,&H00FFFFFF,&H00FFFFFF,&H332E1A0B,&H00000000,0,0,0,0,100,100,0,0,3," . max(6, (int) round($fs * 0.28)) . ",0,2,40,40,$mv,1\n\n"
+            . "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n";
+        $t = $inicio;
+        foreach ($blocos as $i => $b) {
+            $d = $duracao * $pesos[$i] / $total;
+            $txt = str_replace(['\\', '{', '}'], ['', '(', ')'], $b);
+            $ass .= 'Dialogue: 0,' . self::tempoAss($t) . ',' . self::tempoAss($t + $d) . ",Leg,,0,0,0,,$txt\n";
+            $t += $d;
+        }
+
+        return $ass;
+    }
+
+    private static function tempoAss(float $s): string
+    {
+        $cs = (int) round($s * 100);
+
+        return sprintf('%d:%02d:%02d.%02d', intdiv($cs, 360000), intdiv($cs, 6000) % 60, intdiv($cs, 100) % 60, $cs % 100);
     }
 
     /** Título na área segura do Reels (acima do meio, longe da legenda e dos botões). */

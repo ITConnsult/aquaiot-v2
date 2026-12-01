@@ -638,6 +638,7 @@ async function igRemoveSlide(slideId) {
 }
 
 async function igLoadResumo() {
+  igApLoad(); // piloto automático (cartão logo abaixo do desempenho)
   const card = document.getElementById('igInsightsCard');
   const grid = document.getElementById('igMetricsGrid');
   const sub = document.getElementById('igInsightsSub');
@@ -1108,17 +1109,37 @@ function igIaVideoReset() {
   igIaVideoTimer = null;
   const painel = document.getElementById('igIaVideoPainel');
   if (painel) painel.style.display = 'none';
-  ['igIaVideoPrompt', 'igIaVideoTitulo'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
+  ['igIaVideoPrompt', 'igIaVideoTitulo', 'igIaVideoNarracao'].forEach((id) => { const el = document.getElementById(id); if (el) el.value = ''; });
   ['igIaVideoStatus', 'igIaVideoResultado'].forEach((id) => { const el = document.getElementById(id); if (el) el.innerHTML = ''; });
   igIaVideoBotao(false);
 }
 
+function igIaVideoNarrando() {
+  return !!document.getElementById('igIaVideoNarrar')?.checked;
+}
+
+function igIaVideoNarrarUi() {
+  const on = igIaVideoNarrando();
+  const box = document.getElementById('igIaVideoNarrBox');
+  if (box) box.style.display = on ? '' : 'none';
+  const seg = document.getElementById('igIaVideoSegundos');
+  if (seg) seg.style.display = on ? 'none' : '';
+  igIaVideoCusto();
+}
+
+/** Duração estimada: com narração, pelas palavras (~2,4 por segundo + tela final), até 15 s. */
+function igIaVideoSegundosEstimados() {
+  if (!igIaVideoNarrando()) return parseInt(document.getElementById('igIaVideoSegundos')?.value || '8', 10);
+  const palavras = (document.getElementById('igIaVideoNarracao')?.value || '').trim().split(/\s+/).filter(Boolean).length;
+  return Math.max(6, Math.min(15, Math.ceil(palavras / 2.4 + 2.9)));
+}
+
 function igIaVideoCusto() {
-  const s = parseInt(document.getElementById('igIaVideoSegundos')?.value || '8', 10);
+  const s = igIaVideoSegundosEstimados();
   const r = document.getElementById('igIaVideoResolucao')?.value || '720p';
   const usd = (s * (IG_IA_VIDEO_USD_S[r] || 0.07)).toFixed(2);
   const el = document.getElementById('igIaVideoCusto');
-  if (el) el.textContent = `Google Gemini Omni · estimativa US$ ${usd} por vídeo · leva cerca de 1 minuto`;
+  if (el) el.textContent = `Google Gemini Omni · ${s} s · estimativa US$ ${usd} por vídeo · leva cerca de 1 minuto`;
   return usd;
 }
 
@@ -1128,6 +1149,8 @@ function igIaVideoBotao(gerando) {
   b.disabled = !!gerando;
   b.textContent = gerando ? 'Gerando…' : 'Gerar vídeo';
 }
+
+document.addEventListener('input', (e) => { if (e.target?.id === 'igIaVideoNarracao') igIaVideoCusto(); });
 
 async function igIaVideoAbrir() {
   const painel = document.getElementById('igIaVideoPainel');
@@ -1155,16 +1178,21 @@ async function igIaVideoPromptGerar() {
     post_id: id, briefing, legenda,
     briefing_publico: document.getElementById('igBriefingPublico')?.value || '',
     segundos: document.getElementById('igIaVideoSegundos')?.value || 8,
+    narracao: igIaVideoNarrando(),
   });
   igIaBusy('igIaVideoPromptBtn', false);
   if (r.error) return toast(r.error, 'err');
   document.getElementById('igIaVideoPrompt').value = r.prompt || '';
   document.getElementById('igIaVideoTitulo').value = r.titulo || '';
+  if (r.narracao !== undefined) document.getElementById('igIaVideoNarracao').value = r.narracao || '';
+  igIaVideoCusto();
 }
 
 async function igIaVideoGerar() {
   const prompt = document.getElementById('igIaVideoPrompt').value.trim();
   if (!prompt) return toast('Gere ou escreva a cena primeiro', 'err');
+  const narracao = igIaVideoNarrando() ? document.getElementById('igIaVideoNarracao').value.trim() : '';
+  if (igIaVideoNarrando() && !narracao) return toast('Escreva a narração ou desmarque a opção de narração', 'err');
   const usd = igIaVideoCusto();
   if (!confirm(`Gerar o vídeo custa cerca de US$ ${usd} no Google. Continuar?`)) return;
   const id = await igIaPostId();
@@ -1175,6 +1203,8 @@ async function igIaVideoGerar() {
     titulo: document.getElementById('igIaVideoTitulo').value.trim(),
     segundos: document.getElementById('igIaVideoSegundos').value,
     resolucao: document.getElementById('igIaVideoResolucao').value,
+    narracao_texto: narracao,
+    voz: document.getElementById('igIaVideoVoz')?.value || 'masculina',
   });
   if (r.error) {
     igIaVideoBotao(false);
@@ -1234,4 +1264,117 @@ async function igIaVideoUsar(nome, btn) {
   document.getElementById('igPreviewImg').innerHTML = `<video src="${esc(r.video_url)}" controls playsinline style="width:100%;height:100%;object-fit:cover"></video>`;
   toast('Vídeo aplicado ao Reels', 'ok');
   igLoadPosts();
+}
+
+
+// ── Piloto automático: posta sozinho nos dias/horário configurados e mostra o ranking de assuntos ──
+const IG_AP_DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const IG_AP_ESTADO = { agendado: 'agendado', em_revisao: 'aguardando sua aprovação', aprovado: 'aprovado', publicado: 'publicado', rascunho: 'cancelado', falha: 'falhou', publicando: 'publicando' };
+
+function igApRender(d) {
+  const c = d.config || {};
+  const resumo = document.getElementById('igApResumo');
+  if (resumo) {
+    resumo.innerHTML = c.ativo && (c.dias || []).length
+      ? `<span style="color:var(--green)">● Ligado</span> · ${c.dias.map((x) => IG_AP_DIAS[x]).join(' e ')} às ${c.hora}h · ${d.posts_auto || 0} post(s) automático(s) até agora`
+      : '<span style="color:var(--txt3)">● Desligado</span> · clique em Configurar para ligar';
+  }
+  const dias = document.getElementById('igApDias');
+  if (dias) {
+    dias.innerHTML = IG_AP_DIAS.map((nome, i) => {
+      const on = (c.dias || []).includes(i);
+      const fmt = (c.formatos || {})[String(i)] || 'feed';
+      return `<label style="display:flex;align-items:center;gap:.4rem">
+        <input type="checkbox" class="igApDia" value="${i}" ${on ? 'checked' : ''}> <span style="width:4.8rem">${nome}</span>
+        <select class="igApFmt ig-field-select ig-field-select--sm" data-dia="${i}" style="width:auto;margin:0">
+          <option value="feed" ${fmt === 'feed' ? 'selected' : ''}>Imagem</option>
+          <option value="reels" ${fmt === 'reels' ? 'selected' : ''}>Reels</option>
+        </select></label>`;
+    }).join('');
+  }
+  const hora = document.getElementById('igApHora');
+  if (hora && !hora.options.length) {
+    for (let h = 6; h <= 22; h++) hora.add(new Option(`${String(h).padStart(2, '0')}:00`, String(h)));
+  }
+  if (hora) hora.value = String(c.hora || 9);
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  set('igApModo', c.modo || 'avisar');
+  set('igApEmail', c.email || '');
+  set('igApRelatorio', c.relatorio || 'mensal');
+  set('igApVoz', c.voz || 'masculina');
+  const ativo = document.getElementById('igApAtivo');
+  if (ativo) ativo.checked = !!c.ativo;
+
+  const prox = document.getElementById('igApProximos');
+  if (prox) {
+    prox.innerHTML = (d.proximos || []).length ? d.proximos.map((s) => {
+      const dt = new Date(s.quando.replace(' ', 'T'));
+      const quando = `${IG_AP_DIAS[dt.getDay()].slice(0, 3)} ${dt.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${String(dt.getHours()).padStart(2, '0')}h`;
+      const fmt = s.formato === 'reels' ? 'Reels' : 'Imagem';
+      if (!s.post) return `<div style="color:var(--txt3)">${esc(quando)} · ${fmt} · preparado 24h antes</div>`;
+      const midia = s.post.midia_pronta ? '' : ' · <span style="color:var(--amber)">mídia em geração</span>';
+      return `<div><a href="#" onclick="igAbrirPost(${s.post.id});return false">${esc(quando)} · ${fmt} · <b>${esc(s.post.tema || '')}</b></a> · ${esc(IG_AP_ESTADO[s.post.estado] || s.post.estado)}${midia}</div>`;
+    }).join('') : '<div style="color:var(--txt3)">Escolha os dias em Configurar.</div>';
+  }
+
+  const rk = document.getElementById('igApRanking');
+  if (rk) {
+    const r = d.ranking || [];
+    rk.innerHTML = r.length ? `<table style="width:100%;border-collapse:collapse">
+      <tr style="color:var(--txt3);font-size:.66rem"><th style="text-align:left">Assunto</th><th>Posts</th><th>Alcance</th><th>Salvos</th><th>Pontos</th></tr>
+      ${r.slice(0, 6).map((x, i) => `<tr style="border-top:1px solid var(--rim)">
+        <td style="padding:.2rem 0">${i === 0 ? '🏆 ' : ''}${x.melhor_permalink ? `<a href="${esc(x.melhor_permalink)}" target="_blank" rel="noopener">${esc(x.label)}</a>` : esc(x.label)}</td>
+        <td style="text-align:center">${x.posts}</td><td style="text-align:center">${x.alcance_medio}</td>
+        <td style="text-align:center">${x.salvos}</td><td style="text-align:center"><b>${x.score_medio}</b></td></tr>`).join('')}
+      </table><div style="font-size:.62rem;color:var(--txt3);margin-top:.3rem">Pontos = alcance + salvos×5 + curtidas×2 + comentários×3 (média por post)</div>`
+      : '<div style="color:var(--txt3)">Ainda sem posts com métricas.</div>';
+  }
+}
+
+async function igApLoad() {
+  const d = await api('ig_autopilot_get');
+  if (d.error) {
+    const r = document.getElementById('igApResumo');
+    if (r) r.textContent = d.error;
+    return;
+  }
+  igApRender(d);
+}
+
+function igApToggleConfig() {
+  const el = document.getElementById('igApConfig');
+  if (el) el.style.display = el.style.display === 'none' ? '' : 'none';
+}
+
+async function igApSalvar() {
+  const dias = Array.from(document.querySelectorAll('.igApDia')).filter((x) => x.checked).map((x) => parseInt(x.value, 10));
+  const formatos = {};
+  document.querySelectorAll('.igApFmt').forEach((s) => { formatos[s.dataset.dia] = s.value; });
+  const ativo = document.getElementById('igApAtivo').checked;
+  if (ativo && !dias.length) return toast('Escolha ao menos um dia', 'err');
+  const email = document.getElementById('igApEmail').value.trim();
+  if (ativo && document.getElementById('igApModo').value !== 'silencioso' && !email) return toast('Informe o e-mail para os avisos', 'err');
+  const d = await post('ig_autopilot_salvar', {
+    ativo, dias, formatos, email,
+    hora: parseInt(document.getElementById('igApHora').value, 10),
+    modo: document.getElementById('igApModo').value,
+    relatorio: document.getElementById('igApRelatorio').value,
+    voz: document.getElementById('igApVoz')?.value || 'masculina',
+  });
+  if (d.error) return toast(d.error, 'err');
+  igApRender(d);
+  document.getElementById('igApConfig').style.display = 'none';
+  toast(ativo ? 'Piloto automático ligado' : 'Configuração salva', 'ok');
+}
+
+async function igApPrepararAgora() {
+  if (!confirm('Preparar agora o post do próximo horário? Ele gera legenda e mídia (custo do Google) e fica agendado para o horário.')) return;
+  const b = document.getElementById('igApPrepararBtn');
+  if (b) { b.disabled = true; b.textContent = 'Preparando… (até 1 min)'; }
+  const d = await post('ig_autopilot_preparar_agora', {});
+  if (b) { b.disabled = false; b.textContent = 'Preparar próximo agora'; }
+  if (d.error) return toast(d.error, 'err');
+  igApRender(d);
+  igLoadPosts();
+  toast('Post preparado e agendado', 'ok');
 }

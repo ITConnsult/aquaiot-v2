@@ -22,8 +22,8 @@ session_write_close(); // libera o lock de sessão antes de renderizar o HTML
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AquaIOT">
-<link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
-<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
+<link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=5">
+<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
 <script>const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>; window._isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;</script>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>

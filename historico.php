@@ -15,8 +15,8 @@ session_write_close();
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AquaIOT &mdash; Histórico</title>
-<link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
-<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
+<link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=5">
+<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <style>

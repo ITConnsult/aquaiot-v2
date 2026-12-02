@@ -126,7 +126,7 @@ class IgImageAi
      *
      * @return array{ok: bool, bytes?: string, mime?: string, error?: string}
      */
-    public static function gerarImagem(string $prompt, ?string $referencia = null): array
+    public static function gerarImagem(string $prompt, ?string $referencia = null, string $proporcao = '4:5'): array
     {
         if (! self::configured()) {
             return ['ok' => false, 'error' => 'GEMINI_API_KEY não configurada no .env'];
@@ -151,7 +151,7 @@ class IgImageAi
             'contents'         => [['parts' => $parts]],
             'generationConfig' => [
                 'responseModalities' => ['IMAGE'],
-                'imageConfig'        => ['aspectRatio' => '4:5'],
+                'imageConfig'        => ['aspectRatio' => in_array($proporcao, ['4:5', '16:9', '1:1', '9:16'], true) ? $proporcao : '4:5'],
             ],
         ];
         $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . self::model() . ':generateContent';

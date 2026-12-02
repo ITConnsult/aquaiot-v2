@@ -5,7 +5,14 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/ClaudeAnthropicHttp.php';
 require_once dirname(__DIR__) . '/ClaudeJsonParser.php';
 require_once dirname(__DIR__) . '/Instagram/InstagramContentGenerator.php';
-require_once dirname(__DIR__, 3) . '/includes/blog_sitemap.php';
+/*
+ * Raiz do site (pasta com public/blog, includes e image). Produção: aquaiot-v2 fica em public_html/;
+ * homolog: em public_html/public/ (onde includes e image são links para a produção — não usar).
+ */
+if (! defined('AQUAIOT_SITE_ROOT')) {
+    define('AQUAIOT_SITE_ROOT', is_dir(dirname(__DIR__, 3) . '/public/blog') ? dirname(__DIR__, 3) : dirname(__DIR__, 4));
+}
+require_once AQUAIOT_SITE_ROOT . '/includes/blog_sitemap.php';
 
 class BlogContentGenerator
 {
@@ -160,11 +167,11 @@ class BlogContentGenerator
     public static function artigosExistentes(): array
     {
         $out = [];
-        foreach (aquaiot_blog_sitemap_entries() as $e) {
+        foreach (aquaiot_blog_sitemap_entries(AQUAIOT_SITE_ROOT . '/public/blog') as $e) {
             if (! preg_match('#^/blog/([a-z0-9-]+)/$#', $e['path'], $m)) {
                 continue;
             }
-            $src = @file_get_contents(dirname(__DIR__, 3) . '/public/blog/' . $m[1] . '/index.php', false, null, 0, 4000);
+            $src = @file_get_contents(AQUAIOT_SITE_ROOT . '/public/blog/' . $m[1] . '/index.php', false, null, 0, 4000);
             $title = is_string($src) && preg_match("/'title'\s*=>\s*'((?:[^'\\\\]|\\\\.)*)'/", $src, $t)
                 ? str_replace(["\\'", '\\\\'], ["'", '\\'], $t[1]) : str_replace('-', ' ', $m[1]);
             $out[] = ['slug' => $m[1], 'title' => $title];

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/BlogContentGenerator.php';
 require_once dirname(__DIR__) . '/Seo/GoogleSearchConsoleNotifier.php';
-require_once dirname(__DIR__, 3) . '/includes/site_sitemap.php';
+require_once AQUAIOT_SITE_ROOT . '/includes/site_sitemap.php';
 require_once __DIR__ . '/BlogCover.php';
 
 class BlogPostService
@@ -14,7 +14,7 @@ class BlogPostService
 
     public static function blogRootDir(): string
     {
-        return dirname(__DIR__, 3) . '/public/blog';
+        return AQUAIOT_SITE_ROOT . '/public/blog';
     }
 
     public static function blogLog(int $postId, string $evento, ?array $payload = null): void

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/BlogContentGenerator.php';
 require_once dirname(__DIR__) . '/Instagram/IgImageAi.php';
 require_once dirname(__DIR__) . '/Instagram/IgAcervo.php';
-require_once dirname(__DIR__, 3) . '/includes/site_sitemap.php';
+require_once AQUAIOT_SITE_ROOT . '/includes/site_sitemap.php';
 
 /**
  * Capa dos artigos do blog com IA (mesmo caminho das imagens do Instagram):
@@ -22,7 +22,7 @@ class BlogCover
 
     public static function dir(): string
     {
-        $d = dirname(__DIR__, 3) . '/image/blog';
+        $d = AQUAIOT_SITE_ROOT . '/image/blog';
         if (! is_dir($d)) {
             mkdir($d, 0755, true);
         }

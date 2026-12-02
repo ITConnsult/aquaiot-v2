@@ -926,9 +926,11 @@ if ($action === 'ig_ia_imagem_prompt' || $action === 'ig_ia_imagem_gerar' || $ac
             isset($input['slide']) ? (string) $input['slide'] : null,
             $catalogo
         );
-        if ($r['ok'] && ctype_digit($telaPedida) && IgAcervo::obter((int) $telaPedida)) {
+        if ($r['ok'] && ctype_digit($telaPedida) && ($item = IgAcervo::obter((int) $telaPedida))) {
             $r['tela_id'] = (int) $telaPedida;
-            $r['prompt'] .= ' A person uses a device whose screen shows the provided reference image, clearly visible and facing the camera.';
+            $r['prompt'] .= $item['tipo'] === 'foto'
+                ? ' The scene faithfully reproduces the equipment and setting of the provided reference photo (same device, color and shape).'
+                : ' A person uses a device whose screen shows the provided reference image, clearly visible and facing the camera.';
         } elseif ($r['ok'] && ($r['tela_id'] ?? null) && ! IgAcervo::obter((int) $r['tela_id'])) {
             $r['tela_id'] = null;
         }
@@ -1007,13 +1009,21 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
     }
 
     if ($action === 'ig_ia_video_prompt') {
+        // tela (final do vídeo): 'auto' (Claude escolhe no acervo), 'nenhuma' ou o id de uma tela/foto.
+        $telaPedida = (string) ($input['tela'] ?? 'auto');
+        $fixa = ctype_digit($telaPedida) && IgAcervo::obter((int) $telaPedida) ? (int) $telaPedida : null;
+        $catalogo = $fixa !== null ? IgAcervo::catalogoTexto($fixa) : ($telaPedida === 'auto' ? IgAcervo::catalogoTexto() : null);
         $r = IgVideoAi::criarPrompt(
             trim((string) ($input['briefing'] ?? $post['briefing'] ?? '')),
             trim((string) ($input['briefing_publico'] ?? $post['briefing_publico'] ?? '')),
             trim((string) ($input['legenda'] ?? $post['legenda'] ?? '')),
             IgVideoAi::duracao($input['segundos'] ?? 8),
-            ! array_key_exists('narracao', $input) || ! empty($input['narracao'])
+            ! array_key_exists('narracao', $input) || ! empty($input['narracao']),
+            $catalogo
         );
+        if ($r['ok']) {
+            $r['tela_id'] = $fixa ?? (($r['tela_id'] ?? null) && IgAcervo::obter((int) $r['tela_id']) ? (int) $r['tela_id'] : null);
+        }
         json_out($r, $r['ok'] ? 200 : 502);
     }
 
@@ -1053,6 +1063,7 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
             'custo_usd_estimado' => IgVideoAi::custoUsd($seg, $res),
             'titulo' => IgImageAi::limparTitulo((string) ($input['titulo'] ?? '')),
             'prompt' => mb_substr($prompt, 0, 500),
+            'tela_id' => ($t = (int) ($input['tela_id'] ?? 0)) > 0 && IgAcervo::obter($t) ? $t : null,
         ] + $narr);
         audit_log($user, 'ig_ia_video_gerar', 'ig_post', (string) $id);
         json_out(['ok' => true, 'status' => 'in_progress', 'segundos' => $seg]);
@@ -1095,7 +1106,8 @@ if (in_array($action, ['ig_ia_video_prompt', 'ig_ia_video_gerar', 'ig_ia_video_s
                 json_out(['status' => 'failed', 'error' => $c['error']]);
             }
             $wav  = IgVideoAi::caminhoNarracao($u['payload']['narracao_wav'] ?? null);
-            $mp4  = IgVideoAi::aplicarMarca($c['bytes'], (string) ($u['payload']['titulo'] ?? ''), $wav, $u['payload']['narracao_texto'] ?? null);
+            $mp4  = IgVideoAi::aplicarMarca($c['bytes'], (string) ($u['payload']['titulo'] ?? ''), $wav, $u['payload']['narracao_texto'] ?? null,
+                isset($u['payload']['tela_id']) ? (int) $u['payload']['tela_id'] : null);
             if ($wav) {
                 @unlink($wav);
             }
@@ -1200,10 +1212,11 @@ if (in_array($action, ['ig_acervo_listar', 'ig_acervo_upload', 'ig_acervo_salvar
     try {
         if ($action === 'ig_acervo_upload') {
             if (empty($_FILES['imagem']) || $_FILES['imagem']['error'] !== UPLOAD_ERR_OK) {
-                json_out(['error' => 'Envie a imagem da tela (PNG, JPEG ou WebP, até 8 MB)'], 400);
+                json_out(['error' => 'Envie a imagem (PNG, JPEG ou WebP, até 8 MB)'], 400);
             }
             $t = IgAcervo::adicionar((string) file_get_contents($_FILES['imagem']['tmp_name']),
-                (string) ($_POST['titulo'] ?? ''), (string) ($_POST['descricao'] ?? ''), (string) ($_POST['sistema'] ?? 'app'));
+                (string) ($_POST['titulo'] ?? ''), (string) ($_POST['descricao'] ?? ''), (string) ($_POST['sistema'] ?? 'app'),
+                (string) ($_POST['tipo'] ?? 'tela'));
             audit_log($user, 'ig_acervo_upload', 'ig_acervo', (string) $t['id'], $t['titulo']);
         } elseif ($action === 'ig_acervo_salvar') {
             IgAcervo::atualizar((int) ($input['id'] ?? 0), $input);
@@ -1223,17 +1236,17 @@ if (in_array($action, ['ig_acervo_listar', 'ig_acervo_upload', 'ig_acervo_salvar
             file_put_contents(IgPostService::pubIgDir() . '/' . $name, $jpeg);
             if (($input['destino'] ?? 'feed') === 'slide') {
                 IgPostMedia::addSlide($id, $name, 'image/jpeg');
-                IgPostService::igLog($id, 'carousel_slide', ['path' => $name, 'origem' => 'tela_real', 'tela_id' => (int) $input['tela_id']]);
+                IgPostService::igLog($id, 'carousel_slide', ['path' => $name, 'origem' => 'acervo', 'tela_id' => (int) $input['tela_id']]);
                 json_out(['ok' => true, 'slides' => IgPostMedia::listForPost($id), 'count' => IgPostMedia::countSlides($id)]);
             }
             db()->prepare("UPDATE ig_posts SET imagem_path=?, imagem_mime='image/jpeg', atualizado_em=NOW() WHERE id=?")->execute([$name, $id]);
-            IgPostService::igLog($id, 'imagem_upload', ['path' => $name, 'origem' => 'tela_real', 'tela_id' => (int) $input['tela_id']]);
+            IgPostService::igLog($id, 'imagem_upload', ['path' => $name, 'origem' => 'acervo', 'tela_id' => (int) $input['tela_id']]);
             json_out(['ok' => true, 'imagem_url' => IgPostService::imagemUrlPublica($name)]);
         }
     } catch (RuntimeException $e) {
         json_out(['error' => $e->getMessage()], 400);
     }
-    json_out(['ok' => true, 'telas' => IgAcervo::listar(), 'sistemas' => IgAcervo::SISTEMAS]);
+    json_out(['ok' => true, 'telas' => IgAcervo::listar(), 'sistemas' => IgAcervo::SISTEMAS, 'tipos' => IgAcervo::TIPOS]);
 }
 
 if ($action === 'ig_post_upload_video') {

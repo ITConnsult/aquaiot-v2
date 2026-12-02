@@ -1187,9 +1187,13 @@ async function igIaVideoPromptGerar() {
     briefing_publico: document.getElementById('igBriefingPublico')?.value || '',
     segundos: document.getElementById('igIaVideoSegundos')?.value || 8,
     narracao: igIaVideoNarrando(),
+    tela: document.getElementById('igIaVideoTela')?.value || 'auto',
   });
   igIaBusy('igIaVideoPromptBtn', false);
   if (r.error) return toast(r.error, 'err');
+  // A IA escolheu a tela/foto do final: mostra no seletor (a narração já fala dela).
+  const selTela = document.getElementById('igIaVideoTela');
+  if (selTela && r.tela_id && Array.from(selTela.options).some((o) => o.value === String(r.tela_id))) selTela.value = String(r.tela_id);
   document.getElementById('igIaVideoPrompt').value = r.prompt || '';
   document.getElementById('igIaVideoTitulo').value = r.titulo || '';
   if (r.narracao !== undefined) document.getElementById('igIaVideoNarracao').value = r.narracao || '';
@@ -1213,6 +1217,7 @@ async function igIaVideoGerar() {
     resolucao: document.getElementById('igIaVideoResolucao').value,
     narracao_texto: narracao,
     voz: document.getElementById('igIaVideoVoz')?.value || 'masculina',
+    tela_id: parseInt(document.getElementById('igIaVideoTela')?.value, 10) || 0,
   });
   if (r.error) {
     igIaVideoBotao(false);
@@ -1401,6 +1406,7 @@ async function igAcervoLoad() {
 function igAcervoRender(d) {
   igAcervoTelas = d.telas || [];
   const sis = d.sistemas || {};
+  const rotulo = (t) => (t.tipo === 'foto' ? 'Foto real' : `${esc(sis[t.sistema] || t.sistema)} · ${t.formato}`);
   const selSis = document.getElementById('igAcervoSistema');
   if (selSis && !selSis.options.length) Object.entries(sis).forEach(([k, v]) => selSis.add(new Option(v, k)));
   const grid = document.getElementById('igAcervoGrid');
@@ -1412,22 +1418,34 @@ function igAcervoRender(d) {
         <textarea rows="2" maxlength="500" data-campo="descricao" data-id="${t.id}" style="resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:6px;padding:.3rem;color:var(--txt2);font-size:.66rem">${esc(t.descricao)}</textarea>
         <div style="display:flex;gap:.3rem;align-items:center;font-size:.64rem;color:var(--txt3)">
           <label style="display:flex;gap:.2rem;align-items:center"><input type="checkbox" data-campo="ativo" data-id="${t.id}" ${t.ativo ? 'checked' : ''}> ativa</label>
-          <span style="flex:1">${esc(sis[t.sistema] || t.sistema)} · ${t.formato}</span>
+          <span style="flex:1">${rotulo(t)}</span>
         </div>
         <div style="display:flex;gap:.3rem">
           <button type="button" class="btn btn-secondary btn-sm" style="flex:1;font-size:.64rem;padding:.2rem" onclick="igAcervoSalvar(${t.id})">Salvar</button>
           <button type="button" class="btn btn-secondary btn-sm" style="font-size:.64rem;padding:.2rem .4rem" onclick="igAcervoRemover(${t.id})" title="Remover">🗑</button>
         </div>
-      </div>`).join('') : '<div style="color:var(--txt3);font-size:.74rem">Nenhuma tela ainda. Adicione prints do app e do painel (conta demo).</div>';
+      </div>`).join('') : '<div style="color:var(--txt3);font-size:.74rem">Nada ainda. Adicione prints do app e do painel (conta demo) e fotos de instalações.</div>';
   }
-  // Seletor de tela no editor de imagem.
-  const sel = document.getElementById('igIaTela');
-  if (sel) {
+  // Seletores de tela/foto no editor de imagem e no de Reels.
+  const opcoes = igAcervoTelas.filter((t) => t.ativo)
+    .map((t) => `<option value="${t.id}">${t.tipo === 'foto' ? '📷 ' : ''}${esc(t.titulo)}</option>`).join('');
+  [['igIaTela', 'Automático (a IA escolhe se combinar)'], ['igIaVideoTela', 'Automático (a IA escolhe e a narração apresenta)']].forEach(([idSel, auto]) => {
+    const sel = document.getElementById(idSel);
+    if (!sel) return;
     const atual = sel.value;
-    sel.innerHTML = '<option value="auto">Automático (a IA escolhe se combinar)</option><option value="nenhuma">Nenhuma</option>'
-      + igAcervoTelas.filter((t) => t.ativo).map((t) => `<option value="${t.id}">${esc(t.titulo)}</option>`).join('');
+    sel.innerHTML = `<option value="auto">${auto}</option><option value="nenhuma">Nenhuma</option>` + opcoes;
     if (Array.from(sel.options).some((o) => o.value === atual)) sel.value = atual;
-  }
+  });
+}
+
+function igAcervoTipoUi() {
+  const foto = document.getElementById('igAcervoTipo')?.value === 'foto';
+  document.getElementById('igAcervoSistema').style.display = foto ? 'none' : '';
+  document.getElementById('igAcervoFotoAviso').style.display = foto ? '' : 'none';
+  document.getElementById('igAcervoTitulo').placeholder = foto ? 'Título (ex.: Gateway na casa de máquinas)' : 'Título (ex.: Extrato por apartamento)';
+  document.getElementById('igAcervoDescricao').placeholder = foto
+    ? 'O que a foto mostra (a IA usa isto para escolher a foto certa para cada post)'
+    : 'O que a tela mostra (a IA usa isto para escolher a tela certa para cada post)';
 }
 
 function igAcervoToggleForm() {
@@ -1438,10 +1456,12 @@ function igAcervoToggleForm() {
 async function igAcervoEnviar() {
   const file = document.getElementById('igAcervoArquivo')?.files?.[0];
   const titulo = document.getElementById('igAcervoTitulo').value.trim();
-  if (!file) return toast('Escolha a imagem da tela', 'err');
-  if (!titulo) return toast('Dê um título para a tela', 'err');
+  const tipo = document.getElementById('igAcervoTipo')?.value || 'tela';
+  if (!file) return toast(tipo === 'foto' ? 'Escolha a foto' : 'Escolha a imagem da tela', 'err');
+  if (!titulo) return toast('Dê um título', 'err');
   const fd = new FormData();
   fd.append('imagem', file);
+  fd.append('tipo', tipo);
   fd.append('titulo', titulo);
   fd.append('descricao', document.getElementById('igAcervoDescricao').value.trim());
   fd.append('sistema', document.getElementById('igAcervoSistema').value);
@@ -1449,7 +1469,7 @@ async function igAcervoEnviar() {
   if (r.error) return toast(r.error, 'err');
   ['igAcervoArquivo', 'igAcervoTitulo', 'igAcervoDescricao'].forEach((i) => { document.getElementById(i).value = ''; });
   igAcervoRender(r);
-  toast('Tela adicionada ao acervo', 'ok');
+  toast(tipo === 'foto' ? 'Foto adicionada ao acervo' : 'Tela adicionada ao acervo', 'ok');
 }
 
 async function igAcervoSalvar(id) {
@@ -1479,12 +1499,15 @@ function igIaTelaMudou() {
 function igIaTelaInfo() {
   const btn = document.getElementById('igIaTelaPostBtn');
   const t = igAcervoTelas.find((x) => x.id === igIaTelaUsada);
-  if (btn) btn.textContent = t ? `📱 Post com a tela real: ${t.titulo} (sem IA)` : '📱 Post com a tela real (sem IA, grátis)';
+  if (btn) {
+    btn.textContent = !t ? '📱 Post com a tela ou foto real (sem IA, grátis)'
+      : (t.tipo === 'foto' ? `📷 Post com a foto real: ${t.titulo} (sem IA)` : `📱 Post com a tela real: ${t.titulo} (sem IA)`);
+  }
 }
 
 async function igIaPostTelaReal() {
   const telaId = igIaTelaUsada || parseInt(document.getElementById('igIaTela')?.value, 10) || 0;
-  if (!telaId) return toast('Escolha a tela em "Tela real do sistema"', 'err');
+  if (!telaId) return toast('Escolha a tela ou foto em "Tela ou foto real"', 'err');
   const id = await igIaPostId();
   if (!id) return toast('Salve o rascunho primeiro', 'err');
   const carrossel = document.getElementById('igMediaType')?.value === 'carousel';

@@ -107,13 +107,17 @@
   <div id="igAcervoCard" class="card" style="margin-bottom:1rem;padding:1rem 1.2rem">
     <div style="display:flex;flex-wrap:wrap;gap:.75rem;align-items:center;justify-content:space-between">
       <div>
-        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan)">Telas do sistema</div>
-        <div style="font-size:.74rem;color:var(--txt2);margin-top:.25rem">Prints reais do app e do painel. A IA usa nas imagens (a tela aparece no celular ou notebook da cena) e dá para fazer post com a tela real, sem IA. Use só contas de demonstração.</div>
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan)">Telas e fotos reais</div>
+        <div style="font-size:.74rem;color:var(--txt2);margin-top:.25rem">Prints do app e do painel e fotos de instalações. A IA usa nas imagens, elas aparecem no final dos Reels e dá para fazer post direto com elas, sem IA. Prints só de contas de demonstração.</div>
       </div>
-      <button class="btn btn-secondary btn-sm" type="button" onclick="igAcervoToggleForm()">＋ Adicionar tela</button>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="igAcervoToggleForm()">＋ Adicionar</button>
     </div>
     <div id="igAcervoForm" style="display:none;margin-top:.75rem;padding:.75rem;border:1px dashed var(--rim);border-radius:8px">
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.55rem">
+        <select id="igAcervoTipo" class="ig-field-select ig-field-select--sm" onchange="igAcervoTipoUi()">
+          <option value="tela">Tela do sistema (print)</option>
+          <option value="foto">Foto real de instalação</option>
+        </select>
         <input type="file" id="igAcervoArquivo" accept="image/png,image/jpeg,image/webp" class="ig-field-file">
         <input type="text" id="igAcervoTitulo" maxlength="120" placeholder="Título (ex.: Extrato por apartamento)"
           style="background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.45rem;color:var(--txt);font-size:.78rem">
@@ -121,7 +125,8 @@
       </div>
       <textarea id="igAcervoDescricao" rows="2" maxlength="500" placeholder="O que a tela mostra (a IA usa isto para escolher a tela certa para cada post)"
         style="width:100%;margin-top:.5rem;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.45rem;color:var(--txt);font-size:.76rem"></textarea>
-      <button class="btn btn-primary btn-sm" type="button" style="margin-top:.45rem" onclick="igAcervoEnviar()">Enviar tela</button>
+      <div id="igAcervoFotoAviso" style="display:none;font-size:.66rem;color:var(--txt3);margin-top:.35rem;line-height:1.45">Confira antes: sem moradores identificáveis, placas de carro, números de apartamento ou documentos legíveis. A localização (GPS) da foto é apagada no envio.</div>
+      <button class="btn btn-primary btn-sm" type="button" style="margin-top:.45rem" onclick="igAcervoEnviar()">Enviar</button>
     </div>
     <div id="igAcervoGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:.6rem;margin-top:.75rem"></div>
   </div>
@@ -283,7 +288,7 @@
                   <input type="text" id="igIaSlide" maxlength="200" placeholder="Ex.: extrato por apartamento em PDF"
                     style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.4rem;color:var(--txt);font-size:.75rem;margin-bottom:.45rem">
                 </div>
-                <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Tela real do sistema</label>
+                <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Tela ou foto real</label>
                 <select id="igIaTela" class="ig-field-select ig-field-select--sm" style="margin-bottom:.45rem" onchange="igIaTelaMudou()">
                   <option value="auto">Automático (a IA escolhe se combinar)</option>
                   <option value="nenhuma">Nenhuma</option>
@@ -301,7 +306,7 @@
                   <button type="button" class="btn btn-secondary btn-sm" id="igIaPromptBtn" onclick="igIaImagemPrompt()" style="flex:1">↻ Nova cena</button>
                   <button type="button" class="btn btn-primary btn-sm" id="igIaGerarBtn" onclick="igIaImagemGerar()" style="flex:1">Gerar 2 opções</button>
                 </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="igIaTelaPostBtn" onclick="igIaPostTelaReal()" style="width:100%;margin-top:.35rem">📱 Post com a tela real (sem IA, grátis)</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="igIaTelaPostBtn" onclick="igIaPostTelaReal()" style="width:100%;margin-top:.35rem">📱 Post com a tela ou foto real (sem IA, grátis)</button>
                 <div id="igIaCandidatas" style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-top:.55rem"></div>
                 <div style="font-size:.62rem;color:var(--txt3);margin-top:.35rem;line-height:1.4">Google Gemini · cerca de US$ 0,07 por imagem · opções não usadas somem em 1 dia</div>
               </div>
@@ -315,6 +320,11 @@
               <div id="igIaVideoBox" style="margin-top:.6rem;padding-top:.6rem;border-top:1px dashed var(--rim)">
                 <button type="button" class="btn btn-secondary btn-sm" onclick="igIaVideoAbrir()" style="width:100%">🎬 Gerar Reels com IA</button>
                 <div id="igIaVideoPainel" style="display:none;margin-top:.55rem">
+                  <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Tela ou foto real no final</label>
+                  <select id="igIaVideoTela" class="ig-field-select ig-field-select--sm" style="margin-bottom:.45rem">
+                    <option value="auto">Automático (a IA escolhe e a narração apresenta)</option>
+                    <option value="nenhuma">Nenhuma</option>
+                  </select>
                   <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Cena do vídeo (escrita pela IA, pode editar)</label>
                   <textarea id="igIaVideoPrompt" rows="6" maxlength="2000" placeholder="A IA descreve os planos, o movimento de câmera e o som…"
                     style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.45rem;color:var(--txt);font-size:.72rem;line-height:1.45"></textarea>

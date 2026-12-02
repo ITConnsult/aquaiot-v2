@@ -3,12 +3,14 @@
 require_once dirname(__DIR__) . '/ClaudeAnthropicHttp.php';
 require_once __DIR__ . '/IgPostService.php';
 require_once __DIR__ . '/IgImageAi.php';
+require_once __DIR__ . '/IgAcervo.php';
 
 /**
  * Reels gerado por IA:
  *  1. Claude escreve a cena do vídeo (em inglês) e um título curto em português;
  *  2. Google Gemini Omni Flash gera o vídeo vertical em segundo plano (Interactions API);
- *  3. ffmpeg aplica a marca: título nos primeiros segundos e tela final com logo e site.
+ *  3. ffmpeg aplica a marca: título nos primeiros segundos, a tela real do acervo (opcional) antes do fim
+ *     e a tela final com logo e site.
  *
  * O andamento fica no histórico do post (ig_post_log): video_ia_iniciado → video_ia_pronto | video_ia_falhou.
  * Assim a geração continua se a página for fechada e é retomada ao abrir o post.
@@ -58,12 +60,22 @@ class IgVideoAi
     /** Duração máxima da fala, deixando a tela final (2,5 s) dentro dos 15 s do vídeo. */
     public const NARRACAO_MAX_SEG = 12.5;
 
+    /** Quanto tempo a tela real fica no vídeo, antes da tela final. */
+    public const TELA_SEG = 3.0;
+
+    /** Fim do título do início do vídeo (fade-out termina em 3,5 s). */
+    private const TITULO_FIM = 3.6;
+
+    /** A tela final (logo + site) entra 2,2 s antes do fim. */
+    private const FINAL_SEG = 2.2;
+
     /**
      * Claude: cena do vídeo + título (+ roteiro da narração, se $narracao).
+     * $catalogoTelas: telas/fotos reais do acervo; o Claude escolhe uma para o final do vídeo e a narração a apresenta.
      *
-     * @return array{ok: bool, prompt?: string, titulo?: string, narracao?: string, error?: string}
+     * @return array{ok: bool, prompt?: string, titulo?: string, narracao?: string, tela_id?: ?int, error?: string}
      */
-    public static function criarPrompt(string $briefing, ?string $publico, ?string $legenda, int $segundos, bool $narracao = false): array
+    public static function criarPrompt(string $briefing, ?string $publico, ?string $legenda, int $segundos, bool $narracao = false, ?string $catalogoTelas = null): array
     {
         $apiKey = CLAUDE_API_KEY;
         if (! $apiKey || str_starts_with($apiKey, 'sk-ant-coloque')) {
@@ -74,10 +86,22 @@ class IgVideoAi
         }
 
         $maxPalavras = (int) floor(self::NARRACAO_MAX_SEG * self::PALAVRAS_POR_SEGUNDO);
+        $comTelas = trim((string) $catalogoTelas) !== '';
+        $campos = '"prompt":"...","titulo":"..."' . ($narracao ? ',"narracao":"..."' : '') . ($comTelas ? ',"tela":id_ou_null' : '');
         $texto = 'Você é diretor de vídeo da AquaIOT (telemetria de água e medição individual para condomínios no Brasil). '
             . ($narracao
-                ? "Crie um Reels vertical de 10 a 15 segundos COM NARRAÇÃO. Responda APENAS JSON: {\"prompt\":\"...\",\"titulo\":\"...\",\"narracao\":\"...\"}. "
-                : "Crie um Reels vertical de {$segundos} segundos. Responda APENAS JSON: {\"prompt\":\"...\",\"titulo\":\"...\"}. ")
+                ? 'Crie um Reels vertical de 10 a 15 segundos COM NARRAÇÃO. '
+                : "Crie um Reels vertical de {$segundos} segundos. ")
+            . 'Responda APENAS JSON: {' . $campos . '}. '
+            . ($comTelas
+                ? 'Telas e fotos REAIS da AquaIOT disponíveis (id: título — descrição (tipo)):' . "\n" . trim((string) $catalogoTelas) . "\n"
+                  . 'Os últimos 3 segundos antes da tela final do vídeo mostram UMA delas, como prova real do produto. '
+                  . 'Escolha a que melhor combina com o assunto e informe o id em "tela" (null se nenhuma combinar). '
+                  . ($narracao
+                      ? 'A narração deve terminar apresentando essa tela ou foto em uma frase curta, logo antes da chamada '
+                        . '(ex.: "Olha o rateio pronto no painel." ou "Assim fica o medidor instalado."). '
+                      : '')
+                : '')
             . 'Campo "prompt", EM INGLÊS, para um modelo de geração de vídeo: descreva 1 a 3 planos contínuos com movimento de câmera '
             . '(dolly, travelling, close-up), ação, luz e som. Primeiro segundo forte para prender a atenção. '
             . 'Contexto brasileiro: condomínio residencial, casa de máquinas, hidrômetro, síndico ou administradora com celular ou notebook. '
@@ -117,6 +141,9 @@ class IgVideoAi
         }
 
         $out = ['ok' => true, 'prompt' => mb_substr($prompt, 0, 2000), 'titulo' => IgImageAi::limparTitulo((string) ($json['titulo'] ?? ''))];
+        if ($comTelas) {
+            $out['tela_id'] = is_numeric($json['tela'] ?? null) ? (int) $json['tela'] : null;
+        }
         if ($narracao) {
             $out['narracao'] = self::limparNarracao((string) ($json['narracao'] ?? ''));
         }
@@ -328,9 +355,24 @@ class IgVideoAi
     }
 
     /**
-     * Aplica título (início) e tela final (logo + site). Sem ffmpeg ou se falhar, devolve o original.
+     * Quando a tela real aparece: os TELA_SEG segundos antes da tela final, sem cobrir o título do início.
+     * Devolve null se o vídeo é curto demais para ela (menos de 1,5 s livres).
+     *
+     * @return array{0: float, 1: float}|null [início, fim]
      */
-    public static function aplicarMarca(string $mp4, string $titulo, ?string $narracaoWav = null, ?string $narracaoTexto = null): string
+    public static function janelaTela(float $dur, bool $temTitulo): ?array
+    {
+        $fim = $dur - self::FINAL_SEG;
+        $ini = max($temTitulo ? self::TITULO_FIM : 0.5, $fim - self::TELA_SEG);
+
+        return $fim - $ini >= 1.5 ? [round($ini, 2), round($fim, 2)] : null;
+    }
+
+    /**
+     * Aplica título (início), tela real do acervo (antes do fim, opcional) e tela final (logo + site).
+     * Sem ffmpeg ou se falhar, devolve o original.
+     */
+    public static function aplicarMarca(string $mp4, string $titulo, ?string $narracaoWav = null, ?string $narracaoTexto = null, ?int $telaId = null): string
     {
         if (! self::ffmpegDisponivel()) {
             return $mp4;
@@ -356,6 +398,20 @@ class IgVideoAi
                 $last = "[v$n]";
                 $n++;
             }
+            // Tela real do acervo: entra com fade nos segundos antes da tela final (a legenda fica por cima).
+            $janela = $telaId ? self::janelaTela($dur, $titulo !== '') : null;
+            if ($janela) {
+                try {
+                    imagepng(IgAcervo::quadroReels($telaId, $w, $h), "$tmp/tela.png");
+                    $inputs = array_merge($inputs, ['-loop', '1', '-t', (string) $dur, '-i', "$tmp/tela.png"]);
+                    $filters[] = "[$n:v]format=rgba,fade=in:st={$janela[0]}:d=0.35:alpha=1[tl]";
+                    $filters[] = "{$last}[tl]overlay=0:0:shortest=1[v$n]";
+                    $last = "[v$n]";
+                    $n++;
+                } catch (Throwable $e) {
+                    error_log('[AquaIOT] ig_video_ai tela real: ' . $e->getMessage());
+                }
+            }
             // Narração: legenda na tela (ASS) + voz misturada ao som do vídeo, mais baixo.
             $temNarracao = $narracaoWav !== null && is_file($narracaoWav) && trim((string) $narracaoTexto) !== '';
             $audioMap = ['-map', '0:a?'];
@@ -365,7 +421,7 @@ class IgVideoAi
                 $filters[] = "{$last}ass=$tmp/leg.ass:fontsdir=" . __DIR__ . "/fonts[vleg]";
                 $last = '[vleg]';
             }
-            $fim = max(0.5, $dur - 2.2);
+            $fim = max(0.5, $dur - self::FINAL_SEG);
             imagepng(self::quadroFinal($w, $h), "$tmp/final.png");
             $inputs = array_merge($inputs, ['-loop', '1', '-t', (string) $dur, '-i', "$tmp/final.png"]);
             $filters[] = "[$n:v]format=rgba,fade=in:st=" . round($fim, 2) . ":d=0.5:alpha=1[f]";

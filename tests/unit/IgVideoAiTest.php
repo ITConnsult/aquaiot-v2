@@ -124,4 +124,12 @@ final class IgVideoAiTest extends TestCase
             @unlink(IgPostService::pubIgDir() . '/' . $name);
         }
     }
+
+    public function testRealScreenWindowSitsBeforeTheEndCard(): void
+    {
+        $this->assertSame([7.8, 10.8], IgVideoAi::janelaTela(13.0, true));
+        $this->assertSame([3.6, 5.8], IgVideoAi::janelaTela(8.0, true), 'não cobre o título');
+        $this->assertNull(IgVideoAi::janelaTela(6.0, true), 'vídeo curto: sem tela');
+        $this->assertSame([0.8, 3.8], IgVideoAi::janelaTela(6.0, false));
+    }
 }

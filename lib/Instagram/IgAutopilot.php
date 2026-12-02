@@ -120,6 +120,15 @@ class IgAutopilot
     // ── Banco ──────────────────────────────────────────────────────────────────
 
     /** Cria o que falta (idempotente). */
+    /** Assuntos de equipamento/instalação: se o Claude escolher uma foto real, ela vira o post (sem imagem de IA). */
+    public const TEMAS_FOTO_REAL = ['medicao_60s', 'reservatorio_bomba', 'iot_mitos'];
+
+    /** Foto real vira o post direto quando o assunto é de equipamento; senão serve de referência para a IA. */
+    public static function usarFotoDireto(?string $tema, ?array $item): bool
+    {
+        return $item !== null && $item['tipo'] === 'foto' && in_array($tema, self::TEMAS_FOTO_REAL, true);
+    }
+
     public static function ensureSchema(): void
     {
         static $ok = false;
@@ -379,7 +388,9 @@ class IgAutopilot
 
         if ($formato === 'reels') {
             // Reels sempre com narração em português + legenda na tela (a voz define a duração).
-            $p = IgVideoAi::criarPrompt($briefing, $tema['publico'], $melhor['legenda'], 8, true);
+            // O Claude escolhe uma tela/foto do acervo para os segundos finais, e a narração a apresenta.
+            $p = IgVideoAi::criarPrompt($briefing, $tema['publico'], $melhor['legenda'], 8, true, IgAcervo::catalogoTexto());
+            $telaId = ($p['tela_id'] ?? null) && IgAcervo::obter((int) $p['tela_id']) ? (int) $p['tela_id'] : null;
             $seg = 8;
             $narr = [];
             if ($p['ok'] && ($p['narracao'] ?? '') !== '') {
@@ -395,7 +406,7 @@ class IgAutopilot
             $v = $p['ok'] ? IgVideoAi::iniciar($p['prompt'], $seg, '720p') : ['ok' => false, 'error' => $p['error'] ?? 'cena'];
             if ($v['ok']) {
                 IgPostService::igLog($id, 'video_ia_iniciado', ['id' => $v['id'], 'modelo' => IgVideoAi::model(), 'segundos' => $seg, 'resolucao' => '720p',
-                    'custo_usd_estimado' => IgVideoAi::custoUsd($seg, '720p'), 'titulo' => $p['titulo'] ?? '', 'prompt' => mb_substr($p['prompt'], 0, 500), 'autopilot' => true] + $narr);
+                    'custo_usd_estimado' => IgVideoAi::custoUsd($seg, '720p'), 'titulo' => $p['titulo'] ?? '', 'prompt' => mb_substr($p['prompt'], 0, 500), 'autopilot' => true, 'tela_id' => $telaId] + $narr);
                 $log("Reels #{$id}: vídeo em geração no Google");
 
                 return ['ok' => true, 'post_id' => $id, 'tema' => $escolha['tema'], 'estrategia' => $escolha['estrategia'], 'formato' => 'reels'];
@@ -403,7 +414,7 @@ class IgAutopilot
             $log("Reels #{$id}: falhou ({$v['error']}); usando imagem");
         }
 
-        $img = self::gerarImagemDoPost($id, $briefing, $tema['publico'], $melhor['legenda']);
+        $img = self::gerarImagemDoPost($id, $briefing, $tema['publico'], $melhor['legenda'], $escolha['tema']);
         if (! $img['ok']) {
             IgPostService::igLog($id, 'autopilot_erro', ['etapa' => 'imagem', 'erro' => $img['error']]);
 
@@ -415,14 +426,30 @@ class IgAutopilot
     }
 
     /** Gera imagem com moldura e a aplica ao post (formato feed). */
-    private static function gerarImagemDoPost(int $id, string $briefing, string $publico, string $legenda): array
+    private static function gerarImagemDoPost(int $id, string $briefing, string $publico, string $legenda, ?string $tema = null): array
     {
-        // Telas reais do acervo: o Claude escolhe uma que combine e ela vai como referência para o Google.
+        // Acervo: o Claude escolhe uma tela ou foto que combine; ela vai como referência para o Google.
         $p = IgImageAi::criarPrompt($briefing, $publico, $legenda, null, IgAcervo::catalogoTexto());
         if (! $p['ok']) {
             return $p;
         }
-        $ref = $p['tela_id'] ? IgAcervo::bytes((int) $p['tela_id']) : null;
+        $item = $p['tela_id'] ? IgAcervo::obter((int) $p['tela_id']) : null;
+        if (self::usarFotoDireto($tema, $item)) {
+            // Assunto de equipamento + foto real escolhida: a própria foto vira o post (título e moldura).
+            try {
+                $jpeg = IgAcervo::mockup($item['id'], $p['titulo'] ?? '');
+                $name = $id . '_tela' . bin2hex(random_bytes(7)) . '.jpg';
+                file_put_contents(IgPostService::pubIgDir() . '/' . $name, $jpeg);
+                db()->prepare("UPDATE ig_posts SET media_type='feed', imagem_path=?, imagem_mime='image/jpeg', video_path=NULL, atualizado_em=NOW() WHERE id=?")
+                    ->execute([$name, $id]);
+                IgPostService::igLog($id, 'imagem_upload', ['path' => $name, 'origem' => 'foto_real', 'tela_id' => $item['id'], 'autopilot' => true]);
+
+                return ['ok' => true];
+            } catch (Throwable $e) {
+                // segue com a imagem de IA
+            }
+        }
+        $ref = $item ? IgAcervo::bytes($item['id']) : null;
         $g = IgImageAi::gerarImagem($p['prompt'], $ref);
         if (! $g['ok'] && $ref !== null) {
             $ref = null; // sem a tela, tenta de novo só com a cena
@@ -447,7 +474,7 @@ class IgAutopilot
     public static function processarVideos(?callable $log = null): void
     {
         $log ??= static function (string $m): void {};
-        $rows = db()->query("SELECT id, briefing, briefing_publico, legenda, publish_at FROM ig_posts
+        $rows = db()->query("SELECT id, briefing, briefing_publico, legenda, tema, publish_at FROM ig_posts
             WHERE origem='auto' AND media_type='reels' AND (video_path IS NULL OR video_path='')
               AND estado IN ('agendado','em_revisao','aprovado')")->fetchAll(PDO::FETCH_ASSOC);
         foreach ($rows as $r) {
@@ -459,7 +486,8 @@ class IgAutopilot
                 $c = IgVideoAi::consultar((string) ($u['payload']['id'] ?? ''));
                 if ($c['status'] === 'completed') {
                     $wav = IgVideoAi::caminhoNarracao($u['payload']['narracao_wav'] ?? null);
-                    $mp4 = IgVideoAi::aplicarMarca($c['bytes'], (string) ($u['payload']['titulo'] ?? ''), $wav, $u['payload']['narracao_texto'] ?? null);
+                    $mp4 = IgVideoAi::aplicarMarca($c['bytes'], (string) ($u['payload']['titulo'] ?? ''), $wav, $u['payload']['narracao_texto'] ?? null,
+                        isset($u['payload']['tela_id']) ? (int) $u['payload']['tela_id'] : null);
                     if ($wav) {
                         @unlink($wav);
                     }
@@ -478,7 +506,7 @@ class IgAutopilot
             }
             if ($falhou || $minutos < 45) {
                 $log("Reels #{$id}: sem vídeo; trocando por imagem");
-                $img = self::gerarImagemDoPost($id, (string) $r['briefing'], (string) $r['briefing_publico'], (string) $r['legenda']);
+                $img = self::gerarImagemDoPost($id, (string) $r['briefing'], (string) $r['briefing_publico'], (string) $r['legenda'], $r['tema'] ?: null);
                 if ($img['ok']) {
                     self::avisarPronto($id);
                 } else {

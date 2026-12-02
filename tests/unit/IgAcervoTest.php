@@ -59,6 +59,34 @@ final class IgAcervoTest extends TestCase
         $this->assertLessThan(600, $altura, 'notebook: tela larga e baixa');
     }
 
+    public function testReelsFrameKeepsScreenAboveTheCaptionBand(): void
+    {
+        $im = IgAcervo::quadroReelsDeBytes(self::print(780, 1688), 'Seu extrato no celular', false, 720, 1280);
+        ob_start();
+        imagejpeg($im, null, 92);
+        [$pixels, $altura] = self::areaDaTela((string) ob_get_clean());
+        $redMaxY = 0;
+        for ($y = 0; $y < 1280; $y += 4) {
+            $c = imagecolorat($im, 360, $y);
+            if ((($c >> 16) & 255) > 200 && (($c >> 8) & 255) < 60) {
+                $redMaxY = $y;
+            }
+        }
+
+        $this->assertSame([720, 1280], [imagesx($im), imagesy($im)]);
+        $this->assertGreaterThan(0, $pixels);
+        $this->assertGreaterThan(350, $altura, 'celular com bom tamanho');
+        $this->assertLessThan((int) (1280 * 0.61), $redMaxY, 'acima da faixa da legenda');
+    }
+
+    public function testReelsFramePhotoFillsACard(): void
+    {
+        $im = IgAcervo::quadroReelsDeBytes(self::print(1600, 1200), 'Gateway na casa de máquinas', true, 1080, 1920);
+        $c = imagecolorat($im, 540, (int) (1920 * 0.45));
+
+        $this->assertGreaterThan(200, ($c >> 16) & 255, 'a foto ocupa o centro do quadro');
+    }
+
     public function testInvalidImageIsRejected(): void
     {
         $this->expectException(RuntimeException::class);

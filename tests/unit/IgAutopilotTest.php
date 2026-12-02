@@ -78,4 +78,15 @@ final class IgAutopilotTest extends TestCase
         $this->assertSame('sustentabilidade', IgAutopilot::temaDeTexto('Sustentabilidade: água como recurso estratégico'));
         $this->assertNull(IgAutopilot::temaDeTexto('Feliz Natal'));
     }
+
+    public function testRealPhotoBecomesThePostOnlyForEquipmentTopics(): void
+    {
+        $foto = ['id' => 3, 'tipo' => 'foto'];
+        $tela = ['id' => 1, 'tipo' => 'tela'];
+
+        $this->assertTrue(IgAutopilot::usarFotoDireto('reservatorio_bomba', $foto));
+        $this->assertFalse(IgAutopilot::usarFotoDireto('rateio_justo', $foto), 'outros assuntos: foto só como referência');
+        $this->assertFalse(IgAutopilot::usarFotoDireto('reservatorio_bomba', $tela));
+        $this->assertFalse(IgAutopilot::usarFotoDireto('reservatorio_bomba', null));
+    }
 }

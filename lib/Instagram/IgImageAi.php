@@ -68,11 +68,13 @@ class IgImageAi
             . 'Crie a imagem de um post de Instagram. Responda APENAS JSON: '
             . ($comTelas ? '{"prompt":"...","titulo":"...","tela":id_ou_null}. ' : '{"prompt":"...","titulo":"..."}. ')
             . ($comTelas
-                ? 'Telas REAIS do sistema disponíveis (id: título — descrição):' . "\n" . trim((string) $catalogoTelas) . "\n"
-                  . 'Se uma delas mostra o assunto do post, informe o id em "tela" e descreva uma cena em que uma pessoa usa o aparelho certo '
-                  . 'mostrando ESSA tela, bem visível e de frente: "tela de computador" SÓ em notebook ou monitor (NUNCA em celular); '
-                  . '"tela de celular" SÓ em celular. '
-                  . 'ela será enviada como imagem de referência e deve aparecer exatamente como é. Se nenhuma combinar, "tela": null. '
+                ? 'Telas e fotos REAIS da AquaIOT disponíveis (id: título — descrição (tipo)):' . "\n" . trim((string) $catalogoTelas) . "\n"
+                  . 'Se uma delas combina com o assunto do post, informe o id em "tela"; ela será enviada como imagem de referência. '
+                  . 'Se for uma TELA, descreva uma cena em que uma pessoa usa o aparelho certo mostrando ESSA tela, bem visível e de frente '
+                  . '(deve aparecer exatamente como é): "tela de computador" SÓ em notebook ou monitor (NUNCA em celular); "tela de celular" SÓ em celular. '
+                  . 'Se for uma "foto real de instalação", descreva uma cena que reproduz fielmente o equipamento e o ambiente da foto '
+                  . '(mesmo aparelho, mesma cor e formato), com luz e enquadramento melhores; prefira a foto quando o assunto é instalação, '
+                  . 'medidor, reservatório, bomba ou o equipamento. Se nenhuma combinar, "tela": null. '
                 : '')
             . 'Campo "prompt", EM INGLÊS, para um modelo de geração de imagem: uma cena fotográfica realista e específica '
             . '(lugar, pessoas ou objetos, ação, luz, enquadramento, lente). Contexto brasileiro: condomínio residencial, '

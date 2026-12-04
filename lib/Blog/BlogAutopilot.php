@@ -335,6 +335,9 @@ class BlogAutopilot
                 db()->prepare("UPDATE blog_posts SET estado='falha', erro_msg=? WHERE id=?")->execute([mb_substr((string) $r['error'], 0, 500), $id]);
             }
             BlogPostService::blogLog((int) $id, $r['ok'] ? 'autopilot_publicado' : 'autopilot_publicar_falhou', $r);
+            if ($r['ok']) {
+                self::avisarPublicado((int) $id, (string) $r['url']);
+            }
             $log('Artigo #' . $id . ($r['ok'] ? ' publicado: ' . $r['url'] : ' NÃO publicado: ' . $r['error']));
         }
     }
@@ -369,6 +372,60 @@ class BlogAutopilot
             . '<p><a href="' . $e($painel) . '" style="background:#00d4ff;color:#0b1a2e;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Abrir no painel</a></p></div>';
         $ok = aquaiot_send_mail((string) $cfg['email'], 'Blog: artigo automático de ' . $quando . ($erro ? ' — FALHOU' : ' — ' . ($p['titulo'] ?? '')), $html);
         BlogPostService::blogLog($id, 'autopilot_aviso', ['para' => $cfg['email'], 'ok' => $ok]);
+    }
+
+    /**
+     * Texto do post para o Perfil da Empresa no Google (até 1.500 caracteres): gancho, resumo e chamada.
+     * O Google não libera a API para um perfil só, então o post vai pronto por e-mail para colar.
+     */
+    public static function postPerfilGoogle(array $post): string
+    {
+        $titulo = trim((string) $post['titulo']);
+        $resumo = trim((string) ($post['meta_desc'] ?? ''));
+        // Primeiro parágrafo do artigo como complemento, se couber.
+        $primeiro = '';
+        if (preg_match('#<p[^>]*>(.*?)</p>#is', (string) $post['corpo_html'], $m)) {
+            $primeiro = trim(html_entity_decode(strip_tags($m[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        }
+        $texto = ($post['emoji'] ? $post['emoji'] . ' ' : '') . $titulo . "\n\n" . $resumo;
+        if ($primeiro !== '' && mb_strlen($texto . "\n\n" . $primeiro) <= 1100) {
+            $texto .= "\n\n" . $primeiro;
+        }
+
+        return mb_substr($texto . "\n\nLeia o artigo completo no blog da AquaIOT.", 0, 1450);
+    }
+
+    /** Artigo publicado: link no ar e o post pronto para o Perfil da Empresa no Google. */
+    private static function avisarPublicado(int $id, string $url): void
+    {
+        $cfg = self::config();
+        if ($cfg['modo'] === 'silencioso' || trim((string) $cfg['email']) === '') {
+            return;
+        }
+        $p = BlogPostService::getPost($id);
+        if (! $p) {
+            return;
+        }
+        $e = static fn (?string $s): string => htmlspecialchars((string) $s, ENT_QUOTES, 'UTF-8');
+        $html = '<div style="font-family:Arial,sans-serif;color:#0b1a2e;max-width:600px">'
+            . '<h2 style="margin:0 0 6px">Artigo publicado no blog</h2>'
+            . '<p style="margin:0 0 14px"><a href="' . $e($url) . '">' . $e($p['titulo']) . '</a></p>'
+            . '<h3 style="margin:18px 0 6px">Post pronto para o Perfil da Empresa no Google</h3>'
+            . '<ol style="margin:0 0 10px;padding-left:18px;color:#333;font-size:14px">'
+            . '<li>Pesquise <b>AquaIOT</b> no Google (logado na conta do perfil) e clique em <b>Posts → Adicionar atualização</b>.</li>'
+            . '<li>Cole o texto abaixo e anexe a capa do artigo (link da imagem logo abaixo).</li>'
+            . '<li>Em <b>Botão</b>, escolha <b>Saiba mais</b> e cole o link do artigo.</li></ol>'
+            . '<div style="white-space:pre-wrap;background:#f3f6fb;padding:12px;border-radius:8px;font-size:14px;border:1px solid #dde5f0">' . $e(self::postPerfilGoogle($p)) . '</div>'
+            . '<p style="font-size:14px;margin:12px 0 4px"><b>Link do botão:</b> ' . $e($url) . '</p>';
+        $capa = function_exists('aquaiot_blog_cover') ? aquaiot_blog_cover((string) $p['slug']) : null;
+        if ($capa) {
+            $img = rtrim(APP_URL, '/') . $capa['path'];
+            $html .= '<p style="font-size:14px;margin:4px 0"><b>Imagem:</b> <a href="' . $e($img) . '">baixar a capa</a></p>'
+                . '<p><img src="' . $e($img) . '" alt="" style="max-width:360px;border-radius:8px"></p>';
+        }
+        $html .= '</div>';
+        $ok = aquaiot_send_mail((string) $cfg['email'], 'Blog publicado + post para o Google: ' . $p['titulo'], $html);
+        BlogPostService::blogLog($id, 'autopilot_aviso_publicado', ['ok' => $ok]);
     }
 
     // ── Relatório mensal ───────────────────────────────────────────────────────

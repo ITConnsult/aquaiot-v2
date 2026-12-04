@@ -104,14 +104,19 @@ if ($detailed && isset($pdo) && $pdo instanceof PDO) {
         $status = 'degraded';
     }
 
+    // Sem dispositivo MCX/MDR ativo a ingestão MQTT não é esperada (mesma regra do card da Visão Geral).
+    $mqttDevices = (int) $pdo->query('SELECT COUNT(*) FROM mcx_dispositivos WHERE ativo = 1')->fetchColumn();
     $mqttHbAge = health_hb_age_seconds($pdo, 'hb_mqtt_collector');
-    $mqttStatus = ($mqttHbAge !== null && $mqttHbAge <= $maxMqttCollectorSec) ? 'ok' : 'stale';
+    $mqttStatus = $mqttDevices < 1
+        ? 'disabled'
+        : (($mqttHbAge !== null && $mqttHbAge <= $maxMqttCollectorSec) ? 'ok' : 'stale');
     $checks['mqtt_collector'] = [
         'status' => $mqttStatus,
+        'devices' => $mqttDevices,
         'age_sec' => $mqttHbAge,
         'max_age_sec' => $maxMqttCollectorSec,
     ];
-    if ($mqttStatus !== 'ok') {
+    if ($mqttStatus === 'stale') {
         $issues[] = 'mqtt_collector_stale';
         $status = 'degraded';
     }

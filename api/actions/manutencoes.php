@@ -294,7 +294,7 @@ if ($action === 'admin_calendario_vencimentos') {
     require_admin();
     $pdo = db();
 
-    // Contratos vencendo em 90 dias
+    // Contratos vencendo em 90 dias (mesma regra do alerta S10 do cron_alertas)
     $stContr = $pdo->query("
         SELECT nome, mensalidade,
                DATE_FORMAT(data_instalacao + INTERVAL tempo_anos YEAR, '%Y-%m-%d') AS vence_em,
@@ -319,7 +319,7 @@ if ($action === 'admin_calendario_vencimentos') {
     ");
     $manutencoes = $stMan->fetchAll(PDO::FETCH_ASSOC);
 
-    // Cobranças pendentes/atrasadas (vence até 30 dias)
+    // Cobranças pendentes/atrasadas (vence até 30 dias, inclui atrasadas)
     $stFin = $pdo->query("
         SELECT fc.vencimento, fc.valor, fc.status,
                c.nome AS condominio_nome,
@@ -332,7 +332,46 @@ if ($action === 'admin_calendario_vencimentos') {
     ");
     $cobrancas = $stFin->fetchAll(PDO::FETCH_ASSOC);
 
-    json_out(['contratos' => $contratos, 'manutencoes' => $manutencoes, 'cobrancas' => $cobrancas]);
+    // Formato unificado esperado pela UI (admin-after-chart / visão geral)
+    $eventos = [];
+    foreach ($contratos as $c) {
+        $eventos[] = [
+            'tipo'       => 'contrato',
+            'data'       => $c['vence_em'],
+            'descricao'  => 'Contrato — ' . $c['nome'],
+            'condominio' => $c['nome'],
+            'dias'       => (int) $c['dias_restantes'],
+        ];
+    }
+    foreach ($manutencoes as $m) {
+        $eventos[] = [
+            'tipo'       => 'manutencao',
+            'data'       => $m['proxima_prevista'],
+            'descricao'  => trim(($m['tipo'] ?? 'Manutenção') . ' — ' . ($m['equipamento'] ?? '')),
+            'condominio' => $m['sistema_nome'] ?? null,
+            'dias'       => (int) $m['dias_restantes'],
+        ];
+    }
+    foreach ($cobrancas as $f) {
+        $eventos[] = [
+            'tipo'       => 'cobranca',
+            'data'       => $f['vencimento'],
+            'descricao'  => 'Cobrança ' . ($f['status'] ?? '') . ' — R$ ' . number_format((float) ($f['valor'] ?? 0), 2, ',', '.'),
+            'condominio' => $f['condominio_nome'] ?? null,
+            'dias'       => (int) $f['dias_restantes'],
+        ];
+    }
+    usort($eventos, static function ($a, $b) {
+        return strcmp((string) $a['data'], (string) $b['data']);
+    });
+
+    json_out([
+        'ok'          => true,
+        'eventos'     => $eventos,
+        'contratos'   => $contratos,
+        'manutencoes' => $manutencoes,
+        'cobrancas'   => $cobrancas,
+    ]);
 }
 
 // ── A11: Reajuste em lote ─────────────────────────────────────────────────

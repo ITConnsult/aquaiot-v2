@@ -1,0 +1,216 @@
+<?php /* Instagram Marketing — piloto AdminLTE (mesmos IDs do tab legado) */ ?>
+<div class="tab-content lte-ig active" id="tab-instagram">
+  <div id="igContaCard" class="card lte-panel mb-3">
+    <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between">
+      <div>
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan);opacity:.85">Conta Instagram Business</div>
+        <div id="igContaStatus" style="margin-top:.35rem;font-size:.88rem;color:var(--txt2)">Carregando…</div>
+      </div>
+      <button class="btn btn-success" type="button" id="igBtnConectar" onclick="igConectarMeta()" style="display:none">Conectar Meta</button>
+    </div>
+  </div>
+
+  <div id="igClaudeCard" class="card lte-panel mb-3" style="display:none">
+    <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start;justify-content:space-between">
+      <div style="flex:1;min-width:220px">
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan);opacity:.85">Créditos IA (Claude)</div>
+        <div id="igClaudeStatus" style="margin-top:.35rem;font-size:.88rem;color:var(--txt2)">Carregando…</div>
+        <div id="igClaudeNote" style="margin-top:.45rem;font-size:.68rem;color:var(--txt3);line-height:1.45;max-width:52rem"></div>
+      </div>
+      <a id="igClaudeBillingLink" class="btn btn-secondary btn-sm" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer" style="display:none">Abrir billing Anthropic ↗</a>
+    </div>
+  </div>
+
+  <div id="igInsightsCard" class="card lte-panel ig-insights-card mb-3" style="display:none">
+    <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start;justify-content:space-between;margin-bottom:.75rem">
+      <div>
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan)">Desempenho (últimos 90 dias)</div>
+        <div id="igInsightsSub" style="font-size:.7rem;color:var(--txt3);margin-top:.25rem">Carregando métricas…</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="igSyncInsightsAll()">↻ Atualizar métricas Meta</button>
+    </div>
+    <div class="ig-metrics-grid" id="igMetricsGrid"></div>
+    <div id="igMelhorPost" style="margin-top:.65rem;font-size:.72rem;color:var(--txt2);display:none"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem;padding-top:.65rem;border-top:1px solid var(--rim)">
+      <button class="btn btn-secondary btn-sm" type="button" onclick="igGerarPautaMetricas()">✨ Pauta IA (melhores posts)</button>
+      <span id="igHorarioHint" style="font-size:.68rem;color:var(--txt3);align-self:center;flex:1;min-width:200px"></span>
+    </div>
+  </div>
+
+  <div class="lte-ig-grid">
+    <div class="card lte-panel"><div class="lte-panel__body lte-panel__body--pad">
+      <div style="font-size:.75rem;font-weight:700;color:var(--txt2);margin-bottom:.6rem">Posts</div>
+      <select id="igFiltroEstado" class="form-select form-select-sm mb-2" onchange="igLoadPosts()">
+        <option value="">Todos os estados</option>
+        <option value="rascunho">Rascunho</option>
+        <option value="sugestoes_ia">Sugestões IA</option>
+        <option value="em_revisao">Em revisão</option>
+        <option value="agendado">Agendado</option>
+        <option value="aprovado">Aprovado</option>
+        <option value="publicado">Publicado</option>
+        <option value="falha">Falha</option>
+      </select>
+      <div id="igPostsList" style="display:flex;flex-direction:column;gap:.45rem;max-height:70vh;overflow:auto">
+        <div class="empty" style="padding:1.5rem 0"><span class="spinner"></span></div>
+      </div>
+    </div></div>
+
+    <div class="card" id="igEditorCard" style="padding:1rem 1.15rem;display:none;position:relative">
+      <input type="hidden" id="igPostId" value="0">
+      <input type="hidden" id="igPostEstado" value="rascunho">
+      <div id="igPublishingOverlay" class="ig-publishing-overlay" style="display:none" aria-live="polite" aria-busy="true">
+        <span class="spinner" style="width:32px;height:32px;border-width:3px"></span>
+        <p id="igPublishingMsg" style="margin:.75rem 0 .25rem;font-size:.88rem;font-weight:600;color:var(--txt)">A publicar no Instagram…</p>
+        <p style="margin:0;font-size:.72rem;color:var(--txt3);max-width:280px;text-align:center;line-height:1.45">A Meta pode levar alguns minutos a processar a imagem. Não feche esta página.</p>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;margin-bottom:.75rem">
+        <div>
+          <div style="font-size:.95rem;font-weight:700" id="igEditorTitulo">Novo post</div>
+          <div id="igEditorEstado" style="font-size:.72rem;color:var(--txt3);margin-top:.2rem"></div>
+          <div id="igPublicadoBox" style="display:none;margin-top:.35rem;font-size:.72rem"></div>
+        </div>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="igFecharEditor()">Fechar</button>
+      </div>
+
+      <div class="ig-editor-layout">
+        <div class="ig-editor-main">
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Ideia pronta (opcional)</label>
+          <select id="igIdeiaPronta" class="ig-field-select ig-field-select--mb" onchange="igAplicarIdeiaPronta()">
+            <option value="">— Escolher tema da biblioteca —</option>
+          </select>
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Briefing / tema</label>
+          <textarea id="igBriefing" rows="3" placeholder="Ex.: Dica de economia de água em condomínios no verão"
+            style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem;color:var(--txt);font-size:.82rem"></textarea>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.55rem">
+            <div>
+              <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Público</label>
+              <select id="igBriefingPublico" class="ig-field-select ig-field-select--sm">
+                <option value="">— Padrão —</option>
+                <option value="Síndicos de condomínios residenciais">Síndicos</option>
+                <option value="Administradoras de condomínios">Administradoras</option>
+                <option value="Moradores conscientes e conselho fiscal">Moradores</option>
+                <option value="Engenheiros e gestores de facilities">Facilities / engenharia</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Tom</label>
+              <select id="igBriefingTom" class="ig-field-select ig-field-select--sm">
+                <option value="profissional">Profissional</option>
+                <option value="urgente">Urgente</option>
+                <option value="didatico">Didático</option>
+                <option value="storytelling">Storytelling</option>
+              </select>
+            </div>
+          </div>
+          <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin:.5rem 0 .25rem">CTA desejado</label>
+          <select id="igBriefingCta" class="ig-field-select ig-field-select--sm">
+            <option value="">— Padrão (salvar ou comentar) —</option>
+            <option value="Peça para salvar o post e enviar ao síndico">Salvar e enviar ao síndico</option>
+            <option value="Peça para comentar uma palavra-chave para engajamento">Comentar palavra-chave</option>
+            <option value="Peça para marcar o síndico nos comentários">Marcar o síndico</option>
+            <option value="Convide a visitar o link na bio para demonstração">Link na bio / demonstração</option>
+          </select>
+          <button class="btn btn-primary btn-sm" type="button" style="margin-top:.5rem" onclick="igGerarSugestoes()">✨ Gerar sugestões com IA</button>
+
+          <div id="igSugestoesBox" style="margin-top:.85rem;display:none">
+            <div style="font-size:.72rem;font-weight:700;color:var(--cyan);margin-bottom:.45rem">Sugestões</div>
+            <div id="igSugestoesList" style="display:flex;flex-direction:column;gap:.5rem"></div>
+          </div>
+
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin:.85rem 0 .3rem">Legenda</label>
+          <textarea id="igLegenda" rows="8" placeholder="Use linhas em branco entre parágrafos. Benefícios: um por linha com ✅"
+            style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem;color:var(--txt);font-size:.82rem;line-height:1.5;font-family:inherit"></textarea>
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin:.55rem 0 .3rem">Hashtags</label>
+          <input type="text" id="igHashtags" placeholder="#aquaiot #condominio"
+            style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.5rem;color:var(--txt);font-size:.82rem">
+
+          <div id="igScoreBox" style="display:none;margin-top:.65rem;padding:.55rem .7rem;border-radius:8px;border:1px solid var(--rim);background:rgba(0,180,255,.04)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.35rem">
+              <span style="font-size:.72rem;font-weight:700;color:var(--cyan)">Qualidade da legenda</span>
+              <span id="igScoreValor" style="font-size:.78rem;font-weight:700">—</span>
+            </div>
+            <div style="height:6px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden">
+              <div id="igScoreBar" style="height:100%;width:0;background:var(--cyan);transition:width .25s"></div>
+            </div>
+            <ul id="igScoreDicas" style="margin:.45rem 0 0;padding-left:1.1rem;font-size:.68rem;color:var(--txt3);line-height:1.45"></ul>
+          </div>
+
+          <div class="ig-editor-actions">
+            <button class="btn btn-secondary btn-sm" type="button" onclick="igSalvarRascunho()">💾 Salvar rascunho</button>
+            <button class="btn btn-success btn-sm ig-publish-action" type="button" id="igBtnAprovar" onclick="igAprovar()">✅ Aprovar / agendar</button>
+            <button class="btn btn-danger btn-sm ig-publish-action" type="button" id="igBtnRejeitar" onclick="igRejeitar()">✕ Rejeitar</button>
+            <button class="btn btn-danger btn-sm" type="button" id="igBtnExcluir" style="display:none" onclick="igExcluirPost()">🗑 Excluir post</button>
+          </div>
+          <div style="margin-top:.65rem">
+            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Publicar em (opcional — vazio = fila imediata após aprovar)</label>
+            <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+              <input type="datetime-local" id="igPublishAt" class="ig-publish-action ig-field-input" style="flex:1;min-width:200px">
+              <button class="btn btn-secondary btn-sm ig-publish-action" type="button" onclick="igAplicarHorarioSugerido()">🕐 Horário sugerido</button>
+            </div>
+            <div id="igHorarioMsg" style="font-size:.65rem;color:var(--txt3);margin-top:.35rem"></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem">
+            <button class="btn btn-primary btn-sm ig-publish-action" type="button" id="igBtnPublicar" onclick="igPublicarAgora()">🚀 Publicar agora</button>
+            <button class="btn btn-secondary btn-sm ig-publish-action" type="button" id="igBtnRetry" style="display:none" onclick="igRetry()">↻ Tentar novamente</button>
+          </div>
+          <div id="igErroBox" style="display:none;margin-top:.65rem;padding:.55rem .75rem;background:rgba(255,80,80,.08);border:1px solid rgba(255,80,80,.25);border-radius:8px;font-size:.78rem;color:#f88"></div>
+
+          <div id="igPostMetricsBox" class="ig-post-metrics-panel" style="display:none">
+            <div class="ig-post-metrics-panel__head">
+              <span class="ig-post-metrics-panel__title">Métricas deste post</span>
+              <button class="btn btn-secondary btn-sm" type="button" onclick="igSyncInsightsPost()">↻ Atualizar</button>
+            </div>
+            <div class="ig-metrics-grid ig-metrics-grid--post" id="igPostMetricsGrid"></div>
+            <div id="igPostInsightsMeta" class="ig-post-metrics-panel__meta"></div>
+          </div>
+        </div>
+
+        <aside class="ig-editor-aside" aria-label="Mídia e pré-visualização">
+          <div class="ig-editor-media">
+            <div class="ig-editor-media__title">Mídia</div>
+            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Formato</label>
+            <select id="igMediaType" class="ig-field-select ig-field-select--sm" onchange="igOnMediaTypeChange()" style="margin-bottom:.55rem">
+              <option value="feed">Feed — 1 imagem</option>
+              <option value="carousel">Carrossel — 2 a 10 imagens</option>
+              <option value="reels">Reels — vídeo MP4</option>
+            </select>
+            <div id="igFeedUpload">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Imagem do feed</label>
+              <input type="file" id="igImagemFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadImagem()">
+            </div>
+            <div id="igCarouselUpload" style="display:none">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Slides do carrossel</label>
+              <input type="file" id="igCarouselFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadSlide()">
+              <div id="igCarouselSlides" class="ig-carousel-slides"></div>
+              <div style="font-size:.65rem;color:var(--txt3);margin-top:.35rem">Mínimo 2 imagens · ordem = ordem de upload</div>
+            </div>
+            <div id="igReelsUpload" style="display:none">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Vídeo do Reels</label>
+              <input type="file" id="igVideoFile" class="ig-field-file" accept="video/mp4,video/quicktime,.mp4,.mov" onchange="igUploadVideo()">
+              <div id="igVideoInfo" style="font-size:.65rem;color:var(--txt3);margin-top:.35rem;line-height:1.45">
+                MP4 ou MOV · 9:16 · 5–90 s · máx. 100 MB
+              </div>
+            </div>
+          </div>
+          <div class="ig-preview-wrap">
+            <div class="ig-preview-wrap__label">Pré-visualização</div>
+            <div id="igPreviewFeed" class="ig-preview-feed">
+              <div class="ig-preview-header">
+                <span class="ig-preview-avatar"></span>
+                <span class="ig-preview-user">aquaiot</span>
+              </div>
+              <div id="igPreviewImg" class="ig-preview-img">
+                <span class="ig-preview-placeholder">Sem imagem</span>
+              </div>
+              <div id="igPreviewCaption" class="ig-preview-caption">Legenda aparecerá aqui…</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="card" id="igEditorPlaceholder" style="padding:2rem;text-align:center;color:var(--txt3);font-size:.85rem">
+      Selecione um post na lista ou crie um novo.
+    </div>
+  </div>
+</div>

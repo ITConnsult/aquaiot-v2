@@ -46,7 +46,7 @@ nav a.back:hover{color:var(--cyan)}
 /* FORM */
 .form-group{margin-bottom:1rem}
 label{display:block;font-size:.68rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--txt2);margin-bottom:.4rem}
-input[type=email],input[type=password]{
+input[type=email],input[type=password],#codigo2fa{
   width:100%;background:rgba(255,255,255,.04);border:1px solid var(--rim);
   border-radius:8px;padding:.8rem 1rem;color:var(--txt);
   font-family:'Inter',sans-serif;font-size:.9rem;outline:none;transition:border-color .2s
@@ -93,6 +93,7 @@ input::placeholder{color:var(--txt3)}
 /* SPINNER */
 .spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:5px}
 @keyframes spin{to{transform:rotate(360deg)}}
+#codigo2fa{letter-spacing:.3em;text-align:center;font-family:'JetBrains Mono',monospace;font-size:1.05rem}
 </style>
 </head>
 <body>
@@ -116,6 +117,7 @@ input::placeholder{color:var(--txt3)}
     <h1 id="wlLoginTitle">Área do Cliente</h1>
     <p class="sub" id="wlLoginSub">Acesse seu painel de monitoramento em tempo real</p>
 
+    <div id="passoSenha">
     <div class="form-group">
       <label for="email">Email</label>
       <input type="email" id="email" placeholder="seu@email.com" autocomplete="email">
@@ -124,6 +126,17 @@ input::placeholder{color:var(--txt3)}
       <label for="senha">Senha</label>
       <input type="password" id="senha" placeholder="••••••••" autocomplete="current-password">
       <a class="forgot-link" onclick="toggleForgot()">Esqueceu a senha?</a>
+    </div>
+
+    </div>
+
+    <!-- 2FA: código do aplicativo autenticador (ou de recuperação) -->
+    <div id="passo2fa" style="display:none">
+      <div class="form-group">
+        <label for="codigo2fa" id="codigo2faLbl">Código do aplicativo autenticador</label>
+        <input type="text" id="codigo2fa" inputmode="numeric" autocomplete="one-time-code" maxlength="11" placeholder="000000">
+        <a class="forgot-link" id="link2faRec" onclick="toggle2faRecuperacao()">Usar um código de recuperação</a>
+      </div>
     </div>
 
     <div class="error-msg" id="errMsg"></div>
@@ -163,8 +176,61 @@ fetch('api/?action=me', { credentials: 'include' })
 document.getElementById('senha').addEventListener('keydown', e => {
   if (e.key === 'Enter') doLogin();
 });
+document.getElementById('codigo2fa').addEventListener('keydown', e => {
+  if (e.key === 'Enter') doLogin();
+});
+
+let etapa2fa = false;
+let recuperacao2fa = false;
+
+function mostrar2fa(sim) {
+  etapa2fa = sim;
+  document.getElementById('passoSenha').style.display = sim ? 'none' : '';
+  document.getElementById('passo2fa').style.display = sim ? '' : 'none';
+  document.getElementById('btnLogin').innerHTML = sim ? 'Verificar' : 'Entrar';
+  if (sim) { const c = document.getElementById('codigo2fa'); c.value = ''; c.focus(); }
+}
+
+function toggle2faRecuperacao() {
+  recuperacao2fa = !recuperacao2fa;
+  const c = document.getElementById('codigo2fa');
+  document.getElementById('codigo2faLbl').textContent = recuperacao2fa ? 'Código de recuperação' : 'Código do aplicativo autenticador';
+  document.getElementById('link2faRec').textContent = recuperacao2fa ? 'Usar o código do aplicativo' : 'Usar um código de recuperação';
+  c.placeholder = recuperacao2fa ? 'xxxxx-xxxxx' : '000000';
+  c.inputMode = recuperacao2fa ? 'text' : 'numeric';
+  c.value = ''; c.focus();
+}
+
+async function doLogin2fa() {
+  const codigo = document.getElementById('codigo2fa').value.trim();
+  const btn = document.getElementById('btnLogin');
+  if (!codigo) { showErr('Informe o código.'); return; }
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Verificando...';
+  document.getElementById('errMsg').style.display = 'none';
+  try {
+    const res = await fetch('api/?action=login_2fa', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codigo }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      location.href = data.admin ? 'admin.php' : data.vendedor ? 'vendedor.php' : 'dashboard.php';
+      return;
+    }
+    if (data.reiniciar) mostrar2fa(false);
+    showErr(data.error || 'Código inválido.');
+  } catch (e) {
+    showErr('Erro de conexão. Tente novamente.');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = etapa2fa ? 'Verificar' : 'Entrar';
+  }
+}
 
 async function doLogin() {
+  if (etapa2fa) return doLogin2fa();
   const email = document.getElementById('email').value.trim();
   const senha = document.getElementById('senha').value;
   const btn   = document.getElementById('btnLogin');
@@ -185,6 +251,8 @@ async function doLogin() {
     const data = await res.json();
     if (data.ok) {
       location.href = data.admin ? 'admin.php' : data.vendedor ? 'vendedor.php' : 'dashboard.php';
+    } else if (data.need_2fa) {
+      mostrar2fa(true);
     } else {
       showErr(data.error || 'Email ou senha incorretos.');
     }
@@ -192,7 +260,7 @@ async function doLogin() {
     showErr('Erro de conexão. Tente novamente.');
   } finally {
     btn.disabled = false;
-    btn.innerHTML = 'Entrar';
+    btn.innerHTML = etapa2fa ? 'Verificar' : 'Entrar';
   }
 }
 

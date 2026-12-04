@@ -1,0 +1,1627 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-bs-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AquaIOT — Piloto AdminLTE 4 (dark)</title>
+<link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=4">
+<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=4">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<!-- AdminLTE primeiro: dá o layout/chrome (.app-*) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@4.0.0/dist/css/adminlte.min.css">
+<!-- Tokens + fundo AquaIOT -->
+<link rel="stylesheet" href="assets/css/aquaiot-base.css?v=3">
+<!-- Componentes nativos da aba Instagram (.card/.btn/ig-*) — depois, para vencer nos elementos partilhados -->
+<link rel="stylesheet" href="assets/css/admin-panel.css?v=76">
+<style>
+  /* ── Reconciliação AdminLTE (shell) × admin-panel.css (conteúdo) ── */
+  html, body { min-height: 100%; }
+  /* Overlay escuro sobre a imagem de fundo (como no painel atual) — fundo visível, mas legível */
+  body { display: block !important; background: rgba(5,11,22,.62) !important; }
+
+  /* Sidebar AdminLTE no visual AquaIOT (dark glass) */
+  .app-sidebar { background: var(--sidebar) !important; border-right: 1px solid rgba(0,180,255,.08); }
+  .sidebar-brand { border-bottom: 1px solid rgba(0,180,255,.08); }
+  .sidebar-brand .brand-text b { color: var(--cyan); }
+  .app-sidebar .nav-link { color: var(--txt2); border-radius: 7px; margin: 1px .4rem; }
+  .app-sidebar .nav-link:hover { color: var(--txt); background: rgba(0,180,255,.06); }
+  .app-sidebar .nav-link.active { color: #fff; background: linear-gradient(135deg, rgba(0,95,163,.55), rgba(0,180,255,.22)); }
+  .app-sidebar .nav-icon { color: var(--cyan); }
+  .app-sidebar .nav-header { color: var(--txt3); text-transform: uppercase; letter-spacing: .06em; font-size: .66rem; }
+  .nav-badge { background: rgba(0,180,255,.18) !important; color: var(--txt) !important; }
+
+  /* Header / main / footer transparentes para o fundo aparecer */
+  .app-header { background: rgba(7,17,29,.96) !important; backdrop-filter: blur(12px); border-bottom: 1px solid rgba(0,180,255,.08); }
+  .app-header .nav-link { color: var(--txt2) !important; }
+  .app-header .nav-link:hover { color: var(--txt) !important; }
+  .app-main, .app-content { background: transparent !important; }
+  /* Menos transparência: cards sólidos sobre o fundo (vale p/ Visão Geral, Clientes e Instagram) */
+  .app-main .card,
+  #sec-instagram .card,
+  #sec-instagram .panel { background: var(--card-solid) !important; border: 1px solid var(--rim); }
+  #sec-instagram .ig-preview-feed { background: var(--card2-solid) !important; }
+  .app-content-header h3 { color: var(--txt); }
+  .breadcrumb-item, .breadcrumb-item a, .breadcrumb-item.active { color: var(--txt2); }
+  .app-footer { background: rgba(7,17,29,.9) !important; color: var(--txt3); border-top: 1px solid rgba(0,180,255,.08); }
+
+  /* Banner do piloto */
+  .aqua-banner { background: linear-gradient(90deg,#f0a500,#ff8c00); color:#1a1a1a; font-weight:700; font-size:.76rem; text-align:center; padding:.32rem; letter-spacing:.02em; position: sticky; top: 0; z-index: 1100; }
+
+  /* Dropdown do usuário em dark */
+  .app-header .dropdown-menu { background: var(--card-solid); border: 1px solid var(--rim); }
+  .app-header .dropdown-item { color: var(--txt2); }
+  .app-header .dropdown-item:hover { background: rgba(0,180,255,.08); color: var(--txt); }
+
+  /* small-box (dashboard) — leve ajuste para combinar com o tema */
+  .small-box { border: 1px solid rgba(0,180,255,.12); }
+
+  /* ── KPI cards elegantes (substituem os small-box "crus") ── */
+  .lte-kpi { display: flex; align-items: center; gap: .9rem; padding: 1rem 1.1rem; border-radius: 14px; background: linear-gradient(135deg, var(--card-solid), var(--card2-solid)); border: 1px solid var(--rim); position: relative; overflow: hidden; height: 100%; transition: border-color .15s, transform .15s; }
+  .lte-kpi:hover { border-color: rgba(0,180,255,.35); transform: translateY(-1px); }
+  .lte-kpi::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--cyan); }
+  .lte-kpi__icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; color: #fff; flex-shrink: 0; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+  .lte-kpi__value { font-size: 1.5rem; font-weight: 800; color: var(--txt); line-height: 1.1; letter-spacing: -.01em; }
+  .lte-kpi__label { font-size: .7rem; color: var(--txt2); text-transform: uppercase; letter-spacing: .05em; margin-top: .2rem; }
+  .lte-kpi--success::before { background: var(--green); } .lte-kpi--success .lte-kpi__icon { background: linear-gradient(135deg, #0a8f56, var(--green)); }
+  .lte-kpi--warning::before { background: var(--amber); } .lte-kpi--warning .lte-kpi__icon { background: linear-gradient(135deg, #b9791a, var(--amber)); }
+  .lte-kpi--danger::before  { background: var(--red); }   .lte-kpi--danger .lte-kpi__icon  { background: linear-gradient(135deg, #a82b3c, var(--red)); }
+  .lte-kpi--info::before    { background: var(--cyan); }  .lte-kpi--info .lte-kpi__icon    { background: linear-gradient(135deg, #0088cc, var(--cyan)); }
+  .lte-kpi--primary::before { background: var(--purple); }.lte-kpi--primary .lte-kpi__icon { background: linear-gradient(135deg, #6d3fd1, var(--purple)); }
+
+  /* ── Polimento de tabelas e cabeçalhos de card ── */
+  .app-main .card-header { background: rgba(255,255,255,.02); border-bottom: 1px solid var(--rim); }
+  .app-main .table { color: var(--txt2); --bs-table-bg: transparent; --bs-table-color: var(--txt2); margin-bottom: 0; }
+  .app-main .table > thead th { font-size: .68rem; text-transform: uppercase; letter-spacing: .05em; color: var(--txt3); font-weight: 700; border-color: var(--rim); padding: .7rem .9rem; }
+  .app-main .table > tbody > tr > td { border-color: rgba(255,255,255,.05); padding: .7rem .9rem; }
+  .app-main .table > tbody > tr:hover > td { --bs-table-hover-bg: rgba(0,180,255,.05); --bs-table-hover-color: var(--txt); }
+  .app-main .nav-pills .nav-link { color: var(--txt2); padding: .25rem .7rem; font-size: .8rem; border-radius: 7px; }
+  .app-main .nav-pills .nav-link.active { background: linear-gradient(135deg, #005fa3, var(--cyan)); color: #fff; }
+  .app-main .input-group-text { background: rgba(0,180,255,.07); border-color: var(--rim); color: var(--cyan); }
+  .app-main .form-control, .app-main .form-select { background: rgba(255,255,255,.04); border-color: var(--rim); color: var(--txt); }
+  .app-main .form-control:focus, .app-main .form-select:focus { background: rgba(255,255,255,.06); border-color: var(--cyan); box-shadow: 0 0 0 .2rem rgba(0,180,255,.12); }
+
+  /* Seções */
+  [data-section] { display: none; }
+
+  /* Toasts (caso o admin-panel.css não posicione) */
+  #toastContainer { position: fixed; bottom: 1rem; right: 1rem; z-index: 9999; display: flex; flex-direction: column; gap: .5rem; }
+  .toast-item { background: var(--card-solid); border: 1px solid var(--rim); color: var(--txt); padding: .6rem .9rem; border-radius: 8px; font-size: .82rem; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+  .toast-item.ok { border-color: rgba(0,217,126,.4); }
+  .toast-item.err { border-color: rgba(240,68,90,.5); }
+
+  /* ── Correções de conflito admin-panel.css × componentes nativos AdminLTE ── */
+  /* A aba Instagram (legada) usa .tab-content, que vem com display:none no admin-panel.css */
+  #sec-instagram .tab-content { display: block !important; }
+
+  /* admin-panel.css redefine .modal como uma caixa de 640px — restaurar o overlay do Bootstrap */
+  .lte-modal.modal {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    max-width: none; max-height: none; padding: 0;
+    background: transparent; backdrop-filter: none; border: 0; border-radius: 0;
+    overflow-x: hidden; overflow-y: auto;
+  }
+  .lte-modal.modal::before { content: none !important; display: none; height: 0; margin: 0; background: none; }
+  .lte-modal .modal-content { background: var(--card-solid); border: 1px solid var(--rim); color: var(--txt); padding: 0; border-radius: 14px; box-shadow: 0 24px 60px rgba(0,0,0,.55); overflow: hidden; }
+  .lte-modal .modal-header { margin: 0; padding: 1rem 1.25rem; border-bottom: 1px solid var(--rim); background: linear-gradient(135deg, rgba(0,95,163,.32), rgba(0,180,255,.08)); align-items: center; }
+  .lte-modal .modal-body { padding: 1.25rem; }
+  .lte-modal .modal-footer { margin: 0; padding: .85rem 1.25rem; border-top: 1px solid var(--rim); }
+  .lte-modal .form-text { color: var(--txt3); }
+
+  /* ── Acabamento dos modais (AdminLTE/Bootstrap polido) ── */
+  .lte-modal-icon { width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #005fa3, var(--cyan)); color: #fff; font-size: 1.1rem; flex-shrink: 0; box-shadow: 0 4px 14px rgba(0,180,255,.35); }
+  .lte-modal .modal-title { font-weight: 700; color: var(--txt); }
+  .lte-modal .lte-sec { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--cyan); margin: 1.1rem 0 .5rem; display: flex; align-items: center; gap: .5rem; }
+  .lte-modal .lte-sec:first-of-type { margin-top: 0; }
+  .lte-modal .lte-sec::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--rim), transparent); }
+  .lte-modal .lte-sec .bi { font-size: .85rem; }
+  .lte-modal .form-label { color: var(--txt2); font-size: .76rem; font-weight: 600; margin-bottom: .25rem; }
+  .lte-modal .input-group-text { background: rgba(0,180,255,.08); border: 1px solid var(--rim); border-right: 0; color: var(--cyan); }
+  .lte-modal .form-control, .lte-modal .form-select { background: rgba(255,255,255,.04); border: 1px solid var(--rim); color: var(--txt); }
+  .lte-modal .input-group .form-control, .lte-modal .input-group .form-select { border-left: 0; }
+  .lte-modal .form-control::placeholder { color: var(--txt3); }
+  .lte-modal .form-control:focus, .lte-modal .form-select:focus { background: rgba(255,255,255,.06); border-color: var(--cyan); box-shadow: 0 0 0 .2rem rgba(0,180,255,.15); }
+  .lte-modal .input-group:focus-within .input-group-text { border-color: var(--cyan); color: var(--cyan); }
+  .lte-modal .form-control:disabled { opacity: .55; cursor: not-allowed; }
+  /* Chips de seleção (permissões etc.) */
+  .lte-modal .lte-perms { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .lte-modal .lte-perm { display: flex; align-items: center; margin: 0; padding: .55rem .9rem; border: 1px solid var(--rim); border-radius: 10px; background: rgba(255,255,255,.025); cursor: pointer; transition: border-color .15s, background .15s; }
+  .lte-modal .lte-perm:hover { border-color: rgba(0,180,255,.4); background: rgba(0,180,255,.05); }
+  .lte-modal .lte-perm:has(.form-check-input:checked) { border-color: var(--cyan); background: rgba(0,180,255,.1); }
+  .lte-modal .lte-perm .form-check-label { color: var(--txt); font-weight: 600; cursor: pointer; }
+  .lte-modal .form-check-input:checked { background-color: var(--cyan); border-color: var(--cyan); }
+  .lte-modal .form-check-input:focus { box-shadow: 0 0 0 .2rem rgba(0,180,255,.2); border-color: var(--cyan); }
+
+  /* Thread de conversa (Chamados) */
+  .lte-chat { display: flex; flex-direction: column; gap: .55rem; max-height: 340px; overflow-y: auto; padding: .25rem; }
+  .lte-chat__msg { padding: .55rem .75rem; border-radius: 10px; max-width: 85%; border: 1px solid var(--rim); background: rgba(255,255,255,.03); align-self: flex-start; }
+  .lte-chat__msg.is-admin { align-self: flex-end; background: rgba(0,180,255,.1); border-color: rgba(0,180,255,.3); }
+  .lte-chat__head { font-size: .66rem; color: var(--txt3); margin-bottom: .2rem; display: flex; justify-content: space-between; gap: 1rem; }
+  .lte-chat__body { font-size: .84rem; color: var(--txt); white-space: pre-wrap; line-height: 1.45; }
+
+  /* Sistemas / Condomínios */
+  .lte-code { font-family: 'JetBrains Mono', monospace; color: var(--cyan); font-size: .74rem; font-weight: 600; background: rgba(0,180,255,.08); border: 1px solid rgba(0,180,255,.15); border-radius: 5px; padding: .15rem .4rem; }
+  .lte-sis-ic { width: 30px; height: 30px; border-radius: 7px; background: linear-gradient(135deg,#0d2844,#1a5cad); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; border: 1px solid rgba(0,180,255,.2); color: #cfeaff; }
+  .lte-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+  .lte-dot--on  { background: #00d97e; box-shadow: 0 0 0 3px rgba(0,217,126,.18); }
+  .lte-dot--off { background: #5b6b7d; box-shadow: 0 0 0 3px rgba(91,107,125,.14); }
+  .lte-grp > td { background: rgba(0,180,255,.05) !important; cursor: pointer; user-select: none; border-top: 1px solid rgba(0,180,255,.12); }
+  .lte-grp__nome { font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--txt2); }
+  .lte-grp__chev { font-size: .7rem; color: var(--txt3); transition: transform .2s; }
+
+  /* Abas dentro do modal (vence o .tab-content{display:none} global) */
+  .lte-modal .tab-content { display: block !important; }
+  .lte-modal .tab-pane:not(.show) { display: none !important; }
+  .lte-modal .tab-pane.show.active { display: block !important; }
+  .lte-tabs { border-bottom: 1px solid var(--rim); gap: .15rem; }
+  .lte-tabs .nav-link { color: var(--txt2); border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: .45rem .85rem; font-size: .82rem; background: transparent; }
+  .lte-tabs .nav-link:hover { color: var(--txt); border-bottom-color: rgba(0,180,255,.3); }
+  .lte-tabs .nav-link.active { color: var(--cyan); background: transparent; border-bottom-color: var(--cyan); }
+  .lte-modal .form-label { font-size: .72rem; color: var(--txt3); margin-bottom: .15rem; text-transform: uppercase; letter-spacing: .03em; }
+
+  /* Tooltip de ajuda (?) */
+  .lte-help { font-size: .8rem; color: var(--txt3); cursor: help; opacity: .65; }
+  .lte-help:hover { color: var(--cyan); opacity: 1; }
+
+  /* Dropdown nativo dos selects no tema escuro */
+  .app-main select.form-select option,
+  .lte-modal select.form-select option,
+  .app-main select option,
+  .lte-modal select option {
+    background-color: #0e1b2e;
+    color: var(--txt);
+  }
+  .app-main select.form-select option:checked,
+  .lte-modal select.form-select option:checked {
+    background: linear-gradient(#13355c, #13355c);
+    color: #fff;
+  }
+
+  /* Tabela de políticas por tipo */
+  .lte-pol th { font-size: .66rem; text-transform: uppercase; letter-spacing: .03em; color: var(--txt3); white-space: nowrap; }
+  .lte-pol td { vertical-align: middle; padding: .25rem .4rem; }
+  .lte-pol .pol-cd { width: 72px; }
+  .lte-pol-tpl-cell { background: rgba(0,0,0,.18); padding: .2rem .5rem .5rem 1.4rem !important; }
+
+  /* Checklists (sistemas vinculados / reajuste em lote) */
+  .lte-checklist { overflow-y: auto; border: 1px solid var(--rim); border-radius: 8px; padding: .4rem .6rem; background: rgba(255,255,255,.02); }
+  .lte-chk { display: flex; align-items: center; gap: .5rem; padding: .25rem .15rem; font-size: .82rem; color: var(--txt); cursor: pointer; }
+  .lte-chk input { flex-shrink: 0; }
+  .lte-chk:hover { color: var(--cyan); }
+  .lte-inline-form { background: rgba(0,0,0,.18); border: 1px solid var(--rim); border-radius: 10px; padding: .75rem; }
+</style>
+</head>
+<body class="sidebar-expand-lg">
+<div class="aqua-banner">⚠ PILOTO AdminLTE 4 (dark) · Ambiente HOMOLOG · não é o painel de produção</div>
+<div class="app-wrapper">
+
+  <!-- HEADER -->
+  <nav class="app-header navbar navbar-expand">
+    <div class="container-fluid">
+      <ul class="navbar-nav">
+        <li class="nav-item"><a class="nav-link" data-lte-toggle="sidebar" href="#" role="button"><i class="bi bi-list fs-4"></i></a></li>
+        <li class="nav-item d-none d-md-block"><a href="admin.php" class="nav-link">Painel atual</a></li>
+      </ul>
+      <ul class="navbar-nav ms-auto align-items-center">
+        <li class="nav-item"><span class="nav-link small" style="color:var(--txt3)">Homolog · AdminLTE 4.0.0</span></li>
+        <li class="nav-item dropdown">
+          <a class="nav-link" data-bs-toggle="dropdown" href="#"><i class="bi bi-person-circle fs-5"></i></a>
+          <div class="dropdown-menu dropdown-menu-end">
+            <span class="dropdown-item-text small" style="color:var(--txt3)">Super Admin · Homolog</span>
+            <div class="dropdown-divider"></div>
+            <a href="admin.php" class="dropdown-item"><i class="bi bi-arrow-left me-2"></i>Voltar ao painel atual</a>
+            <a href="#" class="dropdown-item" onclick="logout();return false"><i class="bi bi-box-arrow-right me-2"></i>Sair</a>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </nav>
+
+  <!-- SIDEBAR -->
+  <aside class="app-sidebar shadow" data-bs-theme="dark">
+    <div class="sidebar-brand">
+      <a href="#" class="brand-link" onclick="switchTab('visaogeral');return false">
+        <i class="bi bi-droplet-fill brand-image ms-2 fs-4" style="color:var(--cyan)"></i>
+        <span class="brand-text fw-light ms-2">AQUA<b>IOT</b></span>
+      </a>
+    </div>
+    <div class="sidebar-wrapper">
+      <nav class="mt-2">
+        <ul class="nav sidebar-menu flex-column" role="menu">
+                                    <li class="nav-header">Principal</li>
+                                                <li class="nav-item">
+                <a href="#visaogeral" data-tab="visaogeral"
+                   class="nav-link active"
+                   onclick="switchTab('visaogeral');return false">
+                  <i class="nav-icon bi bi-grid-1x2-fill"></i>
+                  <p>Visão Geral                                                          </p>
+                </a>
+              </li>
+                                                <li class="nav-header">Administração</li>
+                                                <li class="nav-item">
+                <a href="#clientes" data-tab="clientes"
+                   class="nav-link"
+                   onclick="switchTab('clientes');return false">
+                  <i class="nav-icon bi bi-people-fill"></i>
+                  <p>Clientes                                                              <span class="nav-badge badge">7</span>
+                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#admins" data-tab="admins"
+                   class="nav-link"
+                   onclick="switchTab('admins');return false">
+                  <i class="nav-icon bi bi-person-badge"></i>
+                  <p>Administradores                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#contratos" data-tab="contratos"
+                   class="nav-link"
+                   onclick="switchTab('contratos');return false">
+                  <i class="nav-icon bi bi-file-earmark-text"></i>
+                  <p>Contratos                                                          </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#chamados" data-tab="chamados"
+                   class="nav-link"
+                   onclick="switchTab('chamados');return false">
+                  <i class="nav-icon bi bi-chat-left-dots"></i>
+                  <p>Chamados                                                          </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#whatsapp" data-tab="whatsapp"
+                   class="nav-link"
+                   onclick="switchTab('whatsapp');return false">
+                  <i class="nav-icon bi bi-whatsapp"></i>
+                  <p>WhatsApp Inbox                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#financeiro" data-tab="financeiro"
+                   class="nav-link"
+                   onclick="switchTab('financeiro');return false">
+                  <i class="nav-icon bi bi-cash-coin"></i>
+                  <p>Financeiro                                                          </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#orcamento" data-tab="orcamento"
+                   class="nav-link"
+                   onclick="switchTab('orcamento');return false">
+                  <i class="nav-icon bi bi-receipt"></i>
+                  <p>Orçamento                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#instagram" data-tab="instagram"
+                   class="nav-link"
+                   onclick="switchTab('instagram');return false">
+                  <i class="nav-icon bi bi-instagram"></i>
+                  <p>Instagram                                                          </p>
+                </a>
+              </li>
+                                                <li class="nav-header">Monitron</li>
+                                                <li class="nav-item">
+                <a href="#sistemas" data-tab="sistemas"
+                   class="nav-link"
+                   onclick="switchTab('sistemas');return false">
+                  <i class="nav-icon bi bi-cpu"></i>
+                  <p>Sistemas                                                              <span class="nav-badge badge">4</span>
+                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#config" data-tab="config"
+                   class="nav-link"
+                   onclick="switchTab('config');return false">
+                  <i class="nav-icon bi bi-gear"></i>
+                  <p>Configuração                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#manutencao" data-tab="manutencao"
+                   class="nav-link"
+                   onclick="switchTab('manutencao');return false">
+                  <i class="nav-icon bi bi-tools"></i>
+                  <p>Manutenção                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#historico" data-tab="historico"
+                   class="nav-link"
+                   onclick="switchTab('historico');return false">
+                  <i class="nav-icon bi bi-calendar3"></i>
+                  <p>Histórico                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#rede" data-tab="rede"
+                   class="nav-link"
+                   onclick="switchTab('rede');return false">
+                  <i class="nav-icon bi bi-diagram-3"></i>
+                  <p>Rede                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-header">Sistema</li>
+                                                <li class="nav-item">
+                <a href="#planos" data-tab="planos"
+                   class="nav-link"
+                   onclick="switchTab('planos');return false">
+                  <i class="nav-icon bi bi-box-seam"></i>
+                  <p>Planos                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#perfis" data-tab="perfis"
+                   class="nav-link"
+                   onclick="switchTab('perfis');return false">
+                  <i class="nav-icon bi bi-shield-lock"></i>
+                  <p>Perfis de Acesso                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#auditoria" data-tab="auditoria"
+                   class="nav-link"
+                   onclick="switchTab('auditoria');return false">
+                  <i class="nav-icon bi bi-clipboard-data"></i>
+                  <p>Auditoria                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                                                <li class="nav-item">
+                <a href="#seguranca" data-tab="seguranca"
+                   class="nav-link"
+                   onclick="switchTab('seguranca');return false">
+                  <i class="nav-icon bi bi-shield-check"></i>
+                  <p>Segurança                    <i class="bi bi-lock-fill ms-1" style="font-size:.6rem;opacity:.4" title="Ainda não migrado neste piloto"></i>                                      </p>
+                </a>
+              </li>
+                              </ul>
+      </nav>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="app-main">
+
+    <!-- ───────── SEÇÃO: VISÃO GERAL ───────── -->
+    <div id="sec-visaogeral" data-section style="display:block">
+      <div class="app-content-header">
+        <div class="container-fluid">
+          <div class="row">
+            <div class="col-sm-6"><h3 class="mb-0">Visão Geral</h3></div>
+            <div class="col-sm-6">
+              <ol class="breadcrumb float-sm-end">
+                <li class="breadcrumb-item"><a href="#">Admin</a></li>
+                <li class="breadcrumb-item active">Visão Geral (piloto)</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="app-content">
+        <div class="container-fluid">
+          <div class="row g-3 mb-1">
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--info"><div class="lte-kpi__icon"><i class="bi bi-people-fill"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value">7</div><div class="lte-kpi__label">Clientes</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--success"><div class="lte-kpi__icon"><i class="bi bi-cpu"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value">4</div><div class="lte-kpi__label">Sistemas monitorados</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--warning"><div class="lte-kpi__icon"><i class="bi bi-chat-left-dots"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value">0</div><div class="lte-kpi__label">Chamados abertos</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--primary"><div class="lte-kpi__icon"><i class="bi bi-building"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value">4</div><div class="lte-kpi__label">Condomínios</div></div></div></div>
+          </div>
+          <div class="row">
+            <div class="col-md-8">
+              <div class="card mb-4">
+                <div class="card-body">
+                  <h5 class="mb-2">Piloto AdminLTE 4 · dark mode</h5>
+                  <p class="mb-2" style="color:var(--txt2)">Tema <strong>AdminLTE 4.0.0</strong> (Bootstrap 5.3.3, sem jQuery) no <strong>homolog isolado</strong>, mantendo o fundo e a paleta escura do AquaIOT. A aba <a href="#instagram" onclick="switchTab('instagram');return false" style="color:var(--cyan)">Instagram</a> está embutida <strong>real e funcional</strong> (mesma API e JS de produção).</p>
+                  <ul class="mb-0" style="color:var(--txt2)">
+                    <li>O menu lateral espelha os módulos; só Visão Geral e Instagram estão migrados neste piloto.</li>
+                    <li>Os números vêm do banco <code>itconn13_aquaiot_hmlg</code> via <code>db()</code>.</li>
+                    <li>O <a href="admin.php" style="color:var(--cyan)">painel atual</a> continua intacto.</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-4">
+              <div class="card mb-4">
+                <div class="card-body p-0">
+                  <ul class="list-group list-group-flush" style="--bs-list-group-bg:transparent">
+                    <li class="list-group-item d-flex justify-content-between bg-transparent" style="color:var(--txt2);border-color:var(--rim)"><span><i class="bi bi-instagram me-2" style="color:var(--cyan)"></i>Posts Instagram</span><strong>2</strong></li>
+                    <li class="list-group-item d-flex justify-content-between bg-transparent" style="color:var(--txt2);border-color:var(--rim)"><span><i class="bi bi-tools me-2" style="color:var(--cyan)"></i>Manutenções</span><strong>0</strong></li>
+                    <li class="list-group-item d-flex justify-content-between bg-transparent" style="color:var(--txt2);border-color:var(--rim)"><span><i class="bi bi-file-earmark-text me-2" style="color:var(--cyan)"></i>Faturas</span><strong>14</strong></li>
+                    <li class="list-group-item d-flex justify-content-between bg-transparent" style="color:var(--txt2);border-color:var(--rim)"><span><i class="bi bi-diagram-3 me-2" style="color:var(--cyan)"></i>Dispositivos de rede</span><strong>4</strong></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────── SEÇÃO: CLIENTES (nativo AdminLTE 4) ───────── -->
+    <div id="sec-clientes" data-section>
+      <div class="app-content-header">
+        <div class="container-fluid">
+          <div class="row align-items-center">
+            <div class="col-sm-6"><h3 class="mb-0">Clientes</h3></div>
+            <div class="col-sm-6 text-sm-end">
+              <button class="btn btn-primary btn-sm" onclick="LteClientes.novo()"><i class="bi bi-plus-lg me-1"></i>Novo cliente</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="app-content">
+        <div class="container-fluid">
+          <div class="row g-3 mb-1">
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--info"><div class="lte-kpi__icon"><i class="bi bi-people-fill"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteCliStatTotal">0</div><div class="lte-kpi__label">Clientes</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--success"><div class="lte-kpi__icon"><i class="bi bi-check-circle"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteCliStatAtivos">0</div><div class="lte-kpi__label">Ativos</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--warning"><div class="lte-kpi__icon"><i class="bi bi-pause-circle"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteCliStatInativos">0</div><div class="lte-kpi__label">Inativos</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--primary"><div class="lte-kpi__icon"><i class="bi bi-person-badge"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteCliStatAdmins">0</div><div class="lte-kpi__label">Administradores</div></div></div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+              <ul class="nav nav-pills nav-sm" id="lteCliFiltros">
+                <li class="nav-item"><a href="#" class="nav-link active" onclick="LteClientes.setFiltro('todos',this);return false">Todos</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteClientes.setFiltro('ativos',this);return false">Ativos</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteClientes.setFiltro('inativos',this);return false">Inativos</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteClientes.setFiltro('admins',this);return false">Admins</a></li>
+              </ul>
+              <span class="ms-auto badge text-bg-dark" id="lteCliCount">0 registros</span>
+              <div class="input-group input-group-sm" style="width:230px">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control" id="lteCliBusca" placeholder="Buscar nome, email, cidade…">
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead>
+                    <tr><th>Cliente</th><th>Telefone</th><th>Cidade</th><th>Estado</th><th>Último acesso</th><th class="text-end">Ações</th></tr>
+                  </thead>
+                  <tbody id="lteCliTbody">
+                    <tr><td colspan="6" class="text-center py-4"><span class="spinner-border spinner-border-sm"></span> Carregando…</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────── SEÇÃO: CONTRATOS / CONDOMÍNIOS (nativo AdminLTE 4) ───────── -->
+    <div id="sec-contratos" data-section>
+      <div class="app-content-header">
+        <div class="container-fluid">
+          <div class="row align-items-center">
+            <div class="col-sm-6"><h3 class="mb-0">Contratos / Condomínios</h3><div class="small" style="color:var(--txt3)">Condomínios, contratos e equipamentos vinculados</div></div>
+            <div class="col-sm-6 text-sm-end">
+              <button class="btn btn-sm btn-primary" id="lteConNovo"><i class="bi bi-plus-lg me-1"></i>Novo Condomínio</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="app-content">
+        <div class="container-fluid">
+          <div class="row g-3 mb-1">
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--primary"><div class="lte-kpi__icon"><i class="bi bi-buildings"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteConKpiTotal">0</div><div class="lte-kpi__label">Condomínios</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--success"><div class="lte-kpi__icon"><i class="bi bi-check-circle"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteConKpiAtivos">0</div><div class="lte-kpi__label">Ativos</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--warning"><div class="lte-kpi__icon"><i class="bi bi-hourglass-split"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteConKpiAVencer">0</div><div class="lte-kpi__label">A vencer (30d)</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--danger"><div class="lte-kpi__icon"><i class="bi bi-x-octagon"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteConKpiVencidos">0</div><div class="lte-kpi__label">Vencidos</div></div></div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+              <span class="fw-semibold"><i class="bi bi-file-earmark-text me-1" style="color:var(--cyan)"></i>Condomínios</span>
+              <div class="ms-auto d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="width:240px">
+                  <span class="input-group-text"><i class="bi bi-search"></i></span>
+                  <input type="text" class="form-control" id="lteConBusca" placeholder="Buscar por nome, local, plano…">
+                </div>
+                <span class="badge text-bg-dark" id="lteConCount">0</span>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead><tr><th>Condomínio</th><th>Plano</th><th>Tipo</th><th class="text-center">Sistemas</th><th>Mensalidade</th><th>Vencimento</th><th>Ações</th></tr></thead>
+                  <tbody id="lteConTbody"><tr><td colspan="7" class="text-center py-4"><span class="spinner-border spinner-border-sm"></span> Carregando…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3 mt-1">
+            <div class="col-lg-7">
+              <div class="card h-100">
+                <div class="card-header d-flex align-items-center">
+                  <span class="fw-semibold"><i class="bi bi-calendar3 me-1" style="color:var(--cyan)"></i>Calendário de vencimentos (90 dias)</span>
+                  <button class="btn btn-sm btn-outline-secondary ms-auto" id="lteConCalAtualizar"><i class="bi bi-arrow-repeat me-1"></i>Atualizar</button>
+                </div>
+                <div class="card-body">
+                  <div class="row g-3">
+                    <div class="col-md-4"><div class="lte-sec"><i class="bi bi-file-text"></i> Contratos</div><div id="lteCalContratos"><div class="small" style="color:var(--txt3)">Clique em Atualizar.</div></div></div>
+                    <div class="col-md-4"><div class="lte-sec"><i class="bi bi-tools"></i> Manutenções</div><div id="lteCalManut"><div class="small" style="color:var(--txt3)">—</div></div></div>
+                    <div class="col-md-4"><div class="lte-sec"><i class="bi bi-cash-coin"></i> Cobranças</div><div id="lteCalCobr"><div class="small" style="color:var(--txt3)">—</div></div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-lg-5">
+              <div class="card h-100">
+                <div class="card-header"><span class="fw-semibold"><i class="bi bi-graph-up-arrow me-1" style="color:var(--cyan)"></i>Reajuste em lote</span></div>
+                <div class="card-body">
+                  <div class="mb-2 d-flex flex-wrap gap-1" id="lteConIndices"><span class="small" style="color:var(--txt3)">Carregando índices…</span></div>
+                  <div class="row g-2 align-items-end mb-2">
+                    <div class="col-5"><label class="form-label">Percentual (%) <i class="bi bi-question-circle lte-help" title="Percentual de reajuste a aplicar sobre a mensalidade dos condomínios selecionados. Clique num índice acima para preencher."></i></label><input type="number" step="0.01" class="form-control form-control-sm" id="lteConReajPct" placeholder="Ex: 5.50"></div>
+                    <div class="col-4"><label class="form-label">Índice</label><select class="form-select form-select-sm" id="lteConReajIndice"><option value="manual">Manual</option><option value="IGPM">IGP-M</option><option value="IPCA">IPCA</option><option value="INPC">INPC</option></select></div>
+                    <div class="col-3"><button class="btn btn-sm btn-outline-info w-100" id="lteConReajBtnPreview"><i class="bi bi-search"></i></button></div>
+                  </div>
+                  <div class="lte-checklist mb-2" id="lteConReajLista" style="max-height:140px"><div class="small" style="color:var(--txt3)">Carregando…</div></div>
+                  <div id="lteConReajPreview" class="mb-2" style="display:none"></div>
+                  <div class="text-end"><button class="btn btn-sm btn-primary" id="lteConReajAplicar" disabled><i class="bi bi-check-lg me-1"></i>Aplicar</button></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────── SEÇÃO: SISTEMAS / CONDOMÍNIOS (nativo AdminLTE 4) ───────── -->
+    <div id="sec-sistemas" data-section>
+      <div class="app-content-header">
+        <div class="container-fluid">
+          <div class="row align-items-center">
+            <div class="col-sm-6"><h3 class="mb-0">Sistemas Monitron</h3><div class="small" style="color:var(--txt3)">Condomínios &amp; dispositivos</div></div>
+            <div class="col-sm-6 text-sm-end">
+              <button class="btn btn-sm btn-outline-secondary" onclick="LteSis.init()"><i class="bi bi-arrow-repeat me-1"></i>Atualizar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="app-content">
+        <div class="container-fluid">
+          <div class="row g-3 mb-1">
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--primary"><div class="lte-kpi__icon"><i class="bi bi-cpu"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteSisKpiTotal">0</div><div class="lte-kpi__label">Sistemas</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--success"><div class="lte-kpi__icon"><i class="bi bi-check-circle"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteSisKpiAtivos">0</div><div class="lte-kpi__label">Ativos</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--info"><div class="lte-kpi__icon"><i class="bi bi-broadcast"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteSisKpiOnline">—</div><div class="lte-kpi__label">Online agora</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--warning"><div class="lte-kpi__icon"><i class="bi bi-geo-alt"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteSisKpiCond">0</div><div class="lte-kpi__label">Condomínios</div></div></div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+              <span class="fw-semibold"><i class="bi bi-hdd-network me-1" style="color:var(--cyan)"></i>Sistemas na API</span>
+              <div class="btn-group btn-group-sm ms-3" id="lteSisViewToggle" role="group">
+                <button type="button" class="btn btn-outline-info active" onclick="LteSis.setView('condominio',this)"><i class="bi bi-geo-alt me-1"></i>Por condomínio</button>
+                <button type="button" class="btn btn-outline-info" onclick="LteSis.setView('lista',this)"><i class="bi bi-list-ul me-1"></i>Dispositivos</button>
+              </div>
+              <div class="ms-auto d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="width:230px">
+                  <span class="input-group-text"><i class="bi bi-search"></i></span>
+                  <input type="text" class="form-control" id="lteSisBusca" placeholder="Buscar sistema, IMEI, condomínio…">
+                </div>
+                <span class="badge text-bg-dark" id="lteSisCount">0</span>
+              </div>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead><tr><th>Cód.</th><th>Nome / IMEI</th><th>Tipo</th><th class="text-center" title="Score de saúde 0–100">Saúde</th><th class="text-center">Online</th><th>Ações</th></tr></thead>
+                  <tbody id="lteSisTbody"><tr><td colspan="6" class="text-center py-4"><span class="spinner-border spinner-border-sm"></span> Carregando…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────── SEÇÃO: CHAMADOS (nativo AdminLTE 4) ───────── -->
+    <div id="sec-chamados" data-section>
+      <div class="app-content-header">
+        <div class="container-fluid">
+          <div class="row align-items-center">
+            <div class="col-sm-6"><h3 class="mb-0">Chamados</h3></div>
+            <div class="col-sm-6 text-sm-end">
+              <button class="btn btn-sm btn-outline-secondary" onclick="LteCham.init()"><i class="bi bi-arrow-repeat me-1"></i>Atualizar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="app-content">
+        <div class="container-fluid">
+          <div class="row g-3 mb-1">
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--info"><div class="lte-kpi__icon"><i class="bi bi-folder2-open"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteChamKpiAberto">0</div><div class="lte-kpi__label">Abertos</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--warning"><div class="lte-kpi__icon"><i class="bi bi-hourglass-split"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteChamKpiAndamento">0</div><div class="lte-kpi__label">Em andamento</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--primary"><div class="lte-kpi__icon"><i class="bi bi-pause-circle"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteChamKpiAguardando">0</div><div class="lte-kpi__label">Aguardando</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--danger"><div class="lte-kpi__icon"><i class="bi bi-exclamation-triangle"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteChamKpiUrgente">0</div><div class="lte-kpi__label">Urgentes</div></div></div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+              <span class="fw-semibold"><i class="bi bi-ticket-detailed me-1" style="color:var(--cyan)"></i>Fila de chamados</span>
+              <ul class="nav nav-pills nav-sm ms-3" id="lteChamFiltros">
+                <li class="nav-item"><a href="#" class="nav-link active" onclick="LteCham.setFiltro('',this);return false">Todos</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteCham.setFiltro('aberto',this);return false">Abertos</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteCham.setFiltro('em_andamento',this);return false">Em andamento</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteCham.setFiltro('aguardando',this);return false">Aguardando</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteCham.setFiltro('resolvido',this);return false">Resolvidos</a></li>
+              </ul>
+              <span class="ms-auto badge text-bg-dark" id="lteChamCount">0</span>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead><tr><th>Chamado</th><th>Prioridade</th><th>Status</th><th>Aberto por</th><th class="text-center">Msgs</th><th>Atualizado</th></tr></thead>
+                  <tbody id="lteChamTbody"><tr><td colspan="6" class="text-center py-4"><span class="spinner-border spinner-border-sm"></span> Carregando…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────── SEÇÃO: FINANCEIRO (nativo AdminLTE 4) ───────── -->
+    <div id="sec-financeiro" data-section>
+      <div class="app-content-header">
+        <div class="container-fluid">
+          <div class="row align-items-center g-2">
+            <div class="col-md-5"><h3 class="mb-0">Financeiro</h3></div>
+            <div class="col-md-7">
+              <div class="d-flex flex-wrap gap-2 justify-content-md-end align-items-center">
+                <div class="input-group input-group-sm" style="width:auto">
+                  <span class="input-group-text"><i class="bi bi-calendar3"></i></span>
+                  <input type="month" class="form-control" id="lteFinMes" style="width:160px">
+                </div>
+                <button class="btn btn-sm btn-outline-secondary" onclick="LteFin.atualizarAtrasos()" title="Marca como atrasadas as cobranças vencidas"><i class="bi bi-arrow-repeat me-1"></i>Atrasos</button>
+                <button class="btn btn-sm btn-primary" onclick="LteFin.gerarMes()"><i class="bi bi-plus-lg me-1"></i>Gerar mês</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="app-content">
+        <div class="container-fluid">
+          <div class="row g-3 mb-1">
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--success"><div class="lte-kpi__icon"><i class="bi bi-check2-circle"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteFinRecebido">—</div><div class="lte-kpi__label">Recebido no mês</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--warning"><div class="lte-kpi__icon"><i class="bi bi-hourglass-split"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteFinReceber">—</div><div class="lte-kpi__label">A receber</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--danger"><div class="lte-kpi__icon"><i class="bi bi-exclamation-octagon"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteFinAtrasado">—</div><div class="lte-kpi__label">Atrasado</div></div></div></div>
+            <div class="col-lg-3 col-6"><div class="lte-kpi lte-kpi--info"><div class="lte-kpi__icon"><i class="bi bi-graph-up-arrow"></i></div><div class="lte-kpi__body"><div class="lte-kpi__value" id="lteFinReceita">—</div><div class="lte-kpi__label">Receita esperada</div></div></div></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+              <span class="fw-semibold"><i class="bi bi-receipt me-1" style="color:var(--cyan)"></i>Cobranças <span id="lteFinComp" class="text-secondary small"></span></span>
+              <ul class="nav nav-pills nav-sm ms-3" id="lteFinFiltros">
+                <li class="nav-item"><a href="#" class="nav-link active" onclick="LteFin.setFiltro('todos',this);return false">Todas</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteFin.setFiltro('pendente',this);return false">Pendentes</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteFin.setFiltro('atrasado',this);return false">Atrasadas</a></li>
+                <li class="nav-item"><a href="#" class="nav-link" onclick="LteFin.setFiltro('pago',this);return false">Pagas</a></li>
+              </ul>
+              <span class="ms-auto badge text-bg-dark" id="lteFinCount">0</span>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                  <thead><tr><th>Condomínio</th><th class="text-end">Valor</th><th>Vencimento</th><th>Status</th><th>Pagamento</th><th class="text-end">Ações</th></tr></thead>
+                  <tbody id="lteFinTbody"><tr><td colspan="6" class="text-center py-4"><span class="spinner-border spinner-border-sm"></span> Carregando…</td></tr></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ───────── SEÇÃO: INSTAGRAM (aba real) ───────── -->
+    <div id="sec-instagram" data-section>
+      <div class="app-content">
+        <div class="container-fluid pt-3">
+          <div class="tab-content" id="tab-instagram">
+  <div class="page-header">
+    <div>
+      <div class="page-title">Instagram Marketing</div>
+      <div class="page-sub">Feed · carrossel · IA · métricas · aprovação humana</div>
+    </div>
+    <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap">
+      <a class="btn btn-secondary btn-sm" href="ig_relatorio_instagram.php?meses=1" target="_blank" rel="noopener">📊 Relatório mensal</a>
+      <button class="btn btn-secondary" type="button" onclick="igLoadPosts()">↺ Atualizar</button>
+      <button class="btn btn-primary" type="button" onclick="igNovoPost()">＋ Novo post</button>
+    </div>
+  </div>
+
+  <div id="igContaCard" class="card" style="margin-bottom:1rem;padding:1rem 1.2rem">
+    <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center;justify-content:space-between">
+      <div>
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan);opacity:.85">Conta Instagram Business</div>
+        <div id="igContaStatus" style="margin-top:.35rem;font-size:.88rem;color:var(--txt2)">Carregando…</div>
+      </div>
+      <button class="btn btn-success" type="button" id="igBtnConectar" onclick="igConectarMeta()" style="display:none">Conectar Meta</button>
+    </div>
+  </div>
+
+  <div id="igInsightsCard" class="card ig-insights-card" style="margin-bottom:1rem;padding:1rem 1.2rem;display:none">
+    <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start;justify-content:space-between;margin-bottom:.75rem">
+      <div>
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan)">Desempenho (últimos 90 dias)</div>
+        <div id="igInsightsSub" style="font-size:.7rem;color:var(--txt3);margin-top:.25rem">Carregando métricas…</div>
+      </div>
+      <button class="btn btn-secondary btn-sm" type="button" onclick="igSyncInsightsAll()">↻ Atualizar métricas Meta</button>
+    </div>
+    <div class="ig-metrics-grid" id="igMetricsGrid"></div>
+    <div id="igMelhorPost" style="margin-top:.65rem;font-size:.72rem;color:var(--txt2);display:none"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem;padding-top:.65rem;border-top:1px solid var(--rim)">
+      <button class="btn btn-secondary btn-sm" type="button" onclick="igGerarPautaMetricas()">✨ Pauta IA (melhores posts)</button>
+      <span id="igHorarioHint" style="font-size:.68rem;color:var(--txt3);align-self:center;flex:1;min-width:200px"></span>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:1rem;align-items:start">
+    <div class="card" style="padding:.85rem">
+      <div style="font-size:.75rem;font-weight:700;color:var(--txt2);margin-bottom:.6rem">Posts</div>
+      <select id="igFiltroEstado" onchange="igLoadPosts()">
+        <option value="">Todos os estados</option>
+        <option value="rascunho">Rascunho</option>
+        <option value="sugestoes_ia">Sugestões IA</option>
+        <option value="em_revisao">Em revisão</option>
+        <option value="agendado">Agendado</option>
+        <option value="aprovado">Aprovado</option>
+        <option value="publicado">Publicado</option>
+        <option value="falha">Falha</option>
+      </select>
+      <div id="igPostsList" style="display:flex;flex-direction:column;gap:.45rem;max-height:70vh;overflow:auto">
+        <div class="empty" style="padding:1.5rem 0"><span class="spinner"></span></div>
+      </div>
+    </div>
+
+    <div class="card" id="igEditorCard" style="padding:1rem 1.15rem;display:none;position:relative">
+      <input type="hidden" id="igPostId" value="0">
+      <input type="hidden" id="igPostEstado" value="rascunho">
+      <div id="igPublishingOverlay" class="ig-publishing-overlay" style="display:none" aria-live="polite" aria-busy="true">
+        <span class="spinner" style="width:32px;height:32px;border-width:3px"></span>
+        <p id="igPublishingMsg" style="margin:.75rem 0 .25rem;font-size:.88rem;font-weight:600;color:var(--txt)">A publicar no Instagram…</p>
+        <p style="margin:0;font-size:.72rem;color:var(--txt3);max-width:280px;text-align:center;line-height:1.45">A Meta pode levar alguns minutos a processar a imagem. Não feche esta página.</p>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:.75rem;margin-bottom:.75rem">
+        <div>
+          <div style="font-size:.95rem;font-weight:700" id="igEditorTitulo">Novo post</div>
+          <div id="igEditorEstado" style="font-size:.72rem;color:var(--txt3);margin-top:.2rem"></div>
+          <div id="igPublicadoBox" style="display:none;margin-top:.35rem;font-size:.72rem"></div>
+        </div>
+        <button class="btn btn-secondary btn-sm" type="button" onclick="igFecharEditor()">Fechar</button>
+      </div>
+
+      <div class="ig-editor-layout">
+        <div class="ig-editor-main">
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Ideia pronta (opcional)</label>
+          <select id="igIdeiaPronta" class="ig-field-select ig-field-select--mb" onchange="igAplicarIdeiaPronta()">
+            <option value="">— Escolher tema da biblioteca —</option>
+          </select>
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Briefing / tema</label>
+          <textarea id="igBriefing" rows="3" placeholder="Ex.: Dica de economia de água em condomínios no verão"
+            style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem;color:var(--txt);font-size:.82rem"></textarea>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.55rem">
+            <div>
+              <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Público</label>
+              <select id="igBriefingPublico" class="ig-field-select ig-field-select--sm">
+                <option value="">— Padrão —</option>
+                <option value="Síndicos de condomínios residenciais">Síndicos</option>
+                <option value="Administradoras de condomínios">Administradoras</option>
+                <option value="Moradores conscientes e conselho fiscal">Moradores</option>
+                <option value="Engenheiros e gestores de facilities">Facilities / engenharia</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.25rem">Tom</label>
+              <select id="igBriefingTom" class="ig-field-select ig-field-select--sm">
+                <option value="profissional">Profissional</option>
+                <option value="urgente">Urgente</option>
+                <option value="didatico">Didático</option>
+                <option value="storytelling">Storytelling</option>
+              </select>
+            </div>
+          </div>
+          <label style="font-size:.68rem;font-weight:600;color:var(--txt2);display:block;margin:.5rem 0 .25rem">CTA desejado</label>
+          <select id="igBriefingCta" class="ig-field-select ig-field-select--sm">
+            <option value="">— Padrão (salvar ou comentar) —</option>
+            <option value="Peça para salvar o post e enviar ao síndico">Salvar e enviar ao síndico</option>
+            <option value="Peça para comentar uma palavra-chave para engajamento">Comentar palavra-chave</option>
+            <option value="Peça para marcar o síndico nos comentários">Marcar o síndico</option>
+            <option value="Convide a visitar o link na bio para demonstração">Link na bio / demonstração</option>
+          </select>
+          <button class="btn btn-primary btn-sm" type="button" style="margin-top:.5rem" onclick="igGerarSugestoes()">✨ Gerar sugestões com IA</button>
+
+          <div id="igSugestoesBox" style="margin-top:.85rem;display:none">
+            <div style="font-size:.72rem;font-weight:700;color:var(--cyan);margin-bottom:.45rem">Sugestões</div>
+            <div id="igSugestoesList" style="display:flex;flex-direction:column;gap:.5rem"></div>
+          </div>
+
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin:.85rem 0 .3rem">Legenda</label>
+          <textarea id="igLegenda" rows="8" placeholder="Use linhas em branco entre parágrafos. Benefícios: um por linha com ✅"
+            style="width:100%;resize:vertical;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.55rem;color:var(--txt);font-size:.82rem;line-height:1.5;font-family:inherit"></textarea>
+          <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin:.55rem 0 .3rem">Hashtags</label>
+          <input type="text" id="igHashtags" placeholder="#aquaiot #condominio"
+            style="width:100%;background:rgba(255,255,255,.05);border:1px solid var(--rim);border-radius:7px;padding:.5rem;color:var(--txt);font-size:.82rem">
+
+          <div id="igScoreBox" style="display:none;margin-top:.65rem;padding:.55rem .7rem;border-radius:8px;border:1px solid var(--rim);background:rgba(0,180,255,.04)">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem;margin-bottom:.35rem">
+              <span style="font-size:.72rem;font-weight:700;color:var(--cyan)">Qualidade da legenda</span>
+              <span id="igScoreValor" style="font-size:.78rem;font-weight:700">—</span>
+            </div>
+            <div style="height:6px;background:rgba(255,255,255,.08);border-radius:4px;overflow:hidden">
+              <div id="igScoreBar" style="height:100%;width:0;background:var(--cyan);transition:width .25s"></div>
+            </div>
+            <ul id="igScoreDicas" style="margin:.45rem 0 0;padding-left:1.1rem;font-size:.68rem;color:var(--txt3);line-height:1.45"></ul>
+          </div>
+
+          <div class="ig-editor-actions">
+            <button class="btn btn-secondary btn-sm" type="button" onclick="igSalvarRascunho()">💾 Salvar rascunho</button>
+            <button class="btn btn-success btn-sm ig-publish-action" type="button" id="igBtnAprovar" onclick="igAprovar()">✅ Aprovar / agendar</button>
+            <button class="btn btn-danger btn-sm ig-publish-action" type="button" id="igBtnRejeitar" onclick="igRejeitar()">✕ Rejeitar</button>
+            <button class="btn btn-danger btn-sm" type="button" id="igBtnExcluir" style="display:none" onclick="igExcluirPost()">🗑 Excluir post</button>
+          </div>
+          <div style="margin-top:.65rem">
+            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Publicar em (opcional — vazio = fila imediata após aprovar)</label>
+            <div style="display:flex;gap:.5rem;align-items:center;flex-wrap:wrap">
+              <input type="datetime-local" id="igPublishAt" class="ig-publish-action ig-field-input" style="flex:1;min-width:200px">
+              <button class="btn btn-secondary btn-sm ig-publish-action" type="button" onclick="igAplicarHorarioSugerido()">🕐 Horário sugerido</button>
+            </div>
+            <div id="igHorarioMsg" style="font-size:.65rem;color:var(--txt3);margin-top:.35rem"></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.65rem">
+            <button class="btn btn-primary btn-sm ig-publish-action" type="button" id="igBtnPublicar" onclick="igPublicarAgora()">🚀 Publicar agora</button>
+            <button class="btn btn-secondary btn-sm ig-publish-action" type="button" id="igBtnRetry" style="display:none" onclick="igRetry()">↻ Tentar novamente</button>
+          </div>
+          <div id="igErroBox" style="display:none;margin-top:.65rem;padding:.55rem .75rem;background:rgba(255,80,80,.08);border:1px solid rgba(255,80,80,.25);border-radius:8px;font-size:.78rem;color:#f88"></div>
+
+          <div id="igPostMetricsBox" class="ig-post-metrics-panel" style="display:none">
+            <div class="ig-post-metrics-panel__head">
+              <span class="ig-post-metrics-panel__title">Métricas deste post</span>
+              <button class="btn btn-secondary btn-sm" type="button" onclick="igSyncInsightsPost()">↻ Atualizar</button>
+            </div>
+            <div class="ig-metrics-grid ig-metrics-grid--post" id="igPostMetricsGrid"></div>
+            <div id="igPostInsightsMeta" class="ig-post-metrics-panel__meta"></div>
+          </div>
+        </div>
+
+        <aside class="ig-editor-aside" aria-label="Mídia e pré-visualização">
+          <div class="ig-editor-media">
+            <div class="ig-editor-media__title">Mídia</div>
+            <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Formato</label>
+            <select id="igMediaType" class="ig-field-select ig-field-select--sm" onchange="igOnMediaTypeChange()" style="margin-bottom:.55rem">
+              <option value="feed">Feed — 1 imagem</option>
+              <option value="carousel">Carrossel — 2 a 10 imagens</option>
+              <option value="reels">Reels — vídeo MP4</option>
+            </select>
+            <div id="igFeedUpload">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Imagem do feed</label>
+              <input type="file" id="igImagemFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadImagem()">
+            </div>
+            <div id="igCarouselUpload" style="display:none">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Slides do carrossel</label>
+              <input type="file" id="igCarouselFile" class="ig-field-file" accept="image/jpeg,image/png,image/webp" onchange="igUploadSlide()">
+              <div id="igCarouselSlides" class="ig-carousel-slides"></div>
+              <div style="font-size:.65rem;color:var(--txt3);margin-top:.35rem">Mínimo 2 imagens · ordem = ordem de upload</div>
+            </div>
+            <div id="igReelsUpload" style="display:none">
+              <label style="font-size:.72rem;font-weight:600;color:var(--txt2);display:block;margin-bottom:.3rem">Vídeo do Reels</label>
+              <input type="file" id="igVideoFile" class="ig-field-file" accept="video/mp4,video/quicktime,.mp4,.mov" onchange="igUploadVideo()">
+              <div id="igVideoInfo" style="font-size:.65rem;color:var(--txt3);margin-top:.35rem;line-height:1.45">
+                MP4 ou MOV · 9:16 · 5–90 s · máx. 100 MB
+              </div>
+            </div>
+          </div>
+          <div class="ig-preview-wrap">
+            <div class="ig-preview-wrap__label">Pré-visualização</div>
+            <div id="igPreviewFeed" class="ig-preview-feed">
+              <div class="ig-preview-header">
+                <span class="ig-preview-avatar"></span>
+                <span class="ig-preview-user">aquaiot</span>
+              </div>
+              <div id="igPreviewImg" class="ig-preview-img">
+                <span class="ig-preview-placeholder">Sem imagem</span>
+              </div>
+              <div id="igPreviewCaption" class="ig-preview-caption">Legenda aparecerá aqui…</div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </div>
+
+    <div class="card" id="igEditorPlaceholder" style="padding:2rem;text-align:center;color:var(--txt3);font-size:.85rem">
+      Selecione um post na lista ou crie um novo.
+    </div>
+  </div>
+</div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="app-footer">
+    <div class="float-end d-none d-sm-inline">Piloto de avaliação</div>
+    <strong>AquaIOT</strong> — homolog · AdminLTE 4.0.0 · Bootstrap 5.3.3  </footer>
+</div>
+
+<!-- MODAL: criar/editar cliente (Bootstrap nativo) -->
+<div class="modal fade lte-modal" id="lteCliModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="lte-modal-icon"><i class="bi bi-person-plus-fill"></i></span>
+          <div>
+            <h5 class="modal-title mb-0" id="lteCliModalTitle">Novo cliente</h5>
+            <div class="small" style="color:var(--txt3)">Cadastro e permissões de acesso</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="lteCliId" value="0">
+        <div id="lteCliErro" class="alert alert-danger py-2 px-3" style="display:none"></div>
+
+        <div class="lte-sec"><i class="bi bi-person-vcard"></i> Identificação</div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Nome *</label>
+            <div class="input-group"><span class="input-group-text"><i class="bi bi-person"></i></span>
+              <input type="text" class="form-control" id="lteCliNome" placeholder="Nome completo"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">E-mail *</label>
+            <div class="input-group"><span class="input-group-text"><i class="bi bi-envelope"></i></span>
+              <input type="email" class="form-control" id="lteCliEmail" placeholder="email@dominio.com"></div>
+          </div>
+        </div>
+
+        <div class="lte-sec"><i class="bi bi-key"></i> Acesso &amp; contato</div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Senha</label>
+            <div class="input-group"><span class="input-group-text"><i class="bi bi-lock"></i></span>
+              <input type="password" class="form-control" id="lteCliSenha" autocomplete="new-password" placeholder="••••••••"></div>
+            <div class="form-text" id="lteCliSenhaHelp">Mínimo 8 caracteres.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Telefone</label>
+            <div class="input-group"><span class="input-group-text"><i class="bi bi-telephone"></i></span>
+              <input type="text" class="form-control" id="lteCliTelefone" placeholder="(00) 00000-0000"></div>
+          </div>
+        </div>
+
+        <div class="lte-sec"><i class="bi bi-geo-alt"></i> Endereço</div>
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label">CEP</label>
+            <div class="input-group"><span class="input-group-text"><i class="bi bi-mailbox"></i></span>
+              <input type="text" class="form-control" id="lteCliCep" placeholder="00000-000"></div>
+          </div>
+          <div class="col-md-7">
+            <label class="form-label">Logradouro</label>
+            <input type="text" class="form-control" id="lteCliLogradouro">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Número</label>
+            <input type="text" class="form-control" id="lteCliNumero">
+          </div>
+          <div class="col-md-5">
+            <label class="form-label">Complemento</label>
+            <input type="text" class="form-control" id="lteCliComplemento">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Bairro</label>
+            <input type="text" class="form-control" id="lteCliBairro">
+          </div>
+          <div class="col-md-2">
+            <label class="form-label">Cidade</label>
+            <input type="text" class="form-control" id="lteCliCidade">
+          </div>
+          <div class="col-md-1">
+            <label class="form-label">UF</label>
+            <input type="text" class="form-control text-uppercase" id="lteCliEstado" maxlength="2">
+          </div>
+        </div>
+
+        <div class="lte-sec"><i class="bi bi-shield-lock"></i> Permissões</div>
+        <div class="lte-perms">
+          <label class="lte-perm" id="lteCliAtivoWrap" for="lteCliAtivo">
+            <div class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" id="lteCliAtivo" checked>
+              <span class="form-check-label">Ativo</span>
+            </div>
+          </label>
+          <label class="lte-perm" for="lteCliAdmin">
+            <div class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" id="lteCliAdmin">
+              <span class="form-check-label">Administrador</span>
+            </div>
+          </label>
+          <label class="lte-perm" for="lteCliVendedor">
+            <div class="form-check form-switch m-0">
+              <input class="form-check-input" type="checkbox" id="lteCliVendedor">
+              <span class="form-check-label">Vendedor</span>
+            </div>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary px-4" id="lteCliSalvar"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: configurar sistema (Bootstrap nativo, multi-aba) -->
+<div class="modal fade lte-modal" id="lteSisModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="lte-modal-icon"><i class="bi bi-cpu"></i></span>
+          <div>
+            <h5 class="modal-title mb-0" id="lteSisModalTitulo">Sistema</h5>
+            <div class="small" id="lteSisModalSub" style="color:var(--txt3)">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <ul class="nav nav-tabs lte-tabs" role="tablist">
+          <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#lteSisPaneGeral" type="button"><i class="bi bi-sliders me-1"></i>Geral</button></li>
+          <li class="nav-item" id="lteSisTabHwLi" style="display:none"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#lteSisPaneHw" type="button"><i class="bi bi-rulers me-1"></i>Hardware</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#lteSisPaneAlertas" type="button"><i class="bi bi-bell me-1"></i>Alertas</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#lteSisPanePol" type="button"><i class="bi bi-sliders2 me-1"></i>Políticas &amp; Padrões</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#lteSisPaneFicha" type="button"><i class="bi bi-file-earmark-text me-1"></i>Ficha técnica</button></li>
+        </ul>
+        <div class="tab-content pt-3">
+
+          <!-- GERAL -->
+          <div class="tab-pane fade show active" id="lteSisPaneGeral">
+            <div class="lte-sec"><i class="bi bi-pencil-square"></i> Nome no Monitron
+              <i class="bi bi-question-circle lte-help" title="Renomeia o sistema na API Monitron (afeta a origem dos dados). Use 'Renomear' para confirmar."></i></div>
+            <div class="input-group mb-3">
+              <span class="input-group-text"><i class="bi bi-cpu"></i></span>
+              <input type="text" class="form-control" id="lteSisNome" placeholder="Nome do sistema na API Monitron">
+              <button class="btn btn-outline-info" id="lteSisRenomear" type="button"><i class="bi bi-check-lg me-1"></i>Renomear</button>
+            </div>
+            <div class="lte-sec"><i class="bi bi-tag"></i> Apelido (alias)
+              <i class="bi bi-question-circle lte-help" title="Nome amigável exibido no dashboard dos clientes. Não altera o nome no Monitron."></i></div>
+            <div class="input-group mb-3">
+              <span class="input-group-text"><i class="bi bi-tag"></i></span>
+              <input type="text" class="form-control" id="lteSisAlias" placeholder="Nome amigável no dashboard (não altera Monitron)">
+            </div>
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" id="lteSisAtivo">
+              <label class="form-check-label" for="lteSisAtivo">Sistema ativo (visível para clientes)
+                <i class="bi bi-question-circle lte-help" title="Quando desligado, o sistema fica oculto para os clientes no dashboard."></i></label>
+            </div>
+            <div class="text-end">
+              <button type="button" class="btn btn-primary px-4" id="lteSisSalvar"><i class="bi bi-check-lg me-1"></i>Salvar geral</button>
+            </div>
+          </div>
+
+          <!-- HARDWARE / MCX -->
+          <div class="tab-pane fade" id="lteSisPaneHw">
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <span class="badge text-bg-dark">HW: <span id="lteSisHwTipo">—</span></span>
+              <span class="badge text-bg-dark">Device: <span id="lteSisHwDevice">—</span></span>
+              <span class="badge text-bg-info">Leitura AI01: <span id="lteSisHwAi01">—</span>
+                <i class="bi bi-arrow-repeat ms-1" id="lteSisHwRefresh" style="cursor:pointer" title="Atualizar leitura"></i></span>
+            </div>
+            <div class="row g-2 mb-2">
+              <div class="col-md-6">
+                <label class="form-label">Reservatório (AI01) <i class="bi bi-question-circle lte-help" title="Indica se a entrada analógica AI01 do dispositivo mede o reservatório superior ou inferior."></i></label>
+                <select class="form-select" id="lteSisMcxReserv"><option value="superior">Superior</option><option value="inferior">Inferior</option></select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Rótulo AI01 <i class="bi bi-question-circle lte-help" title="Texto exibido no dashboard para essa leitura. Ex: 'Nível Reservatório Superior'."></i></label>
+                <input type="text" class="form-control" id="lteSisMcxLabel" placeholder="Ex: Nível Reservatório Superior">
+              </div>
+            </div>
+            <div class="lte-sec"><i class="bi bi-graph-up-arrow"></i> Calibração (2 pontos)
+              <i class="bi bi-question-circle lte-help" title="Converte o valor bruto do sensor (AI01) em altura. Informe dois pares altura↔valor conhecidos para criar a reta de calibração."></i></div>
+            <div class="row g-2 align-items-end">
+              <div class="col-6 col-md-3"><label class="form-label">Altura 1 (m) <i class="bi bi-question-circle lte-help" title="Altura real medida no ponto 1 (em metros)."></i></label><input type="number" step="any" class="form-control" id="lteSisMcxAlt1"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Valor 1 <i class="bi bi-question-circle lte-help" title="Leitura bruta do sensor (AI01) correspondente à Altura 1."></i></label><input type="number" step="any" class="form-control" id="lteSisMcxVal1"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Altura 2 (m) <i class="bi bi-question-circle lte-help" title="Altura real medida no ponto 2 (em metros)."></i></label><input type="number" step="any" class="form-control" id="lteSisMcxAlt2"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Valor 2 <i class="bi bi-question-circle lte-help" title="Leitura bruta do sensor (AI01) correspondente à Altura 2."></i></label><input type="number" step="any" class="form-control" id="lteSisMcxVal2"></div>
+            </div>
+            <div class="lte-sec mt-3"><i class="bi bi-box"></i> Reservatório
+              <i class="bi bi-question-circle lte-help" title="Geometria do reservatório, usada para converter altura em volume (m³) e calcular autonomia."></i></div>
+            <div class="row g-2 align-items-end">
+              <div class="col-md-4">
+                <label class="form-label">Altura total (m) <i class="bi bi-question-circle lte-help" title="Altura interna total do reservatório (em metros), do fundo até a borda."></i></label>
+                <input type="number" step="any" class="form-control" id="lteSisMcxAltTot">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label">Forma <i class="bi bi-question-circle lte-help" title="Formato do reservatório: retangular (lados A×B) ou cilíndrico (raio)."></i></label>
+                <div class="btn-group w-100" role="group">
+                  <input type="radio" class="btn-check" name="lteSisMcxForma" id="lteSisFormaRet" value="retangular" checked>
+                  <label class="btn btn-outline-secondary btn-sm" for="lteSisFormaRet">Retangular</label>
+                  <input type="radio" class="btn-check" name="lteSisMcxForma" id="lteSisFormaCil" value="cilindrico">
+                  <label class="btn btn-outline-secondary btn-sm" for="lteSisFormaCil">Cilíndrico</label>
+                </div>
+              </div>
+            </div>
+            <div class="row g-2 mt-1" id="lteSisDimsRet">
+              <div class="col-6"><label class="form-label">Lado A (m)</label><input type="number" step="any" class="form-control" id="lteSisMcxLadoA"></div>
+              <div class="col-6"><label class="form-label">Lado B (m)</label><input type="number" step="any" class="form-control" id="lteSisMcxLadoB"></div>
+            </div>
+            <div class="row g-2 mt-1" id="lteSisDimsCil" style="display:none">
+              <div class="col-6"><label class="form-label">Raio (m)</label><input type="number" step="any" class="form-control" id="lteSisMcxRaio"></div>
+            </div>
+            <div class="text-end mt-3">
+              <button type="button" class="btn btn-primary px-4" id="lteSisSalvarMcx"><i class="bi bi-check-lg me-1"></i>Salvar calibração</button>
+            </div>
+          </div>
+
+          <!-- ALERTAS -->
+          <div class="tab-pane fade" id="lteSisPaneAlertas">
+            <div class="lte-sec"><i class="bi bi-droplet-half"></i> Limiares de nível (%)
+              <i class="bi bi-question-circle lte-help" title="Percentuais que disparam aviso (atenção) e alerta crítico em cada reservatório. O crítico deve ser sempre menor que a atenção."></i></div>
+            <div class="row g-2 align-items-end">
+              <div class="col-6 col-md-3"><label class="form-label">Sup. atenção <i class="bi bi-question-circle lte-help" title="% do reservatório superior que dispara aviso."></i></label><input type="number" class="form-control" id="lteSisAlSupWarn"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Sup. crítico <i class="bi bi-question-circle lte-help" title="% do reservatório superior que dispara alerta crítico (menor que a atenção)."></i></label><input type="number" class="form-control" id="lteSisAlSupCrit"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Inf. atenção <i class="bi bi-question-circle lte-help" title="% do reservatório inferior que dispara aviso."></i></label><input type="number" class="form-control" id="lteSisAlInfWarn"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Inf. crítico <i class="bi bi-question-circle lte-help" title="% do reservatório inferior que dispara alerta crítico (menor que a atenção)."></i></label><input type="number" class="form-control" id="lteSisAlInfCrit"></div>
+            </div>
+            <div class="lte-sec mt-3"><i class="bi bi-exclamation-octagon"></i> Detecções
+              <i class="bi bi-question-circle lte-help" title="Liga/desliga as detecções automáticas e ajusta seus parâmetros."></i></div>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="lteSisAlVazNot"><label class="form-check-label" for="lteSisAlVazNot">Vazamento noturno <i class="bi bi-question-circle lte-help" title="Detecta consumo de água durante a madrugada (quando deveria ser ~zero)."></i></label></div>
+                <div class="input-group input-group-sm mt-1"><span class="input-group-text" title="Vazão mínima em litros/hora para considerar vazamento">L/h</span><input type="number" class="form-control" id="lteSisAlVazNotLh"></div>
+              </div>
+              <div class="col-md-6">
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="lteSisAlVazDia"><label class="form-check-label" for="lteSisAlVazDia">Vazamento diário <i class="bi bi-question-circle lte-help" title="Detecta consumo diário muito acima da média histórica."></i></label></div>
+                <div class="input-group input-group-sm mt-1"><span class="input-group-text" title="Multiplicador da média: consumo acima de média × fator dispara alerta">Fator</span><input type="number" step="any" class="form-control" id="lteSisAlVazDiaFator"></div>
+              </div>
+              <div class="col-md-6">
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="lteSisAlBomba"><label class="form-check-label" for="lteSisAlBomba">Falha de bomba <i class="bi bi-question-circle lte-help" title="Alerta quando uma bomba não liga/desliga como esperado."></i></label></div>
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="lteSisAlDados"><label class="form-check-label" for="lteSisAlDados">Dados parados <i class="bi bi-question-circle lte-help" title="Alerta quando o sistema para de enviar leituras (dados congelados)."></i></label></div>
+              </div>
+              <div class="col-md-6" id="lteSisAlWanSec">
+                <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="lteSisAlWan"><label class="form-check-label" for="lteSisAlWan">WAN offline (MikroTik) <i class="bi bi-question-circle lte-help" title="Alerta de queda de internet, disponível quando há MikroTik vinculado ao sistema."></i></label></div>
+                <div class="input-group input-group-sm mt-1"><span class="input-group-text" title="Minutos offline antes de disparar o alerta">min</span><input type="number" class="form-control" id="lteSisAlWanMin"></div>
+              </div>
+            </div>
+            <div class="lte-sec mt-3"><i class="bi bi-tools"></i> Janela de manutenção
+              <i class="bi bi-question-circle lte-help" title="Durante a janela de manutenção os alertas ficam silenciados para evitar falsos positivos."></i></div>
+            <div class="row g-2">
+              <div class="col-md-5"><div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" id="lteSisAlManut"><label class="form-check-label" for="lteSisAlManut">Em manutenção</label></div></div>
+              <div class="col-md-3"><label class="form-label">Início</label><input type="datetime-local" class="form-control form-control-sm" id="lteSisAlManutIni"></div>
+              <div class="col-md-4"><label class="form-label">Fim</label><input type="datetime-local" class="form-control form-control-sm" id="lteSisAlManutFim"></div>
+            </div>
+            <div class="lte-sec mt-3"><i class="bi bi-hourglass"></i> Capacidade &amp; autonomia
+              <i class="bi bi-question-circle lte-help" title="Usados para estimar por quanto tempo a água disponível dura, com base no consumo. Dispara alertas de autonomia baixa."></i></div>
+            <div class="row g-2 align-items-end">
+              <div class="col-6 col-md-3"><label class="form-label">Cap. sup (m³) <i class="bi bi-question-circle lte-help" title="Capacidade total do reservatório superior em metros cúbicos."></i></label><input type="number" step="any" class="form-control" id="lteSisAlCapSup"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Cap. inf (m³) <i class="bi bi-question-circle lte-help" title="Capacidade total do reservatório inferior em metros cúbicos."></i></label><input type="number" step="any" class="form-control" id="lteSisAlCapInf"></div>
+              <div class="col-6 col-md-2"><label class="form-label">Consumo/dia <i class="bi bi-question-circle lte-help" title="Consumo médio diário (m³) usado no cálculo de autonomia."></i></label><input type="number" step="any" class="form-control" id="lteSisAlConsumo"></div>
+              <div class="col-6 col-md-2"><label class="form-label">Aviso (h) <i class="bi bi-question-circle lte-help" title="Autonomia restante (horas) que dispara aviso."></i></label><input type="number" class="form-control" id="lteSisAlAutAviso"></div>
+              <div class="col-6 col-md-2"><label class="form-label">Crítico (h) <i class="bi bi-question-circle lte-help" title="Autonomia restante (horas) que dispara alerta crítico."></i></label><input type="number" class="form-control" id="lteSisAlAutCrit"></div>
+            </div>
+            <div class="text-end mt-3">
+              <button type="button" class="btn btn-primary px-4" id="lteSisSalvarAlertas"><i class="bi bi-bell me-1"></i>Salvar alertas</button>
+            </div>
+          </div>
+
+          <!-- POLÍTICAS & PADRÕES -->
+          <div class="tab-pane fade" id="lteSisPanePol">
+            <div class="lte-sec"><i class="bi bi-globe2"></i> Padrões globais
+              <i class="bi bi-question-circle lte-help" title="Valores padrão herdados por todos os sistemas que usam o modelo global. Alterar aqui afeta todos os sistemas em herança."></i></div>
+            <div class="row g-2 align-items-end">
+              <div class="col-6 col-md-3"><label class="form-label">Cooldown (min) <i class="bi bi-question-circle lte-help" title="Tempo mínimo entre dois alertas iguais, evitando spam de notificações."></i></label><input type="number" class="form-control" id="lteSisDefCd"></div>
+              <div class="col-6 col-md-2"><label class="form-label">Sup. aviso (%) <i class="bi bi-question-circle lte-help" title="Nível do reservatório superior que dispara aviso (atenção)."></i></label><input type="number" class="form-control" id="lteSisDefSupWarn"></div>
+              <div class="col-6 col-md-2"><label class="form-label">Sup. crítico (%) <i class="bi bi-question-circle lte-help" title="Nível do reservatório superior que dispara alerta crítico. Deve ser menor que o aviso."></i></label><input type="number" class="form-control" id="lteSisDefSupCrit"></div>
+              <div class="col-6 col-md-2"><label class="form-label">Inf. aviso (%) <i class="bi bi-question-circle lte-help" title="Nível do reservatório inferior que dispara aviso (atenção)."></i></label><input type="number" class="form-control" id="lteSisDefInfWarn"></div>
+              <div class="col-6 col-md-3"><label class="form-label">Inf. crítico (%) <i class="bi bi-question-circle lte-help" title="Nível do reservatório inferior que dispara alerta crítico. Deve ser menor que o aviso."></i></label><input type="number" class="form-control" id="lteSisDefInfCrit"></div>
+            </div>
+            <div class="text-end mt-2">
+              <button type="button" class="btn btn-sm btn-outline-info" id="lteSisSalvarDefaults"><i class="bi bi-globe2 me-1"></i>Salvar padrões globais</button>
+            </div>
+
+            <div class="lte-sec mt-3"><i class="bi bi-list-check"></i> Políticas por tipo de alerta
+              <i class="bi bi-question-circle lte-help" title="Configure cada tipo de alerta individualmente para este sistema. Marque 'Herda global' para usar o modelo padrão."></i></div>
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0 lte-pol">
+                <thead><tr>
+                  <th>Tipo</th>
+                  <th class="text-center" title="Liga/desliga este tipo de alerta para o sistema">Ativo</th>
+                  <th title="Tempo mínimo (min) entre alertas iguais. Vazio = usa o padrão global">Cooldown</th>
+                  <th class="text-center" title="Enviar notificação push">Push</th>
+                  <th class="text-center" title="Enviar mensagem por WhatsApp">WhatsApp</th>
+                  <th class="text-center" title="Usar a configuração do modelo global em vez de personalizar">Herda global</th>
+                </tr></thead>
+                <tbody id="lteSisPolTbody"></tbody>
+              </table>
+            </div>
+            <div class="small mt-1" style="color:var(--txt3)"><i class="bi bi-info-circle me-1"></i>Variáveis nos templates: <code>{nome}</code>, <code>{offline_min}</code>, <code>{nivel}</code> etc.</div>
+            <div class="text-end mt-2">
+              <button type="button" class="btn btn-primary px-4" id="lteSisSalvarPol"><i class="bi bi-check-lg me-1"></i>Salvar políticas deste sistema</button>
+            </div>
+          </div>
+
+          <!-- FICHA TÉCNICA -->
+          <div class="tab-pane fade" id="lteSisPaneFicha">
+            <div class="row g-2">
+              <div class="col-md-6">
+                <label class="form-label">Tipo de contrato <i class="bi bi-question-circle lte-help" title="Comodato (equipamento cedido), Locação (alugado) ou Próprio (do condomínio)."></i></label>
+                <select class="form-select" id="lteSisFichaTipo"><option value="comodato">Comodato</option><option value="locacao">Locação</option><option value="proprio">Próprio</option></select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Localização do equipamento <i class="bi bi-question-circle lte-help" title="Onde o equipamento está fisicamente instalado no condomínio."></i></label>
+                <input type="text" class="form-control" id="lteSisFichaLocal" placeholder="Ex: Casa de bombas — subsolo">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Data de instalação <i class="bi bi-question-circle lte-help" title="Data em que o equipamento foi instalado no local."></i></label>
+                <input type="date" class="form-control" id="lteSisFichaData">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label">Mensalidade (R$) <i class="bi bi-question-circle lte-help" title="Valor mensal cobrado pelo serviço/equipamento."></i></label>
+                <input type="text" class="form-control" id="lteSisFichaMensal" placeholder="0,00">
+              </div>
+            </div>
+            <div id="lteSisFichaComodato" class="mt-2">
+              <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                  <label class="form-label">Tempo (anos) <i class="bi bi-question-circle lte-help" title="Duração do contrato de comodato em anos."></i></label>
+                  <input type="number" class="form-control" id="lteSisFichaTempo" value="2">
+                </div>
+                <div class="col-md-8">
+                  <label class="form-label">Contrato (PDF) <i class="bi bi-question-circle lte-help" title="Anexe o PDF do contrato assinado. O arquivo atual fica disponível para download abaixo."></i></label>
+                  <input type="file" class="form-control" id="lteSisFichaFile" accept="application/pdf">
+                  <div class="small mt-1" id="lteSisFichaContratoAtual" style="display:none"></div>
+                </div>
+              </div>
+            </div>
+            <div class="text-end mt-3">
+              <button type="button" class="btn btn-primary px-4" id="lteSisSalvarFicha"><i class="bi bi-check-lg me-1"></i>Salvar ficha</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: condomínio (criar/editar) -->
+<div class="modal fade lte-modal" id="lteConModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="lte-modal-icon"><i class="bi bi-buildings"></i></span>
+          <h5 class="modal-title mb-0" id="lteConModalTitulo">Condomínio</h5>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-md-8"><label class="form-label">Nome <i class="bi bi-question-circle lte-help" title="Nome do condomínio (obrigatório)."></i></label><input type="text" class="form-control" id="lteConNome"></div>
+          <div class="col-md-4"><label class="form-label">Nº unidades <i class="bi bi-question-circle lte-help" title="Quantidade de unidades, usada para cálculo de custo por unidade."></i></label><input type="number" class="form-control" id="lteConUnidades"></div>
+          <div class="col-md-12"><label class="form-label">Localização <i class="bi bi-question-circle lte-help" title="Endereço ou bairro do condomínio."></i></label><input type="text" class="form-control" id="lteConLocal"></div>
+          <div class="col-md-4"><label class="form-label">Tipo <i class="bi bi-question-circle lte-help" title="Comodato (equipamento cedido, com prazo) ou Compra."></i></label><select class="form-select" id="lteConTipo"><option value="comodato">Comodato</option><option value="compra">Compra</option></select></div>
+          <div class="col-md-4" id="lteConTempoWrap"><label class="form-label">Tempo (anos) <i class="bi bi-question-circle lte-help" title="Duração do comodato em anos (define o vencimento a partir da data de instalação)."></i></label><input type="number" class="form-control" id="lteConTempo" value="2"></div>
+          <div class="col-md-4"><label class="form-label">Data de instalação <i class="bi bi-question-circle lte-help" title="Data base do contrato; usada para calcular o vencimento do comodato."></i></label><input type="date" class="form-control" id="lteConData"></div>
+          <div class="col-md-4"><label class="form-label">Mensalidade (R$) <i class="bi bi-question-circle lte-help" title="Valor mensal cobrado deste condomínio."></i></label><input type="text" class="form-control" id="lteConMensal" placeholder="0,00"></div>
+          <div class="col-md-4"><label class="form-label">Índice de reajuste <i class="bi bi-question-circle lte-help" title="Índice usado como referência para reajustes (IGP-M, IPCA, INPC) ou nenhum."></i></label><select class="form-select" id="lteConIndice"><option value="igpm">IGP-M</option><option value="ipca">IPCA</option><option value="inpc">INPC</option><option value="nenhum">Nenhum</option></select></div>
+          <div class="col-md-4"><label class="form-label">Plano <i class="bi bi-question-circle lte-help" title="Plano de funcionalidades atribuído ao condomínio."></i></label><select class="form-select" id="lteConPlano"><option value="">— Sem plano —</option></select></div>
+          <div class="col-md-12">
+            <label class="form-label">Contrato (PDF/JPG/PNG) <i class="bi bi-question-circle lte-help" title="Documento do contrato. Máx. 10 MB."></i></label>
+            <input type="file" class="form-control" id="lteConFile" accept="application/pdf,image/*">
+            <div class="small mt-1" id="lteConContratoAtual" style="display:none"></div>
+          </div>
+        </div>
+        <div class="lte-sec mt-3"><i class="bi bi-cpu"></i> Sistemas vinculados
+          <i class="bi bi-question-circle lte-help" title="Marque os sistemas Monitron que pertencem a este condomínio."></i></div>
+        <div class="lte-checklist" id="lteConSistemas" style="max-height:180px"><div class="small" style="color:var(--txt3)">Carregando…</div></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary px-4" id="lteConSalvar"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: detalhe do condomínio (responsáveis + bombas) -->
+<div class="modal fade lte-modal" id="lteConDetModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="lte-modal-icon"><i class="bi bi-people"></i></span>
+          <div>
+            <h5 class="modal-title mb-0" id="lteConDetTitulo">Condomínio</h5>
+            <div class="small" id="lteConDetSub" style="color:var(--txt3)">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <ul class="nav nav-tabs lte-tabs" role="tablist">
+          <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#lteConDetResp" type="button"><i class="bi bi-person-vcard me-1"></i>Responsáveis</button></li>
+          <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#lteConDetBombas" type="button"><i class="bi bi-fan me-1"></i>Bombas</button></li>
+        </ul>
+        <div class="tab-content pt-3">
+          <!-- RESPONSÁVEIS -->
+          <div class="tab-pane fade show active" id="lteConDetResp">
+            <div class="d-flex justify-content-end mb-2"><button class="btn btn-sm btn-outline-info" id="lteRespNovo"><i class="bi bi-plus-lg me-1"></i>Novo responsável</button></div>
+            <div id="lteRespForm" class="lte-inline-form mb-2" style="display:none">
+              <input type="hidden" id="lteRespId">
+              <div class="row g-2">
+                <div class="col-md-8"><label class="form-label">Nome</label><input type="text" class="form-control form-control-sm" id="lteRespNome"></div>
+                <div class="col-md-4"><label class="form-label">Cargo</label><select class="form-select form-select-sm" id="lteRespCargo"><option value="sindico">Síndico</option><option value="vice_sindico">Vice-síndico</option><option value="administradora">Administradora</option><option value="zelador">Zelador</option><option value="conselheiro">Conselheiro</option><option value="outro">Outro</option></select></div>
+                <div class="col-md-4"><label class="form-label">Telefone</label><input type="text" class="form-control form-control-sm" id="lteRespTel"></div>
+                <div class="col-md-5"><label class="form-label">E-mail</label><input type="email" class="form-control form-control-sm" id="lteRespEmail"></div>
+                <div class="col-md-3"><label class="form-label">CPF</label><input type="text" class="form-control form-control-sm" id="lteRespCpf"></div>
+              </div>
+              <div class="text-end mt-2">
+                <button class="btn btn-sm btn-outline-secondary" id="lteRespCancelar">Cancelar</button>
+                <button class="btn btn-sm btn-primary" id="lteRespSalvar"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+              </div>
+            </div>
+            <div id="lteRespLista"></div>
+          </div>
+          <!-- BOMBAS -->
+          <div class="tab-pane fade" id="lteConDetBombas">
+            <div class="d-flex justify-content-end mb-2"><button class="btn btn-sm btn-outline-info" id="lteBombaNovo"><i class="bi bi-plus-lg me-1"></i>Nova bomba</button></div>
+            <div id="lteBombaForm" class="lte-inline-form mb-2" style="display:none">
+              <input type="hidden" id="lteBombaId">
+              <div class="row g-2">
+                <div class="col-md-2"><label class="form-label">Posição</label><input type="number" class="form-control form-control-sm" id="lteBombaPos" value="1"></div>
+                <div class="col-md-6"><label class="form-label">Descrição</label><input type="text" class="form-control form-control-sm" id="lteBombaDesc"></div>
+                <div class="col-md-4"><label class="form-label">Sistema</label><select class="form-select form-select-sm" id="lteBombaSistema"><option value="">— Nenhum —</option></select></div>
+                <div class="col-md-4"><label class="form-label">Marca</label><input type="text" class="form-control form-control-sm" id="lteBombaMarca"></div>
+                <div class="col-md-4"><label class="form-label">Modelo</label><input type="text" class="form-control form-control-sm" id="lteBombaModelo"></div>
+                <div class="col-md-4"><label class="form-label">Nº série</label><input type="text" class="form-control form-control-sm" id="lteBombaSerie"></div>
+                <div class="col-md-3"><label class="form-label">Potência (CV)</label><input type="number" step="any" class="form-control form-control-sm" id="lteBombaPot"></div>
+                <div class="col-md-3"><label class="form-label">Corrente (A)</label><input type="number" step="any" class="form-control form-control-sm" id="lteBombaCorr"></div>
+                <div class="col-md-3"><label class="form-label">Tensão (V)</label><input type="number" class="form-control form-control-sm" id="lteBombaTensao"></div>
+                <div class="col-md-3"><label class="form-label">Ano fab.</label><input type="number" class="form-control form-control-sm" id="lteBombaAno"></div>
+                <div class="col-md-12"><label class="form-label">Foto (JPG/PNG)</label><input type="file" class="form-control form-control-sm" id="lteBombaFoto" accept="image/*"></div>
+              </div>
+              <div class="text-end mt-2">
+                <button class="btn btn-sm btn-outline-secondary" id="lteBombaCancelar">Cancelar</button>
+                <button class="btn btn-sm btn-primary" id="lteBombaSalvar"><i class="bi bi-check-lg me-1"></i>Salvar</button>
+              </div>
+            </div>
+            <div id="lteBombaLista"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: renomear condomínio / local (Bootstrap nativo) -->
+<div class="modal fade lte-modal" id="lteLocModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="lte-modal-icon"><i class="bi bi-geo-alt"></i></span>
+          <div>
+            <h5 class="modal-title mb-0">Renomear condomínio</h5>
+            <div class="small" id="lteLocModalSub" style="color:var(--txt3)">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">Novo nome <i class="bi bi-question-circle lte-help" title="Renomeia o local (condomínio) na API Monitron. Reflete em todos os sistemas vinculados."></i></label>
+        <div class="input-group">
+          <span class="input-group-text"><i class="bi bi-geo-alt"></i></span>
+          <input type="text" class="form-control" id="lteLocNome" placeholder="Nome do condomínio">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary px-4" id="lteLocSalvar"><i class="bi bi-check-lg me-1"></i>Renomear</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: detalhe do chamado (Bootstrap nativo) -->
+<div class="modal fade lte-modal" id="lteChamModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="lte-modal-icon"><i class="bi bi-ticket-detailed"></i></span>
+          <div>
+            <h5 class="modal-title mb-0" id="lteChamTitulo">Chamado</h5>
+            <div class="small" id="lteChamSub" style="color:var(--txt3)">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <div id="lteChamMeta" class="d-flex flex-wrap gap-2 mb-3"></div>
+        <div class="lte-sec"><i class="bi bi-sliders"></i> Status &amp; atribuição</div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+          <select class="form-select form-select-sm" id="lteChamStatus" style="width:auto">
+            <option value="aberto">Aberto</option>
+            <option value="em_andamento">Em andamento</option>
+            <option value="aguardando">Aguardando</option>
+            <option value="resolvido">Resolvido</option>
+            <option value="fechado">Fechado</option>
+          </select>
+          <button class="btn btn-sm btn-primary" id="lteChamSalvarStatus"><i class="bi bi-check-lg me-1"></i>Salvar status</button>
+        </div>
+        <div class="lte-sec"><i class="bi bi-chat-dots"></i> Conversa</div>
+        <div id="lteChamThread" class="lte-chat"></div>
+        <div class="mt-3">
+          <textarea class="form-control" id="lteChamResposta" rows="2" placeholder="Escreva uma resposta…"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fechar</button>
+        <button type="button" class="btn btn-primary px-4" id="lteChamResponder"><i class="bi bi-send me-1"></i>Responder</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: registrar pagamento (Bootstrap nativo) -->
+<div class="modal fade lte-modal" id="lteFinPagModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <div class="d-flex align-items-center gap-2">
+          <span class="lte-modal-icon"><i class="bi bi-cash-coin"></i></span>
+          <div>
+            <h5 class="modal-title mb-0">Registrar pagamento</h5>
+            <div class="small" id="lteFinPagSub" style="color:var(--txt3)">—</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="lteFinPagId" value="0">
+        <div id="lteFinPagErro" class="alert alert-danger py-2 px-3" style="display:none"></div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Data do pagamento *</label>
+            <div class="input-group"><span class="input-group-text"><i class="bi bi-calendar-check"></i></span>
+              <input type="date" class="form-control" id="lteFinPagData"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Valor pago</label>
+            <div class="input-group"><span class="input-group-text">R$</span>
+              <input type="number" step="0.01" class="form-control" id="lteFinPagValor" placeholder="Valor da cobrança"></div>
+            <div class="form-text">Deixe vazio para usar o valor da cobrança.</div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Forma de pagamento</label>
+            <select class="form-select" id="lteFinPagForma">
+              <option value="">—</option>
+              <option>PIX</option><option>Boleto</option><option>Transferência</option>
+              <option>Dinheiro</option><option>Cartão</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Observação</label>
+            <input type="text" class="form-control" id="lteFinPagObs" placeholder="Opcional">
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-success px-4" id="lteFinPagSalvar"><i class="bi bi-check-lg me-1"></i>Confirmar pagamento</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer"></div>
+
+<!-- Bootstrap + AdminLTE (chrome) -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/admin-lte@4.0.0/dist/js/adminlte.min.js"></script>
+
+<!-- Helpers mínimos (compatíveis com admin-instagram.js) — substituem o admin-main.js acoplado -->
+<script>
+  let _csrfToken = '';
+  async function api(action, opts = {}) {
+    const headers = { ...(opts.headers || {}) };
+    if ((opts.method || 'GET').toUpperCase() === 'POST' && _csrfToken) headers['X-CSRF-Token'] = _csrfToken;
+    const r = await fetch('api/?action=' + action, { credentials: 'include', cache: 'no-store', ...opts, headers });
+    if (!r.ok) {
+      let errMsg = r.statusText;
+      try { const j = await r.json(); if (j && j.error) errMsg = j.error; } catch (e) {}
+      console.error('API error', action, r.status, errMsg);
+      return { error: errMsg };
+    }
+    return r.json().catch(() => ({}));
+  }
+  async function post(action, body) {
+    return api(action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+  function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function toast(msg, t = '') {
+    const c = document.getElementById('toastContainer');
+    const d = document.createElement('div');
+    d.className = 'toast-item ' + (t || '');
+    d.textContent = msg;
+    c.appendChild(d);
+    setTimeout(() => d.remove(), 3500);
+  }
+  function openModal(id) { document.getElementById(id)?.classList.add('show'); }
+  function closeModal(id) { document.getElementById(id)?.classList.remove('show'); }
+  async function logout() { try { await fetch('api/?action=logout', { credentials: 'include' }); } catch (e) {} location.href = 'login.php'; }
+
+  /** Navegação entre seções do piloto. */
+  let _igCarregado = false;
+  function switchTab(name) {
+    document.querySelectorAll('[data-section]').forEach((s) => { s.style.display = 'none'; });
+    const sec = document.getElementById('sec-' + name);
+    if (sec) {
+      sec.style.display = 'block';
+    } else {
+      toast('Módulo "' + name + '" ainda não migrado neste piloto', '');
+      // volta para visão geral para não deixar tela vazia
+      document.getElementById('sec-visaogeral').style.display = 'block';
+      name = 'visaogeral';
+    }
+    document.querySelectorAll('.sidebar-menu .nav-link').forEach((a) => a.classList.remove('active'));
+    document.querySelector('.sidebar-menu .nav-link[data-tab="' + name + '"]')?.classList.add('active');
+    if (name === 'instagram' && typeof igInit === 'function') {
+      igInit();
+      _igCarregado = true;
+    }
+    if (name === 'clientes' && window.LteClientes) {
+      LteClientes.init();
+    }
+    if (name === 'financeiro' && window.LteFin) {
+      LteFin.init();
+    }
+    if (name === 'chamados' && window.LteCham) {
+      LteCham.init();
+    }
+    if (name === 'sistemas' && window.LteSis) {
+      LteSis.init();
+    }
+    if (name === 'contratos' && window.LteCon) {
+      LteCon.init();
+    }
+  }
+
+  // Bootstrap leve: pega o CSRF (sessão já validada pelo guard server-side).
+  (async () => {
+    try {
+      const me = await api('me');
+      if (me && me.csrf) _csrfToken = me.csrf;
+    } catch (e) { console.warn('me() falhou', e); }
+    // abre Instagram direto se a URL pedir
+    if ((location.hash || '').startsWith('#instagram')) switchTab('instagram');
+  })();
+</script>
+
+<!-- Chart.js (algumas métricas) + lógica real da aba Instagram -->
+<script src="assets/vendor/chart.umd.min.js?v=2"></script>
+<script src="assets/js/admin-instagram.js?v=76"></script>
+<script src="assets/js/admin-lte-clientes.js?v=76"></script>
+<script src="assets/js/admin-lte-fin.js?v=76"></script>
+<script src="assets/js/admin-lte-chamados.js?v=76"></script>
+<script src="assets/js/admin-lte-sistemas.js?v=76"></script>
+<script src="assets/js/admin-lte-contratos.js?v=76"></script>
+</body>
+</html>

@@ -60,17 +60,6 @@ try {
     $apiKey = $auth['api_key'];
     PartnerCors::applyForPartner($parceiro, (string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
 
-    // App AquaIoT (parceiro interno hidro-v3): todo sistema ativo da AquaIOT fica liberado
-    // automaticamente. INSERT IGNORE não reativa sistema revogado manualmente.
-    if (($parceiro['slug'] ?? '') === 'hidro-v3') {
-        db()->prepare("
-            INSERT IGNORE INTO aq_parceiro_sistemas (parceiro_id, sistema_codigo, alias, sandbox, ativo, concedido_em)
-            SELECT ?, cs.sistema_codigo, cs.alias, 0, 1, NOW()
-            FROM aq_condominio_sistemas cs
-            WHERE cs.ativo = 1
-        ")->execute([(int) $parceiro['id']]);
-    }
-
     // /me
     if ($path === '/me' || $path === '/') {
         if ($method !== 'GET') {
@@ -150,58 +139,6 @@ try {
         }
 
         PartnerHttp::error('METHOD_NOT_ALLOWED', 'Método/rota de webhook inválidos', 405);
-    }
-
-    // /accounts/verify — confere e-mail/senha de uma conta AquaIOT para o login do app AquaIoT
-    // (chamado pela Hidro-v3, servidor a servidor). Devolve só os sistemas que o parceiro também acessa.
-    if ($path === '/accounts/verify') {
-        if ($method !== 'POST') {
-            PartnerHttp::error('METHOD_NOT_ALLOWED', 'Use POST', 405);
-        }
-        $acao = 'accounts_verify';
-        PartnerScope::assertAction($parceiro, $acao);
-        PartnerRateLimit::check($parceiro, $apiKey);
-        $email = strtolower(trim((string) ($inputBody['email'] ?? '')));
-        $senha = (string) ($inputBody['password'] ?? '');
-        if ($email === '' || $senha === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 401, (int) round((microtime(true) - $t0) * 1000), 'INVALID_CREDENTIALS');
-            PartnerHttp::error('INVALID_CREDENTIALS', 'E-mail ou senha incorretos', 401);
-        }
-        $st = db()->prepare('SELECT id, nome, email, senha_hash, admin, ativo FROM aq_clientes WHERE email = ? LIMIT 1');
-        $st->execute([$email]);
-        $cli = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$cli || !password_verify($senha, (string) $cli['senha_hash'])) {
-            PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 401, (int) round((microtime(true) - $t0) * 1000), 'INVALID_CREDENTIALS');
-            PartnerHttp::error('INVALID_CREDENTIALS', 'E-mail ou senha incorretos', 401);
-        }
-        if (!(int) $cli['ativo']) {
-            PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 403, (int) round((microtime(true) - $t0) * 1000), 'ACCOUNT_DISABLED');
-            PartnerHttp::error('ACCOUNT_DISABLED', 'Conta desativada. Entre em contato com a AquaIOT.', 403);
-        }
-        db()->prepare('UPDATE aq_clientes SET ultimo_login = NOW() WHERE id = ?')->execute([(int) $cli['id']]);
-        if (function_exists('audit_log')) {
-            audit_log(['id' => (int) $cli['id'], 'nome' => (string) $cli['nome']], 'login_success_app', 'cliente', (string) $cli['id'], (string) $cli['nome'], ['via' => 'app AquaIoT (Hidro-v3)']);
-        }
-        PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 200, (int) round((microtime(true) - $t0) * 1000));
-        PartnerHttp::ok(['account' => partner_v1_account_payload($cli, $parceiro)]);
-    }
-
-    // /accounts/{id} — revalidação periódica (conta ativa? quais sistemas?)
-    if (preg_match('#^/accounts/(\d+)$#', $path, $am)) {
-        if ($method !== 'GET') {
-            PartnerHttp::error('METHOD_NOT_ALLOWED', 'Use GET', 405);
-        }
-        $acao = 'accounts_verify';
-        PartnerScope::assertAction($parceiro, $acao);
-        PartnerRateLimit::check($parceiro, $apiKey);
-        $st = db()->prepare('SELECT id, nome, email, admin, ativo FROM aq_clientes WHERE id = ? LIMIT 1');
-        $st->execute([(int) $am[1]]);
-        $cli = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$cli) {
-            PartnerHttp::error('NOT_FOUND', 'Conta não encontrada', 404);
-        }
-        PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, '/accounts/{id}', null, $acao, 200, (int) round((microtime(true) - $t0) * 1000));
-        PartnerHttp::ok(['account' => partner_v1_account_payload($cli, $parceiro)]);
     }
 
     // /systems
@@ -346,58 +283,6 @@ try {
         }
         PartnerHttp::error('INTERNAL', 'Erro interno', 500);
     }
-}
-
-/**
- * Conta AquaIOT para o app: dados básicos + sistemas visíveis (admin = todos os do parceiro;
- * cliente = os de aq_permissoes), sempre limitados aos sistemas liberados ao parceiro.
- *
- * @param array<string,mixed> $cli
- * @param array<string,mixed> $parceiro
- * @return array<string,mixed>
- */
-function partner_v1_account_payload(array $cli, array $parceiro): array
-{
-    $pdo = db();
-    if ((int) ($cli['admin'] ?? 0)) {
-        $st = $pdo->prepare("
-            SELECT ps.sistema_codigo AS codigo, COALESCE(ps.alias, cs.alias) AS nome, c.nome AS condominio_nome
-            FROM aq_parceiro_sistemas ps
-            LEFT JOIN aq_condominio_sistemas cs ON cs.sistema_codigo = ps.sistema_codigo
-            LEFT JOIN aq_condominios c ON c.id = cs.condominio_id
-            WHERE ps.parceiro_id = ? AND ps.ativo = 1 AND ps.revogado_em IS NULL AND (cs.ativo IS NULL OR cs.ativo = 1)
-            ORDER BY nome
-        ");
-        $st->execute([(int) $parceiro['id']]);
-    } else {
-        $st = $pdo->prepare("
-            SELECT p.sistema_codigo AS codigo, COALESCE(p.local_nome, p.sistema_nome, cs.alias) AS nome, c.nome AS condominio_nome
-            FROM aq_permissoes p
-            INNER JOIN aq_parceiro_sistemas ps ON ps.sistema_codigo = p.sistema_codigo AND ps.parceiro_id = ? AND ps.ativo = 1 AND ps.revogado_em IS NULL
-            LEFT JOIN aq_condominio_sistemas cs ON cs.sistema_codigo = p.sistema_codigo
-            LEFT JOIN aq_condominios c ON c.id = cs.condominio_id
-            WHERE p.cliente_id = ? AND (cs.ativo IS NULL OR cs.ativo = 1)
-            ORDER BY nome
-        ");
-        $st->execute([(int) $parceiro['id'], (int) $cli['id']]);
-    }
-    $sistemas = [];
-    foreach ($st->fetchAll(PDO::FETCH_ASSOC) ?: [] as $r) {
-        $sistemas[(int) $r['codigo']] = [
-            'codigo' => (int) $r['codigo'],
-            'nome' => $r['nome'] ?: ('Sistema ' . $r['codigo']),
-            'condominio_nome' => $r['condominio_nome'] ?? null,
-        ];
-    }
-
-    return [
-        'id' => (int) $cli['id'],
-        'nome' => (string) $cli['nome'],
-        'email' => (string) $cli['email'],
-        'admin' => (bool) (int) ($cli['admin'] ?? 0),
-        'ativo' => (bool) (int) ($cli['ativo'] ?? 0),
-        'sistemas' => array_values($sistemas),
-    ];
 }
 
 /**

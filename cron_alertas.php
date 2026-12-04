@@ -545,38 +545,6 @@ foreach ($sistemas as $sis) {
     }
     $cronTraceMark($codigo, 'após bloco WAN');
 
-    // ── Leitura antiga: a Monitron devolve os últimos valores mesmo com o equipamento offline há meses.
-    // Com dado velho, só avisa "sem comunicação" e NÃO avalia níveis/transbordo/vazamento (seriam falsos).
-    if ($status && empty($status['_stale_min'])) {
-        $minDesdeLeitura = aquaiot_monitron_minutos_desde($status['data_update'] ?? null);
-        $limiteOnline    = (float) ($_ENV['AQUAIOT_ONLINE_MAX_MIN'] ?? 60);
-        $limiteOnline    = $limiteOnline > 0 ? $limiteOnline : 60;
-        if ($minDesdeLeitura !== null && $minDesdeLeitura > $limiteOnline) {
-            $ultimoDado = (string) ($status['data_update'] ?? '');
-            $h = round($minDesdeLeitura / 60, 1);
-            $tempoTxt = $minDesdeLeitura >= 2880 ? ((int) floor($minDesdeLeitura / 1440)) . ' dias' : $h . 'h';
-            // Parado há mais de 1 dia: lembrete diário (não a cada 2 h).
-            $cooldownSemCom = $minDesdeLeitura >= 1440 ? 1440 : 120;
-            if ((bool) ($thresh['dados_parados_ativo'] ?? 1) && !aquaiot_thresh_em_manutencao($thresh)
-                && podisparar($pdo, $codigo, 'dados_sem_retorno', $cooldownSemCom, $polMap)) {
-                $msg  = "❌ Equipamento sem comunicação há {$tempoTxt} (último dado: {$ultimoDado}).\nVerifique energia e internet do gateway no local.\nSistema: {$nome}";
-                $vars = ['nome' => $nome, 'codigo' => (string) $codigo, 'h' => (string) $h, 'valor' => (string) round($minDesdeLeitura)];
-                $txt  = aquaiot_alertas_politica_texto_notificacao($polMap, 'dados_sem_retorno', '❌ Sem Dados', '❌ Sem Dados', $msg, $vars);
-                $res  = cron_alertas_push_sistema($polMap, 'dados_sem_retorno', $codigo, $txt['titulo_push'], $txt['corpo'], $url, true, $alertPushTag($codigo, 'dados_sem_retorno'));
-                registrarAlerta($pdo, $codigo, 'dados_sem_retorno', (float) round($minDesdeLeitura), $res['enviados']);
-                foreach ($adminIds as $aid) {
-                    cron_alertas_push_cliente($polMap, 'dados_sem_retorno', (int) $aid, $txt['titulo_cliente'], "{$nome}: " . $txt['corpo'], $url, true, null, $alertPushTag($codigo, 'dados_sem_retorno'));
-                }
-                cron_alertas_wa_sistema($polMap, 'dados_sem_retorno', $log, $pdo, $codigo, $adminIds, $txt['titulo_wa'], "{$nome}: {$txt['corpo']}");
-                $log("  [{$nome}] ALERTA dados_sem_retorno (leitura de {$ultimoDado}, {$tempoTxt}) → {$res['enviados']} notificados");
-                $totalAlertas++;
-            }
-            $log("  [{$nome}] Leitura antiga ({$ultimoDado}, {$tempoTxt}): níveis e limites não avaliados.");
-            $pushDebugLogSistema($codigo, 'sai cedo: leitura Monitron antiga (' . $ultimoDado . ')');
-            continue;
-        }
-    }
-
     // ── Alerta: API sem retorno ou dados parados por 1h ───────────────────
     $dadosParadosAtivo = (bool)($thresh['dados_parados_ativo'] ?? 1);
     if ($dadosParadosAtivo) {

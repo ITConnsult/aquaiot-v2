@@ -30,4 +30,3 @@ api/error_log.*
 .vscode/
 *.swp
 /storage/*.pdf
-.phpunit.cache/

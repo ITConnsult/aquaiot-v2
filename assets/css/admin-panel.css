@@ -1198,7 +1198,6 @@ tbody td{padding:.7rem 1.1rem;font-size:.78rem;vertical-align:middle}
 #igEditorCard.ig-is-publishing .ig-publish-action{pointer-events:none;opacity:.45}
 #blogEditorCard.ig-is-publishing .blog-ia-action,#blogEditorCard.ig-is-publishing .blog-publish-action{pointer-events:none;opacity:.45}
 
-
 /* API Parceiros — painéis opacos (fundo busy) */
 #tab-parceiros .card{
   background:rgba(10,22,38,.96);
@@ -1224,8 +1223,13 @@ tbody td{padding:.7rem 1.1rem;font-size:.78rem;vertical-align:middle}
 }
 #tab-parceiros .form-control:focus,
 #tab-parceiros select.form-control:focus,
-#tab-parceiros textarea.form-control:focus{border-color:rgba(0,180,255,.55)}
-#tab-parceiros select.form-control option{background:#0f2138;color:#e6f0ff}
+#tab-parceiros textarea.form-control:focus{
+  border-color:rgba(0,180,255,.55);
+}
+#tab-parceiros select.form-control option{
+  background:#0f2138;
+  color:#e6f0ff;
+}
 #tab-parceiros .parceiro-row{
   display:block;width:100%;text-align:left;
   padding:.55rem .65rem;
@@ -1240,7 +1244,9 @@ tbody td{padding:.7rem 1.1rem;font-size:.78rem;vertical-align:middle}
   border-color:rgba(0,180,255,.4);
   background:rgba(0,180,255,.1);
 }
-#tab-parceiros #parceiroKeyNova{background:rgba(0,40,28,.92)!important}
+#tab-parceiros #parceiroKeyNova{
+  background:rgba(0,40,28,.92)!important;
+}
 #tab-parceiros #parceiroSysLista,
 #tab-parceiros #parceiroKeyLista,
 #tab-parceiros #parceiroLogLista{

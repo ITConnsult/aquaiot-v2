@@ -160,7 +160,18 @@ require_once __DIR__ . '/lib/AuditLog.php';
 require_once __DIR__ . '/lib/RedeSchema.php';
 
 function monitron(string $method, string $path, array $body = [], string $token = '', int $retry = 1): array {
-    return aquaiot_monitron_request($method, $path, $body, $token, $retry);
+    if ($token === '' && $path !== '/autenticar') {
+        return aquaiot_monitron_call(db(), $method, $path, $body);
+    }
+    $r = aquaiot_monitron_request($method, $path, $body, $token, $retry);
+    if ($token !== '' && $path !== '/autenticar' && aquaiot_monitron_token_expired_response($r)) {
+        aquaiot_monitron_invalidate_token(db());
+        $newToken = monitron_token();
+        if ($newToken !== '' && $newToken !== $token) {
+            return aquaiot_monitron_request($method, $path, $body, $newToken, 0);
+        }
+    }
+    return $r;
 }
 
 // Registra ação administrativa na tabela de auditoria.

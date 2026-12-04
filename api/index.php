@@ -376,12 +376,18 @@ $input = array_merge($_get_params, $_POST, $jsonBody);
 // ── CSRF — valida em todos os POSTs exceto endpoints públicos ─────────────
 // esqueci_senha/redefinir_senha: endpoints públicos com segurança própria
 // (rate limit por IP + token de 256-bit para reset)
-$_csrf_public = ['login', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar', 'prop_aprovacao_get', 'prop_aprovar', 'prop_registrar_pdf', 'wa_zapi_webhook', 'ig_oauth_callback', 'parceiro_portal_login', 'parceiro_portal_logout'];
+$_csrf_public = ['login', 'login_2fa', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar', 'prop_aprovacao_get', 'prop_aprovar', 'prop_registrar_pdf', 'wa_zapi_webhook', 'ig_oauth_callback', 'parceiro_portal_login', 'parceiro_portal_logout'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($action, $_csrf_public, true)) {
     $csrf_header = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!$csrf_header || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrf_header)) {
         json_out(['error' => 'Token de segurança inválido. Recarregue a página.'], 403);
     }
+}
+
+// 2FA obrigatório para administradores (ADMIN_2FA_OBRIGATORIO): sem 2FA ativo, só o Perfil.
+require_once __DIR__ . '/../lib/TwoFactor.php';
+if (!in_array($action, TwoFactor::ACOES_SEM_2FA, true) && TwoFactor::pendenteNaSessao()) {
+    json_out(['error' => 'Ative a verificação em duas etapas no seu Perfil para usar o painel.', 'precisa_2fa' => true], 403);
 }
 
 // Painel admin limitado (ex.: só WhatsApp) — sessões antigas sem chave = acesso total

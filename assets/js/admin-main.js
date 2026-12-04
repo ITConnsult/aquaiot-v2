@@ -103,6 +103,11 @@ function switchTab(n) {
 
   document.getElementById('sbNome').textContent = me.nome;
   document.getElementById('sbAvatar').textContent = me.nome.charAt(0).toUpperCase();
+  // 2FA obrigatório e ainda não ativado: só o Perfil (admin-hidro.js), sem carregar o restante.
+  if (me.precisa_2fa) {
+    if (typeof window.aqExigir2fa === 'function') window.aqExigir2fa();
+    return;
+  }
   const urole = document.querySelector('.sb-urole');
   if (urole) {
     if (adminPainelTabs.includes('*')) urole.textContent = 'Super Admin';

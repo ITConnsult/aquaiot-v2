@@ -1,0 +1,1 @@
+{"version":2,"defects":[],"times":{"TwoFactorTest::testMatchesRfc6238Vectors":0.001,"TwoFactorTest::testBase32RoundTrip":0,"TwoFactorTest::testAcceptsOneStepDriftAndBlocksReuse":0,"TwoFactorTest::testRecoveryCodesWorkOnce":5.508,"TwoFactorTest::testSecretIsEncrypted":0.001,"TwoFactorTest::testOtpauthUri":0}}

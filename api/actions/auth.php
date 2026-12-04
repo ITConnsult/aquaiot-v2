@@ -1,39 +1,15 @@
 <?php
 
 require_once __DIR__ . '/../../lib/AdminPainelAcl.php';
+require_once __DIR__ . '/../../lib/TwoFactor.php';
 
-if ($action === 'login') {
-    $email = strtolower(trim($input['email'] ?? ''));
-    $senha = $input['senha'] ?? '';
-    if (!$email || !$senha) json_out(['error' => 'Email e senha obrigatórios'], 400);
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) json_out(['error' => 'Email inválido'], 400);
-
-    // Rate limiting: 10 tentativas por IP em 15 minutos
-    $real_ip = get_real_ip();
-    $ip_key  = 'ip_' . md5($real_ip);
-    rl_check($ip_key, 10, 900, $real_ip);
-
-    $pdo  = db();
-    $cols = 'id, nome, senha_hash, admin, vendedor, ativo';
-    if (aquaiot_admin_painel_tabs_column_exists($pdo)) {
-        $cols .= ', admin_painel_tabs';
-    }
-    $stmt = $pdo->prepare("SELECT {$cols} FROM aq_clientes WHERE email = ?");
-    $stmt->execute([$email]);
-    $user = $stmt->fetch();
-
-    if (!$user || !password_verify($senha, $user['senha_hash'])) {
-        json_out(['error' => 'Email ou senha incorretos'], 401);
-    }
-    if (!$user['ativo']) json_out(['error' => 'Conta desativada. Entre em contato com a AquaIOT.'], 403);
-
-    // Login bem-sucedido: limpa rate limit deste IP
-    rl_clear($ip_key);
-
-    // Registrar último login
+/** Completa o login (sessão, CSRF, auditoria) depois da senha — e do 2FA, se ativo. */
+function aq_login_concluir(array $user, string $email): void
+{
     db()->prepare('UPDATE aq_clientes SET ultimo_login = NOW() WHERE id = ?')->execute([$user['id']]);
 
     session_regenerate_id(true); // previne session fixation
+    unset($_SESSION['aq_2fa_id'], $_SESSION['aq_2fa_ate'], $_SESSION['aq_2fa_email']);
     $_SESSION['aq_id']       = $user['id'];
     $_SESSION['aq_nome']     = $user['nome'];
     $_SESSION['aq_admin']    = (bool)$user['admin'];
@@ -47,9 +23,167 @@ if ($action === 'login') {
     }
     // Gera novo CSRF token na sessão após login
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    $_SESSION['aq_2fa_ok']  = !empty($user['totp_ativo']);
 
     audit_log(['id' => $user['id'], 'nome' => $user['nome']], 'login_success', 'cliente', (string)$user['id'], $user['nome']);
     json_out(['ok' => true, 'nome' => $user['nome'], 'admin' => (bool)$user['admin'], 'vendedor' => (bool)$user['vendedor'], 'demo' => $_SESSION['aq_demo'], 'csrf' => $_SESSION['csrf_token']]);
+}
+
+/** Colunas lidas no login (inclui as do 2FA e das abas do painel, se existirem). */
+function aq_login_colunas(PDO $pdo): string
+{
+    $cols = 'id, nome, senha_hash, admin, vendedor, ativo';
+    if (aquaiot_admin_painel_tabs_column_exists($pdo)) {
+        $cols .= ', admin_painel_tabs';
+    }
+    TwoFactor::ensureSchema($pdo);
+
+    return $cols . ', totp_ativo';
+}
+
+if ($action === 'login') {
+    $email = strtolower(trim($input['email'] ?? ''));
+    $senha = $input['senha'] ?? '';
+    if (!$email || !$senha) json_out(['error' => 'Email e senha obrigatórios'], 400);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) json_out(['error' => 'Email inválido'], 400);
+
+    // Rate limiting: 10 tentativas por IP em 15 minutos
+    $real_ip = get_real_ip();
+    $ip_key  = 'ip_' . md5($real_ip);
+    rl_check($ip_key, 10, 900, $real_ip);
+
+    $pdo  = db();
+    $cols = aq_login_colunas($pdo);
+    $stmt = $pdo->prepare("SELECT {$cols} FROM aq_clientes WHERE email = ?");
+    $stmt->execute([$email]);
+    $user = $stmt->fetch();
+
+    if (!$user || !password_verify($senha, $user['senha_hash'])) {
+        json_out(['error' => 'Email ou senha incorretos'], 401);
+    }
+    if (!$user['ativo']) json_out(['error' => 'Conta desativada. Entre em contato com a AquaIOT.'], 403);
+
+    // Senha certa: limpa rate limit deste IP
+    rl_clear($ip_key);
+
+    // 2FA ativo: a sessão fica pendente (sem acesso) até o código do aplicativo, por até 5 min.
+    if (!empty($user['totp_ativo'])) {
+        session_regenerate_id(true);
+        foreach (array_keys($_SESSION) as $k) {
+            if ($k !== 'csrf_token') unset($_SESSION[$k]);
+        }
+        $_SESSION['aq_2fa_id']    = (int) $user['id'];
+        $_SESSION['aq_2fa_ate']   = time() + 300;
+        $_SESSION['aq_2fa_email'] = $email;
+        json_out(['ok' => false, 'need_2fa' => true]);
+    }
+
+    aq_login_concluir($user, $email);
+}
+
+// Login, passo 2: código do aplicativo autenticador (ou de recuperação).
+if ($action === 'login_2fa') {
+    $id = (int) ($_SESSION['aq_2fa_id'] ?? 0);
+    if ($id <= 0 || (int) ($_SESSION['aq_2fa_ate'] ?? 0) < time()) {
+        unset($_SESSION['aq_2fa_id'], $_SESSION['aq_2fa_ate'], $_SESSION['aq_2fa_email']);
+        json_out(['error' => 'A verificação expirou. Entre com e-mail e senha de novo.', 'reiniciar' => true], 401);
+    }
+    // 5 tentativas por conta a cada 15 min (o código tem só 6 dígitos).
+    $key = '2fa_' . $id;
+    rl_check($key, 5, 900, get_real_ip());
+
+    $pdo  = db();
+    $cols = aq_login_colunas($pdo);
+    $st   = $pdo->prepare("SELECT {$cols} FROM aq_clientes WHERE id = ?");
+    $st->execute([$id]);
+    $user = $st->fetch();
+    if (!$user || !$user['ativo']) json_out(['error' => 'Conta desativada. Entre em contato com a AquaIOT.'], 403);
+
+    $r = TwoFactor::conferirUsuario($pdo, $id, (string) ($input['codigo'] ?? ''));
+    if (!$r['ok']) {
+        audit_log(['id' => $id, 'nome' => $user['nome']], 'login_2fa_falhou', 'cliente', (string) $id, $user['nome']);
+        json_out(['error' => 'Código inválido'], 401);
+    }
+    rl_clear($key);
+    if (!empty($r['recuperacao'])) {
+        audit_log(['id' => $id, 'nome' => $user['nome']], 'login_2fa_recuperacao', 'cliente', (string) $id, $user['nome'], ['restantes' => $r['restantes'] ?? 0]);
+    }
+    aq_login_concluir($user, (string) ($_SESSION['aq_2fa_email'] ?? ''));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// 2FA no perfil: status, configurar (QR + confirmação), novos códigos de recuperação, remover
+// ═══════════════════════════════════════════════════════════════════════════
+if (in_array($action, ['2fa_status', '2fa_iniciar', '2fa_confirmar', '2fa_recuperacao', '2fa_desativar'], true)) {
+    if (empty($_SESSION['aq_id'])) json_out(['error' => 'Não autenticado'], 401);
+    $id   = (int) $_SESSION['aq_id'];
+    $nome = (string) ($_SESSION['aq_nome'] ?? '');
+    $pdo  = db();
+    TwoFactor::ensureSchema($pdo);
+    $st = $pdo->prepare('SELECT email, totp_ativo, totp_recuperacao FROM aq_clientes WHERE id = ?');
+    $st->execute([$id]);
+    $u = $st->fetch();
+    if (!$u) json_out(['error' => 'Conta não encontrada'], 404);
+    $ativo = (bool) $u['totp_ativo'];
+
+    if ($action === '2fa_status') {
+        session_write_close();
+        json_out(['ok' => true, 'ativo' => $ativo, 'recuperacao_restantes' => TwoFactor::restantes($u['totp_recuperacao'])]);
+    }
+    require_not_demo();
+
+    if ($action === '2fa_iniciar') {
+        if ($ativo) json_out(['error' => 'O 2FA já está ativo'], 409);
+        $segredo = TwoFactor::novoSegredo();
+        $_SESSION['aq_2fa_setup'] = ['segredo' => $segredo, 'ate' => time() + 900];
+        session_write_close();
+        json_out(['ok' => true, 'segredo' => $segredo, 'uri' => TwoFactor::uri($segredo, (string) $u['email'])]);
+    }
+
+    // Os demais pedem um código válido (limite de tentativas por conta).
+    $key = '2fa_perfil_' . $id;
+    rl_check($key, 5, 900, get_real_ip());
+    $codigo = (string) ($input['codigo'] ?? '');
+
+    if ($action === '2fa_confirmar') {
+        $setup = $_SESSION['aq_2fa_setup'] ?? null;
+        if (!is_array($setup) || (int) ($setup['ate'] ?? 0) < time()) {
+            json_out(['error' => 'A configuração expirou. Comece de novo.'], 410);
+        }
+        $passo = TwoFactor::verificar((string) $setup['segredo'], $codigo);
+        if ($passo === null) json_out(['error' => 'Código inválido. Confira o horário do celular e tente de novo.'], 401);
+        [$codigos, $hashes] = TwoFactor::novosCodigosRecuperacao();
+        $pdo->prepare('UPDATE aq_clientes SET totp_segredo = ?, totp_ativo = 1, totp_recuperacao = ?, totp_ultimo_passo = ?, totp_ativado_em = NOW() WHERE id = ?')
+            ->execute([TwoFactor::cifrar((string) $setup['segredo']), $hashes, $passo, $id]);
+        unset($_SESSION['aq_2fa_setup']);
+        $_SESSION['aq_2fa_ok'] = true;
+        session_write_close();
+        rl_clear($key);
+        audit_log(['id' => $id, 'nome' => $nome], '2fa_ativado', 'cliente', (string) $id, $nome);
+        json_out(['ok' => true, 'codigos_recuperacao' => $codigos]);
+    }
+
+    session_write_close();
+    if (!$ativo) json_out(['error' => 'O 2FA não está ativo'], 409);
+    $r = TwoFactor::conferirUsuario($pdo, $id, $codigo);
+    if (!$r['ok']) json_out(['error' => 'Código inválido'], 401);
+    rl_clear($key);
+
+    if ($action === '2fa_recuperacao') {
+        [$codigos, $hashes] = TwoFactor::novosCodigosRecuperacao();
+        $pdo->prepare('UPDATE aq_clientes SET totp_recuperacao = ? WHERE id = ?')->execute([$hashes, $id]);
+        audit_log(['id' => $id, 'nome' => $nome], '2fa_novos_codigos', 'cliente', (string) $id, $nome);
+        json_out(['ok' => true, 'codigos_recuperacao' => $codigos]);
+    }
+
+    // 2fa_desativar
+    $pdo->prepare('UPDATE aq_clientes SET totp_segredo = NULL, totp_ativo = 0, totp_recuperacao = NULL, totp_ultimo_passo = NULL, totp_ativado_em = NULL WHERE id = ?')
+        ->execute([$id]);
+    @session_start();
+    $_SESSION['aq_2fa_ok'] = false; // com 2FA obrigatório, o admin volta a ficar só com o Perfil
+    session_write_close();
+    audit_log(['id' => $id, 'nome' => $nome], '2fa_desativado', 'cliente', (string) $id, $nome);
+    json_out(['ok' => true, 'precisa_2fa' => TwoFactor::obrigatorioParaAdmins() && !empty($_SESSION['aq_admin'])]);
 }
 
 if ($action === 'logout') {
@@ -86,6 +220,7 @@ if ($action === 'me') {
         'id'         => $_SESSION['aq_id'],
         'csrf'       => $_SESSION['csrf_token'],
         'admin_tabs' => $adminTabsOut,
+        'precisa_2fa' => TwoFactor::pendenteNaSessao(),
     ]);
 }
 
@@ -147,6 +282,52 @@ if ($action === 'cliente_whatsapp_save') {
 // ═══════════════════════════════════════════════════════════════════════════
 // PORTAL DO CLIENTE — Sistemas permitidos + dados Monitron
 // ═══════════════════════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MEU PERFIL — nome e e-mail do próprio usuário (menu do avatar no admin)
+// ═══════════════════════════════════════════════════════════════════════════
+if ($action === 'meu_perfil_get') {
+    if (empty($_SESSION['aq_id'])) json_out(['error' => 'Não autenticado'], 401);
+    $id = (int) $_SESSION['aq_id'];
+    session_write_close();
+    $st = db()->prepare('SELECT nome, email FROM aq_clientes WHERE id = ? AND ativo = 1');
+    $st->execute([$id]);
+    $row = $st->fetch();
+    if (!$row) json_out(['error' => 'Conta não encontrada'], 404);
+    json_out(['ok' => true, 'nome' => $row['nome'], 'email' => $row['email']]);
+}
+
+if ($action === 'meu_perfil_salvar') {
+    if (empty($_SESSION['aq_id'])) json_out(['error' => 'Não autenticado'], 401);
+    require_not_demo();
+    $id    = (int) $_SESSION['aq_id'];
+    $nome  = trim(preg_replace('/\s+/u', ' ', strip_tags((string) ($input['nome'] ?? ''))) ?? '');
+    if ($nome === '' || mb_strlen($nome) > 120) json_out(['error' => 'Informe o nome (até 120 caracteres)'], 400);
+
+    $pdo = db();
+    $st  = $pdo->prepare('SELECT email, senha_hash FROM aq_clientes WHERE id = ? AND ativo = 1');
+    $st->execute([$id]);
+    $row = $st->fetch();
+    if (!$row) json_out(['error' => 'Conta não encontrada'], 404);
+    // E-mail é opcional (a página de perfil do admin, como a do Hidro, só altera o nome).
+    $email = array_key_exists('email', $input) ? strtolower(trim((string) $input['email'])) : strtolower((string) $row['email']);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 180) json_out(['error' => 'E-mail inválido'], 400);
+    if ($email !== strtolower((string) $row['email'])) {
+        // Trocar o e-mail (que é o login) pede a senha atual.
+        if (!password_verify((string) ($input['senha_atual'] ?? ''), $row['senha_hash'])) {
+            json_out(['error' => 'Para trocar o e-mail, informe sua senha atual'], 401);
+        }
+        $dup = $pdo->prepare('SELECT id FROM aq_clientes WHERE email = ? AND id <> ? LIMIT 1');
+        $dup->execute([$email, $id]);
+        if ($dup->fetchColumn()) json_out(['error' => 'Este e-mail já está em uso'], 409);
+    }
+    $pdo->prepare('UPDATE aq_clientes SET nome = ?, email = ? WHERE id = ?')->execute([$nome, $email, $id]);
+    $_SESSION['aq_nome'] = $nome;
+    session_write_close();
+    audit_log(['id' => $id, 'nome' => $nome], 'meu_perfil_salvar', 'cliente', (string) $id, $nome,
+        $email !== strtolower((string) $row['email']) ? ['email_alterado' => true] : []);
+    json_out(['ok' => true, 'nome' => $nome, 'email' => $email]);
+}
 
 if ($action === 'cliente_trocar_senha') {
     $user  = session_cliente();

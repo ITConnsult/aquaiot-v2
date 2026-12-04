@@ -1,0 +1,707 @@
+/**
+ * AquaIOT — tema do admin no estilo do Hidro (Filament): claro e escuro.
+ * Só vale com <html data-ui="hidro">; o tema vem de data-theme="light|dark".
+ * Carregar DEPOIS de aquaiot-base.css e admin-panel.css.
+ * Paleta: cinzas e azul "Sky" do Tailwind (mesmas cores do Hidro).
+ */
+
+/* ── Tokens ─────────────────────────────────────────────────────────────── */
+html[data-ui="hidro"][data-theme="light"] {
+  color-scheme: light;
+  --bg: #f9fafb;
+  --bg2: #ffffff;
+  --bg3: #ffffff;
+  --sidebar: #ffffff;
+  --card: #ffffff;
+  --card2: #ffffff;
+  --card-solid: #ffffff;
+  --card2-solid: #f9fafb;
+  --rim: #e5e7eb;
+  --rim2: rgba(3, 7, 18, 0.08);
+  --cyan: #0284c7;
+  --cyan2: #0369a1;
+  --green: #16a34a;
+  --amber: #d97706;
+  --red: #dc2626;
+  --purple: #7c3aed;
+  --txt: #030712;
+  --txt2: #6b7280;
+  --txt3: #9ca3af;
+  --h-hover: #f3f4f6;
+  --h-active: #f3f4f6;
+  --h-ring: rgba(3, 7, 18, 0.06);
+  --h-shadow: 0 1px 2px rgba(3, 7, 18, 0.05);
+  --h-head: #f9fafb;
+  --h-input-ring: rgba(3, 7, 18, 0.1);
+  --h-primary: #0284c7;
+  --h-primary-hover: #0369a1;
+  --h-soft: 0.1;
+}
+
+html[data-ui="hidro"][data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #030712;
+  --bg2: #111827;
+  --bg3: rgba(255, 255, 255, 0.05);
+  --sidebar: #111827;
+  --card: #111827;
+  --card2: #111827;
+  --card-solid: #111827;
+  --card2-solid: #1f2937;
+  --rim: rgba(255, 255, 255, 0.1);
+  --rim2: rgba(255, 255, 255, 0.1);
+  --cyan: #38bdf8;
+  --cyan2: #0ea5e9;
+  --green: #4ade80;
+  --amber: #fbbf24;
+  --red: #f87171;
+  --purple: #a78bfa;
+  --txt: #ffffff;
+  --txt2: #9ca3af;
+  --txt3: #6b7280;
+  --h-hover: rgba(255, 255, 255, 0.05);
+  --h-active: rgba(255, 255, 255, 0.05);
+  --h-ring: rgba(255, 255, 255, 0.1);
+  --h-shadow: none;
+  --h-head: rgba(255, 255, 255, 0.03);
+  --h-input-ring: rgba(255, 255, 255, 0.2);
+  --h-primary: #0ea5e9;
+  --h-primary-hover: #38bdf8;
+  --h-soft: 0.15;
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────── */
+html[data-ui="hidro"] {
+  background: var(--bg) !important;
+}
+html[data-ui="hidro"] body {
+  background: var(--bg);
+  color: var(--txt);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-ui="hidro"] ::selection { background: rgba(14, 165, 233, 0.25); }
+
+/* Vidro/blur do tema antigo: superfícies sólidas */
+html[data-ui="hidro"] .kpi-card,
+html[data-ui="hidro"] .panel,
+html[data-ui="hidro"] .card,
+html[data-ui="hidro"] .config-card {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ── Menu lateral (como o Filament) ─────────────────────────────────────── */
+html[data-ui="hidro"] .sidebar {
+  width: 260px;
+  background: var(--sidebar);
+  border-right: 1px solid var(--rim);
+}
+html[data-ui="hidro"] .sb-logo {
+  border-bottom: none;
+  padding: 1.1rem 1.25rem;
+  min-height: 64px;
+}
+html[data-ui="hidro"] .sb-logo-text { color: var(--txt); font-size: 1rem; }
+html[data-ui="hidro"] .sb-logo-text span { color: var(--cyan); }
+html[data-ui="hidro"] .sb-toggle { border-color: var(--rim); color: var(--txt2); }
+html[data-ui="hidro"] .sb-nav { padding: 0 .75rem .75rem; }
+html[data-ui="hidro"] .sb-section {
+  padding: 1.1rem .5rem .4rem;
+  font-size: .8125rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--txt2);
+}
+html[data-ui="hidro"] .sb-item {
+  padding: .5rem .5rem;
+  gap: .75rem;
+  border-radius: .5rem;
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--txt);
+  margin-bottom: 1px;
+}
+html[data-ui="hidro"][data-theme="light"] .sb-item { color: #374151; }
+html[data-ui="hidro"][data-theme="dark"] .sb-item { color: #e5e7eb; }
+html[data-ui="hidro"] .sb-icon { width: 20px; height: 20px; opacity: 1; color: var(--txt3); }
+html[data-ui="hidro"] .sb-item:hover { background: var(--h-hover); color: var(--txt); }
+html[data-ui="hidro"] .sb-item:hover .sb-icon { filter: none; color: var(--txt2); }
+html[data-ui="hidro"] .sb-item.active,
+html[data-ui="hidro"] .sidebar.collapsed .sb-item.active {
+  background: var(--h-active);
+  color: var(--h-primary);
+  border-left: none;
+  margin-left: 0;
+  padding-left: .5rem;
+}
+html[data-ui="hidro"] .sb-item.active .sb-icon { filter: none; color: var(--h-primary); }
+html[data-ui="hidro"] .sb-badge {
+  background: rgba(14, 165, 233, var(--h-soft));
+  color: var(--h-primary);
+  font-size: .75rem;
+  font-weight: 600;
+  padding: .05rem .5rem;
+  border-radius: .375rem;
+  box-shadow: inset 0 0 0 1px rgba(14, 165, 233, .2);
+}
+html[data-ui="hidro"] .sb-badge.red {
+  background: rgba(220, 38, 38, var(--h-soft));
+  color: var(--red);
+  box-shadow: inset 0 0 0 1px rgba(220, 38, 38, .2);
+}
+html[data-ui="hidro"] .sb-bottom { border-top: 1px solid var(--rim); padding: .75rem; }
+html[data-ui="hidro"] .sb-user { background: transparent; }
+html[data-ui="hidro"] .sb-avatar { background: var(--h-primary); color: #fff; border-radius: 9999px; }
+html[data-ui="hidro"] .sb-uname { color: var(--txt); font-size: .875rem; }
+html[data-ui="hidro"] .sb-urole { color: var(--txt2); font-weight: 500; font-size: .75rem; }
+html[data-ui="hidro"] .sb-logout-btn { border-color: var(--rim); color: var(--txt2); }
+html[data-ui="hidro"] .sidebar.collapsed { width: 68px; }
+html[data-ui="hidro"] .sidebar.collapsed .sb-item::after {
+  background: var(--card-solid);
+  color: var(--txt);
+  border-color: var(--rim);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .12);
+}
+html[data-ui="hidro"] .sidebar.collapsed .sb-user { background: transparent; }
+html[data-ui="hidro"] .sidebar.collapsed .sb-avatar { box-shadow: none; }
+
+/* ── Barra do topo ──────────────────────────────────────────────────────── */
+html[data-ui="hidro"] .topbar {
+  height: 64px;
+  background: var(--bg2);
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--rim);
+  box-shadow: var(--h-shadow);
+  padding: 0 2rem;
+}
+html[data-ui="hidro"] .tb-breadcrumb { font-size: .875rem; color: var(--txt2); }
+html[data-ui="hidro"] .tb-current { color: var(--txt); font-weight: 500; }
+html[data-ui="hidro"] .tb-search {
+  background: var(--bg3);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--h-input-ring);
+  border-radius: .5rem;
+  padding: .45rem .75rem;
+  min-width: 260px;
+}
+html[data-ui="hidro"] .tb-search input { font-size: .875rem; color: var(--txt); }
+html[data-ui="hidro"] .tb-search svg { color: var(--txt3); }
+html[data-ui="hidro"] .tb-alert-btn,
+html[data-ui="hidro"] .h-theme-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: .5rem;
+  border: none;
+  background: transparent;
+  color: var(--txt3);
+}
+html[data-ui="hidro"] .tb-alert-btn:hover,
+html[data-ui="hidro"] .h-theme-btn:hover { background: var(--h-hover); color: var(--txt2); }
+html[data-ui="hidro"] .tb-alert-dot { border-color: var(--bg2); }
+html[data-ui="hidro"] .h-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+html[data-ui="hidro"][data-theme="light"] .h-theme-btn .h-sun { display: none; }
+html[data-ui="hidro"][data-theme="dark"] .h-theme-btn .h-moon { display: none; }
+
+/* ── Conteúdo ───────────────────────────────────────────────────────────── */
+html[data-ui="hidro"] .content { padding: 2rem; max-width: 1600px; width: 100%; }
+html[data-ui="hidro"] .page-header { margin-bottom: 1.75rem; align-items: center; }
+html[data-ui="hidro"] .page-title {
+  font-size: 1.875rem;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  color: var(--txt);
+}
+html[data-ui="hidro"] .page-sub { font-size: .875rem; color: var(--txt2); margin-top: .35rem; }
+
+/* Cards de número (como os "stats" do Filament) */
+html[data-ui="hidro"] .kpi-card {
+  background: var(--card);
+  border: none;
+  box-shadow: var(--h-shadow), 0 0 0 1px var(--h-ring);
+  border-radius: .75rem;
+  padding: 1.5rem;
+}
+html[data-ui="hidro"] .kpi-card:hover { transform: none; border-color: transparent; }
+html[data-ui="hidro"] .kpi-card::before { display: none; }
+html[data-ui="hidro"] .kpi-label {
+  font-size: .875rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--txt2);
+  margin-bottom: .5rem;
+}
+html[data-ui="hidro"] .kpi-val {
+  font-size: 1.875rem;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  color: var(--txt);
+}
+html[data-ui="hidro"] .kpi-val.blue,
+html[data-ui="hidro"] .kpi-val.purple { color: var(--txt); }
+html[data-ui="hidro"] .kpi-val.sm { font-size: 1.25rem; }
+html[data-ui="hidro"] .kpi-delta { font-size: .875rem; color: var(--txt2); margin-top: .5rem; }
+html[data-ui="hidro"] .kpi-sub { font-size: .75rem; color: var(--txt3); }
+html[data-ui="hidro"] .kpi-strip { gap: 1.5rem; margin-bottom: 2rem; }
+
+/* Painéis / seções */
+html[data-ui="hidro"] .panel,
+html[data-ui="hidro"] .card,
+html[data-ui="hidro"] .config-card {
+  background: var(--card);
+  border: none;
+  box-shadow: var(--h-shadow), 0 0 0 1px var(--h-ring);
+  border-radius: .75rem;
+}
+html[data-ui="hidro"] .panel { margin-bottom: 1.5rem; }
+html[data-ui="hidro"] .panel-hdr { padding: 1rem 1.5rem; border-bottom: 1px solid var(--rim); }
+html[data-ui="hidro"] .panel-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--txt);
+}
+html[data-ui="hidro"] .panel-badge,
+html[data-ui="hidro"] .sc-admin {
+  background: rgba(14, 165, 233, var(--h-soft));
+  color: var(--h-primary);
+  border: none;
+  box-shadow: inset 0 0 0 1px rgba(14, 165, 233, .25);
+  border-radius: .375rem;
+  font-size: .75rem;
+  font-weight: 500;
+}
+html[data-ui="hidro"] .config-card h3 { font-size: 1rem; font-weight: 600; }
+html[data-ui="hidro"] .config-row { border-bottom-color: var(--rim); font-size: .875rem; }
+
+/* Abas e filtros (estilo "tabs" do Filament) */
+html[data-ui="hidro"] .filter-bar { background: transparent; border-bottom-color: var(--rim); padding: .75rem 1.5rem; }
+html[data-ui="hidro"] .filter-tab,
+html[data-ui="hidro"] .sub-tab,
+html[data-ui="hidro"] .fin-sub,
+html[data-ui="hidro"] .cfg-tab-btn {
+  font-size: .875rem;
+  font-weight: 500;
+  color: var(--txt2);
+  border: none;
+  border-radius: .5rem;
+  padding: .45rem .75rem;
+  background: transparent;
+}
+html[data-ui="hidro"] .filter-tab:hover:not(.active),
+html[data-ui="hidro"] .sub-tab:hover:not(.active),
+html[data-ui="hidro"] .fin-sub:hover:not(.active),
+html[data-ui="hidro"] .cfg-tab-btn:hover:not(.active) { background: var(--h-hover); color: var(--txt); border: none; }
+html[data-ui="hidro"] .filter-tab.active,
+html[data-ui="hidro"] .sub-tab.active,
+html[data-ui="hidro"] .fin-sub.active,
+html[data-ui="hidro"] .cfg-tab-btn.active {
+  background: var(--h-active);
+  color: var(--h-primary);
+  border: none;
+}
+html[data-ui="hidro"] .sc-tab { font-size: .875rem; font-weight: 500; }
+html[data-ui="hidro"] .sc-tab.active { color: var(--h-primary); border-bottom-color: var(--h-primary); }
+
+/* Tabelas */
+html[data-ui="hidro"] thead th {
+  padding: .75rem 1.5rem;
+  font-size: .875rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--txt);
+  background: var(--h-head);
+  border-bottom: 1px solid var(--rim);
+}
+html[data-ui="hidro"] tbody tr { border-bottom: 1px solid var(--rim); }
+html[data-ui="hidro"] tbody tr:hover { background: var(--h-head); }
+html[data-ui="hidro"] tbody td { padding: .875rem 1.5rem; font-size: .875rem; color: var(--txt); }
+html[data-ui="hidro"] .user-av { border-radius: 9999px; color: #fff; }
+html[data-ui="hidro"] .user-name { font-size: .875rem; font-weight: 500; }
+html[data-ui="hidro"] .user-email { font-size: .8125rem; color: var(--txt2); }
+html[data-ui="hidro"] .pagination { border-top-color: var(--rim); padding: .75rem 1.5rem; }
+html[data-ui="hidro"] .pagination-info { font-size: .875rem; }
+
+/* Etiquetas de status (badges suaves) */
+html[data-ui="hidro"] .status-chip {
+  font-size: .75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  border-radius: .375rem;
+  padding: .15rem .5rem;
+  border: none;
+}
+html[data-ui="hidro"] .sc-active { background: rgba(22, 163, 74, var(--h-soft)); color: var(--green); box-shadow: inset 0 0 0 1px rgba(22, 163, 74, .25); }
+html[data-ui="hidro"] .sc-inactive { background: rgba(220, 38, 38, var(--h-soft)); color: var(--red); box-shadow: inset 0 0 0 1px rgba(220, 38, 38, .25); }
+
+/* Botões */
+html[data-ui="hidro"] .btn,
+html[data-ui="hidro"] .tb-btn {
+  font-size: .875rem;
+  font-weight: 600;
+  border-radius: .5rem;
+  padding: .5rem .875rem;
+}
+html[data-ui="hidro"] .btn-sm { padding: .375rem .625rem; font-size: .8125rem; }
+html[data-ui="hidro"] .btn-primary,
+html[data-ui="hidro"] .tb-btn {
+  background: var(--h-primary);
+  color: #fff;
+  box-shadow: var(--h-shadow);
+}
+html[data-ui="hidro"] .btn-primary:hover,
+html[data-ui="hidro"] .tb-btn:hover { background: var(--h-primary-hover); opacity: 1; }
+html[data-ui="hidro"] .btn-outline,
+html[data-ui="hidro"] .btn-secondary {
+  background: var(--card);
+  border: none;
+  color: var(--txt);
+  box-shadow: var(--h-shadow), inset 0 0 0 1px var(--h-input-ring);
+}
+html[data-ui="hidro"] .btn-outline:hover,
+html[data-ui="hidro"] .btn-secondary:hover { background: var(--h-hover); color: var(--txt); border: none; }
+html[data-ui="hidro"] .btn-danger { background: var(--red); color: #fff; border: none; }
+html[data-ui="hidro"] .btn-danger:hover { filter: brightness(.92); background: var(--red); }
+html[data-ui="hidro"] .btn-success { background: var(--green); color: #fff; border: none; }
+html[data-ui="hidro"][data-theme="dark"] .btn-success,
+html[data-ui="hidro"][data-theme="dark"] .btn-danger { color: #030712; }
+html[data-ui="hidro"] .action-btn { border-color: var(--rim); color: var(--txt3); border-radius: .5rem; width: 30px; height: 30px; }
+html[data-ui="hidro"] .action-btn:hover { background: var(--h-hover); color: var(--h-primary); border-color: var(--rim); }
+
+/* Campos de formulário */
+html[data-ui="hidro"] .form-group label {
+  font-size: .875rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--txt);
+}
+html[data-ui="hidro"] .form-group input,
+html[data-ui="hidro"] .form-group select,
+html[data-ui="hidro"] .form-group textarea,
+html[data-ui="hidro"] .form-control,
+html[data-ui="hidro"] .sys-select-bar select,
+html[data-ui="hidro"] .content input[type="text"],
+html[data-ui="hidro"] .content input[type="email"],
+html[data-ui="hidro"] .content input[type="number"],
+html[data-ui="hidro"] .content input[type="date"],
+html[data-ui="hidro"] .content input[type="month"],
+html[data-ui="hidro"] .content input[type="search"],
+html[data-ui="hidro"] .content select,
+html[data-ui="hidro"] .content textarea,
+html[data-ui="hidro"] .modal input[type="text"],
+html[data-ui="hidro"] .modal input[type="email"],
+html[data-ui="hidro"] .modal input[type="number"],
+html[data-ui="hidro"] .modal input[type="password"],
+html[data-ui="hidro"] .modal select,
+html[data-ui="hidro"] .modal textarea {
+  background-color: var(--bg3) !important;
+  border: none !important;
+  box-shadow: var(--h-shadow), inset 0 0 0 1px var(--h-input-ring) !important;
+  border-radius: .5rem !important;
+  color: var(--txt) !important;
+  font-size: .875rem;
+}
+html[data-ui="hidro"] .content input:focus,
+html[data-ui="hidro"] .content select:focus,
+html[data-ui="hidro"] .content textarea:focus,
+html[data-ui="hidro"] .modal input:focus,
+html[data-ui="hidro"] .modal select:focus,
+html[data-ui="hidro"] .modal textarea:focus {
+  box-shadow: inset 0 0 0 2px var(--h-primary) !important;
+  outline: none;
+}
+html[data-ui="hidro"] select option,
+html[data-ui="hidro"] .wa-filters select option,
+html[data-ui="hidro"] .wa-head-actions select option,
+html[data-ui="hidro"] .wa-quick-select option { background-color: var(--card-solid); color: var(--txt); }
+html[data-ui="hidro"] .form-section-title { color: var(--h-primary); opacity: 1; font-weight: 600; text-transform: none; letter-spacing: 0; font-size: .875rem; }
+
+/* Estados vazios */
+html[data-ui="hidro"] .empty,
+html[data-ui="hidro"] .empty-state { color: var(--txt2); }
+html[data-ui="hidro"] .empty-text { color: var(--txt); font-weight: 600; font-size: 1rem; }
+
+/* Modais */
+html[data-ui="hidro"] .modal-bg { background: rgba(3, 7, 18, .5); backdrop-filter: none; }
+html[data-ui="hidro"] .modal {
+  background: var(--card-solid) !important;
+  border: none !important;
+  border-radius: .75rem !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, .1), 0 0 0 1px var(--h-ring) !important;
+  color: var(--txt);
+}
+html[data-ui="hidro"] .modal-header { border-bottom-color: var(--rim); }
+
+/* Avisos (toast) */
+html[data-ui="hidro"] .toast-item {
+  background: var(--card-solid) !important;
+  color: var(--txt) !important;
+  border: none !important;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, .1), 0 0 0 1px var(--h-ring) !important;
+  border-radius: .75rem !important;
+}
+
+/* Blocos com fundo escuro fixo do tema antigo */
+html[data-ui="hidro"][data-theme="light"] .wa-rules-details { background: var(--card); }
+html[data-ui="hidro"][data-theme="light"] .filter-bar,
+html[data-ui="hidro"][data-theme="light"] thead th { background: var(--h-head); }
+
+/* Rolagem discreta */
+html[data-ui="hidro"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-ui="hidro"] ::-webkit-scrollbar-thumb { background: var(--rim); border-radius: 9999px; border: 2px solid var(--bg); }
+html[data-ui="hidro"] ::-webkit-scrollbar-track { background: transparent; }
+
+/* ── Abas com fundos escuros fixos no tema antigo ───────────────────────── */
+html[data-ui="hidro"] #tab-instagram .card,
+html[data-ui="hidro"] #tab-parceiros .card {
+  background: var(--card);
+  border: none;
+  box-shadow: var(--h-shadow), 0 0 0 1px var(--h-ring);
+  border-radius: .75rem;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+html[data-ui="hidro"] #tab-parceiros .form-control,
+html[data-ui="hidro"] #tab-parceiros select.form-control,
+html[data-ui="hidro"] #tab-parceiros textarea.form-control { color-scheme: inherit; }
+html[data-ui="hidro"] #tab-parceiros select.form-control option { background: var(--card-solid); color: var(--txt); }
+html[data-ui="hidro"] #tab-parceiros .parceiro-row {
+  background: var(--card);
+  border: none;
+  box-shadow: inset 0 0 0 1px var(--h-ring);
+}
+html[data-ui="hidro"] #tab-parceiros .parceiro-row:hover,
+html[data-ui="hidro"] #tab-parceiros .parceiro-row.is-active {
+  background: var(--h-active);
+  box-shadow: inset 0 0 0 1px var(--h-primary);
+}
+html[data-ui="hidro"] #tab-parceiros #parceiroSysLista,
+html[data-ui="hidro"] #tab-parceiros #parceiroKeyLista,
+html[data-ui="hidro"] #tab-parceiros #parceiroLogLista {
+  background: var(--h-head);
+  border: 1px solid var(--rim);
+}
+html[data-ui="hidro"][data-theme="light"] #tab-parceiros #parceiroKeyNova,
+html[data-ui="hidro"][data-theme="light"] #parceiroWhNova { background: #f0fdf4 !important; }
+html[data-ui="hidro"] .sys-item { background: var(--h-head); border-color: var(--rim); }
+html[data-ui="hidro"] .ig-publishing-overlay { background: color-mix(in srgb, var(--card-solid) 88%, transparent); }
+/* Etiquetas do WhatsApp: texto escuro no tema claro */
+html[data-ui="hidro"][data-theme="light"] .wa-pill { border-color: var(--rim); color: #4b5563; }
+html[data-ui="hidro"][data-theme="light"] .wa-pill.nova { color: #0369a1; }
+html[data-ui="hidro"][data-theme="light"] .wa-pill.em_andamento { color: #1d4ed8; }
+html[data-ui="hidro"][data-theme="light"] .wa-pill.aguardando_cliente { color: #b45309; }
+html[data-ui="hidro"][data-theme="light"] .wa-pill.resolvida,
+html[data-ui="hidro"][data-theme="light"] .wa-pill.wa-cli-pill,
+html[data-ui="hidro"][data-theme="light"] .wa-client-badge.ok { color: #15803d; }
+html[data-ui="hidro"][data-theme="light"] .wa-pill.arquivada { color: #6b7280; }
+
+/* ── Ícones de linha (no lugar dos emojis) ──────────────────────────────── */
+html[data-ui="hidro"] .h-ico {
+  width: 1.15em;
+  height: 1.15em;
+  display: inline-block;
+  vertical-align: -.2em;
+  flex-shrink: 0;
+}
+html[data-ui="hidro"] .h-ico-wrap { display: inline-flex; align-items: center; gap: .4em; }
+html[data-ui="hidro"] .btn .h-ico,
+html[data-ui="hidro"] button .h-ico { opacity: .9; }
+html[data-ui="hidro"] .empty-icon { opacity: 1; color: var(--txt3); font-size: 2.25rem; line-height: 1; }
+html[data-ui="hidro"] .empty-icon .h-ico { width: 2.5rem; height: 2.5rem; stroke-width: 1.5; }
+html[data-ui="hidro"] .action-btn .h-ico { width: 16px; height: 16px; }
+
+/* ── Visão Geral: cards de número compactos ─────────────────────────────── */
+html[data-ui="hidro"] #vgGrid .kpi-card { padding: 1.1rem 1.25rem; display: flex; flex-direction: column; }
+html[data-ui="hidro"] #vgGrid .kpi-label { margin-bottom: .35rem; }
+html[data-ui="hidro"] #vgGrid .kpi-delta { margin-top: .35rem; font-size: .8125rem; }
+html[data-ui="hidro"] #vgGrid .kpi-sub { margin-top: auto; padding-top: .25rem; }
+html[data-ui="hidro"] #vgGrid .grid-stack-item-content { inset: 6px; }
+html[data-ui="hidro"] #condOvGrid { align-content: start; align-items: start; gap: 1rem; padding: 1rem 1.5rem 1.5rem; }
+html[data-ui="hidro"] #condOvGrid > * { border-radius: .75rem; }
+
+/* ── Largura e espaçamento (telas largas) ───────────────────────────────── */
+/* Conteúdo centralizado com largura máxima, como o Filament (WhatsApp usa a tela toda). */
+html[data-ui="hidro"] .content { max-width: 88rem; margin-inline: auto; }
+html[data-ui="hidro"] .content:has(#tab-whatsapp.active) { max-width: none; }
+
+/* Painéis sem cabeçalho nem tabela: ganham respiro interno (antes o texto encostava na borda). */
+html[data-ui="hidro"] .panel:not(:has(> .panel-hdr)):not(:has(> table)):not(:has(> div > table)):not(:has(> .filter-bar)):not(.wa-sidebar):not(.wa-thread):not(.wa-client) {
+  padding: 1.25rem 1.5rem;
+}
+html[data-ui="hidro"] .panel + .panel { margin-top: 1.5rem !important; }
+
+/* Listas de seleção e campos soltos não esticam até a metade da tela. */
+html[data-ui="hidro"] .content select:not(.form-control) { max-width: 26rem; }
+html[data-ui="hidro"] .sys-select-bar select { min-width: 18rem; }
+
+/* Rótulos em maiúsculas pequenas do tema antigo → rótulo normal. */
+html[data-ui="hidro"] .content label:not(.fc-scope-lbl) { text-transform: none !important; letter-spacing: 0 !important; }
+
+/* Estado vazio dentro de painel: centralizado e com altura confortável. */
+html[data-ui="hidro"] .panel .empty,
+html[data-ui="hidro"] .panel .empty-state { padding: 2.5rem 1rem; color: var(--txt2); font-size: .875rem; }
+
+/* ── Barra superior no formato do Filament ──────────────────────────────── */
+/* Sem caminho de navegação nem "+ Novo cliente" na barra (as páginas têm seus botões). */
+html[data-ui="hidro"] .tb-breadcrumb,
+html[data-ui="hidro"] #tbNovoClienteBtn,
+html[data-ui="hidro"] .h-theme-btn { display: none !important; }
+html[data-ui="hidro"] .topbar { gap: .75rem; padding: 0 1rem 0 .75rem; }
+html[data-ui="hidro"] .h-tb-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: .5rem; border: none; background: transparent;
+  color: var(--txt3); cursor: pointer; flex-shrink: 0;
+}
+html[data-ui="hidro"] .h-tb-btn:hover { background: var(--h-hover); color: var(--txt2); }
+html[data-ui="hidro"] .h-tb-ico { width: 20px; height: 20px; flex-shrink: 0; }
+html[data-ui="hidro"] .tb-search { min-width: 0; width: 18rem; max-width: 40vw; }
+
+/* Avatar e menu do usuário */
+html[data-ui="hidro"] .h-user { position: relative; flex-shrink: 0; }
+html[data-ui="hidro"] .h-avatar {
+  width: 32px; height: 32px; border-radius: 9999px; border: none; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #111827; color: #fff; font-weight: 600; font-size: .75rem; letter-spacing: .02em;
+}
+html[data-ui="hidro"][data-theme="dark"] .h-avatar { background: #374151; }
+html[data-ui="hidro"] .h-avatar:focus-visible { outline: 2px solid var(--h-primary); outline-offset: 2px; }
+html[data-ui="hidro"] .h-avatar-sm { width: 28px; height: 28px; cursor: default; font-size: .6875rem; }
+html[data-ui="hidro"] .h-menu {
+  position: absolute; right: 0; top: calc(100% + .5rem); width: 14rem; z-index: 300;
+  background: var(--card-solid); border-radius: .75rem;
+  box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1), 0 0 0 1px var(--h-ring);
+  overflow: hidden;
+}
+html[data-ui="hidro"] .h-menu[hidden] { display: none; }
+html[data-ui="hidro"] .h-menu-head {
+  display: flex; align-items: center; gap: .6rem; padding: .75rem .9rem;
+  border-bottom: 1px solid var(--rim); font-size: .875rem; font-weight: 500; color: var(--txt);
+}
+html[data-ui="hidro"] .h-menu-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-ui="hidro"] .h-menu-sec { display: flex; border-bottom: 1px solid var(--rim); }
+html[data-ui="hidro"] .h-theme-opt {
+  flex: 1; display: flex; justify-content: center; padding: .65rem 0; border: none; background: none;
+  color: var(--txt3); cursor: pointer;
+}
+html[data-ui="hidro"] .h-theme-opt:hover { background: var(--h-hover); color: var(--txt2); }
+html[data-ui="hidro"] .h-theme-opt.h-on { color: var(--h-primary); }
+html[data-ui="hidro"] .h-menu-item {
+  display: flex; align-items: center; gap: .6rem; width: 100%; padding: .6rem .9rem;
+  border: none; background: none; cursor: pointer; font: inherit; font-size: .875rem; color: var(--txt); text-align: left;
+}
+html[data-ui="hidro"] .h-menu-item .h-tb-ico { color: var(--txt3); }
+html[data-ui="hidro"] .h-menu-item:hover { background: var(--h-hover); }
+
+/* O usuário e o botão de recolher saem do menu lateral (ficam na barra superior). */
+html[data-ui="hidro"] .sb-bottom,
+html[data-ui="hidro"] .sb-toggle { display: none !important; }
+
+/* ── Grupos do menu recolhíveis ─────────────────────────────────────────── */
+html[data-ui="hidro"] .h-group-btn {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  border: none; background: none; cursor: pointer; font-family: inherit; text-align: left;
+  border-radius: .5rem;
+}
+html[data-ui="hidro"] .h-group-btn:hover { color: var(--txt); }
+html[data-ui="hidro"] .h-chev { width: 18px; height: 18px; color: var(--txt3); transition: transform .15s ease; flex-shrink: 0; }
+html[data-ui="hidro"] .h-group.h-fechado .h-chev { transform: rotate(-90deg); }
+html[data-ui="hidro"] .h-group.h-fechado .h-group-items { display: none; }
+/* Menu recolhido (só ícones): todos os itens visíveis, sem nomes de grupo. */
+html[data-ui="hidro"] .sidebar.collapsed .h-group-btn { display: none; }
+html[data-ui="hidro"] .sidebar.collapsed .h-group.h-fechado .h-group-items { display: block; }
+html[data-ui="hidro"] .sidebar.collapsed .h-group + .h-group { border-top: 1px solid var(--rim); margin-top: .35rem; padding-top: .35rem; }
+
+/* ── Janela de perfil (estilo da página de perfil do Filament) ──────────── */
+html[data-ui="hidro"] .h-overlay {
+  position: fixed; inset: 0; z-index: 1000; background: rgba(3, 7, 18, .5);
+  display: flex; align-items: flex-start; justify-content: center; padding: 4rem 1rem; overflow-y: auto;
+}
+html[data-ui="hidro"][data-theme="dark"] .h-overlay { background: rgba(3, 7, 18, .75); }
+html[data-ui="hidro"] .h-dialog {
+  width: 100%; max-width: 56rem; background: var(--card-solid); color: var(--txt); border-radius: .75rem;
+  box-shadow: 0 20px 25px -5px rgba(0,0,0,.1), 0 0 0 1px var(--h-ring);
+}
+html[data-ui="hidro"] .h-dialog-head { display: flex; align-items: center; justify-content: space-between; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--rim); }
+html[data-ui="hidro"] .h-dialog-head h2 { font-size: 1.25rem; font-weight: 700; letter-spacing: -.01em; }
+html[data-ui="hidro"] .h-sec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1.5rem; padding: 1.5rem; }
+html[data-ui="hidro"] .h-sec + .h-sec { border-top: 1px solid var(--rim); }
+html[data-ui="hidro"] .h-sec-txt h3 { font-size: 1rem; font-weight: 600; color: var(--txt); }
+html[data-ui="hidro"] .h-sec-txt p { font-size: .875rem; color: var(--txt2); margin-top: .35rem; line-height: 1.45; }
+html[data-ui="hidro"] .h-sec-form { display: flex; flex-direction: column; gap: 1rem; }
+html[data-ui="hidro"] .h-field { display: flex; flex-direction: column; gap: .375rem; }
+html[data-ui="hidro"] .h-field span { font-size: .875rem; font-weight: 500; color: var(--txt); }
+html[data-ui="hidro"] .h-field input {
+  width: 100%; padding: .5rem .75rem; font: inherit; font-size: .875rem; color: var(--txt);
+  background: var(--bg3); border: none; border-radius: .5rem;
+  box-shadow: var(--h-shadow), inset 0 0 0 1px var(--h-input-ring); outline: none;
+}
+html[data-ui="hidro"] .h-field input:focus { box-shadow: inset 0 0 0 2px var(--h-primary); }
+html[data-ui="hidro"] .h-sec-acoes { display: flex; justify-content: flex-start; }
+@media (max-width: 720px) { html[data-ui="hidro"] .h-sec { grid-template-columns: 1fr; } }
+
+/* ── Página Perfil (igual à do Hidro/Filament) ──────────────────────────── */
+html[data-ui="hidro"] .h-perfil-form { display: flex; flex-direction: column; gap: 1.5rem; }
+html[data-ui="hidro"] .h-perfil-campos { display: flex; flex-direction: column; gap: 1.5rem; }
+html[data-ui="hidro"] .h-perfil-campos .h-field span { font-size: .875rem; font-weight: 500; color: var(--txt); }
+html[data-ui="hidro"] .h-field sup { color: var(--red); font-weight: 500; top: 0; margin-left: .15rem; font-size: .875rem; }
+html[data-ui="hidro"] .h-perfil-acoes { display: flex; gap: .75rem; flex-wrap: wrap; }
+html[data-ui="hidro"] .h-perfil-acoes .btn { padding: .5rem .875rem; }
+
+/* Menu do usuário: nome (abre o perfil) | tema | sair, com divisórias */
+html[data-ui="hidro"] .h-menu .h-perfil { font-weight: 500; }
+html[data-ui="hidro"] .h-menu-sec { border-top: 1px solid var(--rim); }
+
+/* ── 2FA (seção do perfil e janelas) ────────────────────────────────────── */
+html[data-ui="hidro"] .h-mfa { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--rim); }
+html[data-ui="hidro"] .h-mfa-tit { font-size: 1.125rem; font-weight: 600; color: var(--txt); }
+html[data-ui="hidro"] .h-mfa-sub { font-size: .875rem; color: var(--txt2); margin: .25rem 0 1rem; }
+html[data-ui="hidro"] .h-mfa-card {
+  display: flex; align-items: center; gap: 1rem; padding: 1.25rem 1.5rem; border-radius: .75rem;
+  background: var(--card); box-shadow: var(--h-shadow), 0 0 0 1px var(--h-ring); flex-wrap: wrap;
+}
+html[data-ui="hidro"] .h-mfa-ico {
+  width: 40px; height: 40px; border-radius: .5rem; display: flex; align-items: center; justify-content: center;
+  background: rgba(14, 165, 233, var(--h-soft)); color: var(--h-primary); flex-shrink: 0;
+}
+html[data-ui="hidro"] .h-mfa-txt { flex: 1; min-width: 14rem; }
+html[data-ui="hidro"] .h-mfa-nome { font-size: .875rem; font-weight: 600; color: var(--txt); display: flex; align-items: center; gap: .5rem; }
+html[data-ui="hidro"] .h-mfa-desc { font-size: .875rem; color: var(--txt2); margin-top: .2rem; line-height: 1.5; }
+html[data-ui="hidro"] .h-mfa-acoes { display: flex; gap: .5rem; flex-wrap: wrap; }
+html[data-ui="hidro"] .h-badge-ok {
+  font-size: .75rem; font-weight: 500; padding: .1rem .5rem; border-radius: .375rem;
+  background: rgba(22, 163, 74, var(--h-soft)); color: var(--green); box-shadow: inset 0 0 0 1px rgba(22, 163, 74, .25);
+}
+html[data-ui="hidro"] .h-dialog-sm { max-width: 32rem; }
+html[data-ui="hidro"] .h-dialog-pad { padding: 1.25rem 1.5rem 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+html[data-ui="hidro"] .h-mfa-passos { padding-left: 1.25rem; font-size: .875rem; color: var(--txt2); display: flex; flex-direction: column; gap: .4rem; line-height: 1.5; }
+html[data-ui="hidro"] .h-mfa-chave { font-family: 'JetBrains Mono', monospace; color: var(--txt); background: var(--h-head); padding: .1rem .35rem; border-radius: .25rem; word-break: break-all; }
+html[data-ui="hidro"] .h-mfa-qr { display: flex; justify-content: center; }
+html[data-ui="hidro"] .h-mfa-qr img { background: #fff; padding: .5rem; border-radius: .5rem; box-shadow: 0 0 0 1px var(--h-ring); }
+html[data-ui="hidro"] .h-mfa-codigos { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+html[data-ui="hidro"] .h-mfa-codigos code {
+  font-family: 'JetBrains Mono', monospace; font-size: .875rem; text-align: center; padding: .45rem;
+  border-radius: .5rem; background: var(--h-head); color: var(--txt); box-shadow: inset 0 0 0 1px var(--rim);
+}
+
+/* ── 2FA obrigatório pendente ───────────────────────────────────────────── */
+html[data-ui="hidro"] .h-alerta {
+  display: flex; gap: .75rem; align-items: flex-start; padding: 1rem 1.25rem; margin-bottom: 1.25rem;
+  border-radius: .75rem; background: rgba(217, 119, 6, var(--h-soft)); color: var(--amber);
+  box-shadow: inset 0 0 0 1px rgba(217, 119, 6, .3);
+}
+html[data-ui="hidro"] .h-alerta strong { display: block; color: var(--txt); font-size: .875rem; font-weight: 600; }
+html[data-ui="hidro"] .h-alerta span { display: block; color: var(--txt2); font-size: .875rem; margin-top: .15rem; }
+/* Menu e busca ficam esmaecidos enquanto o painel está bloqueado. */
+html[data-ui="hidro"].h-2fa-pendente .sb-nav,
+html[data-ui="hidro"].h-2fa-pendente .tb-search { opacity: .45; }

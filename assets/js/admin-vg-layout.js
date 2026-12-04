@@ -71,8 +71,8 @@ async function vgInit() {
   // Inicializa Gridstack nos itens pré-renderizados pelo PHP
   _vgGrid = GridStack.init({
     column: 12,
-    cellHeight: 70,
-    margin: 8,
+    cellHeight: window.AQ_VG_CELL_HEIGHT || 70, // o visual novo (admin-hidro.js) usa linhas menores
+    margin: window.AQ_VG_MARGIN || 8,
     float: false,
     staticGrid: true,
     resizable: { handles: 'se' },

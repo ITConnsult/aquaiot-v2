@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 return [
     'auth' => [
-        'login', 'logout', 'me', 'meus_sistemas', 'cliente_trocar_senha',
+        'login', 'logout', 'me', 'meus_sistemas', 'cliente_trocar_senha', 'meu_perfil_get', 'meu_perfil_salvar', 'login_2fa', '2fa_status', '2fa_iniciar', '2fa_confirmar', '2fa_recuperacao', '2fa_desativar',
         'cliente_whatsapp_get', 'cliente_whatsapp_save',
         'cliente_branding',
         'esqueci_senha', 'verificar_token_reset', 'redefinir_senha',

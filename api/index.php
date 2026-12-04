@@ -53,7 +53,17 @@ if (empty($_SESSION['csrf_token'])) {
     $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
 }
 
-function json_out(array $d, int $c = 200): void { http_response_code($c); echo json_encode($d); exit; }
+function json_out(array $d, int $c = 200): void {
+    http_response_code($c);
+    $json = json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    if ($json === false) {
+        http_response_code(500);
+        echo json_encode(['error' => 'Falha ao serializar resposta JSON'], JSON_UNESCAPED_UNICODE);
+    } else {
+        echo $json;
+    }
+    exit;
+}
 
 function session_cliente(): array {
     if (empty($_SESSION['aq_id'])) json_out(['error' => 'Não autenticado'], 401);
@@ -366,7 +376,7 @@ $input = array_merge($_get_params, $_POST, $jsonBody);
 // ── CSRF — valida em todos os POSTs exceto endpoints públicos ─────────────
 // esqueci_senha/redefinir_senha: endpoints públicos com segurança própria
 // (rate limit por IP + token de 256-bit para reset)
-$_csrf_public = ['login', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar', 'prop_aprovacao_get', 'prop_aprovar', 'prop_registrar_pdf', 'wa_zapi_webhook', 'ig_oauth_callback'];
+$_csrf_public = ['login', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar', 'prop_aprovacao_get', 'prop_aprovar', 'prop_registrar_pdf', 'wa_zapi_webhook', 'ig_oauth_callback', 'parceiro_portal_login', 'parceiro_portal_logout'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($action, $_csrf_public, true)) {
     $csrf_header = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!$csrf_header || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrf_header)) {
@@ -399,6 +409,7 @@ $action_file = $API_ACTION_TO_FILE[$action] ?? null;
 $API_ADMIN_ONLY_FILES = [
     'admin_clientes', 'admin_sistemas', 'admin_config', 'admin_contratos',
     'admin_seguranca', 'admin_auditoria', 'manutencoes', 'financeiro',
+    'admin_parceiros',
 ];
 if ($action_file !== null && in_array($action_file, $API_ADMIN_ONLY_FILES, true)) {
     require_admin();

@@ -54,6 +54,14 @@
       <svg class="sb-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="10" height="10" rx="3"/><circle cx="8" cy="8" r="2.2"/><circle cx="11.8" cy="4.2" r=".65" fill="currentColor" stroke="none"/></svg>
       <span class="sb-label">Instagram</span>
     </button>
+    <button class="sb-item" data-tab="blog" data-tip="Blog Landing" onclick="switchTab('blog')">
+      <svg class="sb-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2.5h10a1 1 0 011 1v9a1 1 0 01-1 1H3a1 1 0 01-1-1v-9a1 1 0 011-1z"/><path d="M5 5h6M5 7.5h4M5 10h5"/></svg>
+      <span class="sb-label">Blog</span>
+    </button>
+    <button class="sb-item" data-tab="parceiros" data-tip="API Parceiros" onclick="switchTab('parceiros')">
+      <svg class="sb-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 5h5v6H2zM9 5h5v6H9z"/><path d="M4.5 3.5v1.5M11.5 3.5v1.5M4.5 11v1.5M11.5 11v1.5"/></svg>
+      <span class="sb-label">API Parceiros</span>
+    </button>
 
     <div class="sb-section">Monitron</div>
     <button class="sb-item" data-tab="sistemas" data-tip="Sistemas" onclick="switchTab('sistemas')">

@@ -1,0 +1,6 @@
+# Partner API v1 — Apache rewrite (homolog/prod se usar Apache)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>

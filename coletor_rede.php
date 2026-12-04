@@ -254,6 +254,10 @@ function dispararAlertaWanDown(PDO $pdo, array $dev): void
             INSERT INTO aq_alertas_disparados (sistema_codigo, tipo, valor, notificados)
             VALUES (?,?,?,?)
         ')->execute([$codigo, 'wan_offline', (float) $offlineMin, (int) ($res['enviados'] ?? 0)]);
+        if (is_file(__DIR__ . '/lib/Partner/PartnerWebhook.php')) {
+            require_once __DIR__ . '/lib/Partner/PartnerWebhook.php';
+            PartnerWebhook::onAlertaDisparado($codigo, 'wan_offline', (float) $offlineMin, (int) ($res['enviados'] ?? 0));
+        }
         if (aquaiot_alertas_politica_push($polMap, 'wan_offline')) {
             foreach ($adminIds as $aid) {
                 PushNotification::enviarParaCliente((int) $aid, $txt['titulo_cliente'], "{$nome}: {$txt['corpo']}", $url, true, null, $wanTag);

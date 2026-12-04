@@ -1196,3 +1196,56 @@ tbody td{padding:.7rem 1.1rem;font-size:.78rem;vertical-align:middle}
 
 .ig-publishing-overlay{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(6,12,22,.88);backdrop-filter:blur(4px);border-radius:inherit;padding:1.5rem}
 #igEditorCard.ig-is-publishing .ig-publish-action{pointer-events:none;opacity:.45}
+#blogEditorCard.ig-is-publishing .blog-ia-action,#blogEditorCard.ig-is-publishing .blog-publish-action{pointer-events:none;opacity:.45}
+
+
+/* API Parceiros — painéis opacos (fundo busy) */
+#tab-parceiros .card{
+  background:rgba(10,22,38,.96);
+  backdrop-filter:blur(14px);
+  -webkit-backdrop-filter:blur(14px);
+  border:1px solid var(--rim);
+  border-radius:12px;
+  box-shadow:0 8px 28px rgba(0,0,0,.45);
+}
+#tab-parceiros .form-control,
+#tab-parceiros select.form-control,
+#tab-parceiros textarea.form-control{
+  width:100%;
+  background:rgba(6,14,26,.92);
+  border:1px solid var(--rim);
+  border-radius:7px;
+  padding:.5rem .7rem;
+  color:var(--txt);
+  font-family:inherit;
+  font-size:.82rem;
+  outline:none;
+  color-scheme:dark;
+}
+#tab-parceiros .form-control:focus,
+#tab-parceiros select.form-control:focus,
+#tab-parceiros textarea.form-control:focus{border-color:rgba(0,180,255,.55)}
+#tab-parceiros select.form-control option{background:#0f2138;color:#e6f0ff}
+#tab-parceiros .parceiro-row{
+  display:block;width:100%;text-align:left;
+  padding:.55rem .65rem;
+  background:rgba(6,14,26,.88);
+  border:1px solid var(--rim);
+  border-radius:8px;
+  cursor:pointer;color:inherit;font:inherit;
+  transition:border-color .15s,background .15s;
+}
+#tab-parceiros .parceiro-row:hover,
+#tab-parceiros .parceiro-row.is-active{
+  border-color:rgba(0,180,255,.4);
+  background:rgba(0,180,255,.1);
+}
+#tab-parceiros #parceiroKeyNova{background:rgba(0,40,28,.92)!important}
+#tab-parceiros #parceiroSysLista,
+#tab-parceiros #parceiroKeyLista,
+#tab-parceiros #parceiroLogLista{
+  background:rgba(6,14,26,.55);
+  border:1px solid rgba(26,58,92,.55);
+  border-radius:8px;
+  padding:.45rem .55rem;
+}

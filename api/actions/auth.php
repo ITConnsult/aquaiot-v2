@@ -266,6 +266,26 @@ if ($action === 'redefinir_senha') {
     json_out(['ok' => true]);
 }
 
+if ($action === 'cliente_branding') {
+    $user = session_cliente();
+    require_once __DIR__ . '/../../lib/Partner/PartnerBranding.php';
+    $codigo = (int) ($_GET['sistema_codigo'] ?? $input['sistema_codigo'] ?? 0);
+    if ($codigo <= 0) {
+        json_out(['ok' => true, 'branding' => null]);
+    }
+    if (empty($user['admin'])) {
+        $st = db()->prepare('SELECT 1 FROM aq_permissoes WHERE cliente_id = ? AND sistema_codigo = ? LIMIT 1');
+        $st->execute([(int) $user['id'], $codigo]);
+        if (!$st->fetchColumn()) {
+            json_out(['error' => 'Sem acesso a este sistema'], 403);
+        }
+    }
+    json_out([
+        'ok'       => true,
+        'branding' => PartnerBranding::resolveForSistema($codigo),
+    ]);
+}
+
 if ($action === 'meus_sistemas') {
     $user = session_cliente();
 

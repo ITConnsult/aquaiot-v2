@@ -23,7 +23,7 @@ session_write_close();
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AquaIOT">
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=5">
-<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
+<link id="wlFavicon" rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
 <script>const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>; window._isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;</script>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/aquaiot-base.css?v=<?= AQV2_BASE_CSS_VER ?>">
@@ -222,6 +222,7 @@ main{padding:.9rem 1.4rem;max-width:1600px;margin:0 auto;position:relative;z-ind
 </style>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="js/app.js"></script>
+<script src="assets/js/aq-white-label.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 </head>
 <body>
 
@@ -255,9 +256,10 @@ main{padding:.9rem 1.4rem;max-width:1600px;margin:0 auto;position:relative;z-ind
 <!-- NAV -->
 <nav>
   <a href="/" class="logo">
-    <img src="../image/logo.png" width="28" height="28" alt="AquaIOT" style="object-fit:contain">
-    <span class="logo-text">AQUA<span>IOT</span></span>
+    <img id="wlBrandLogo" src="../image/logo.png" width="28" height="28" alt="AquaIOT" style="object-fit:contain">
+    <span class="logo-text" id="wlBrandText">AQUA<span>IOT</span></span>
   </a>
+  <span id="wlPoweredBy" style="display:none;font-size:.62rem;color:var(--muted);margin-left:.35rem;white-space:nowrap">Powered by AquaIOT</span>
   <div class="nav-ctr">
     <button id="btnVisaoGeral" onclick="showOverview()" style="display:none;background:rgba(0,207,255,.08);border:1px solid rgba(0,207,255,.2);border-radius:6px;padding:.26rem .6rem;color:var(--cyan);font-size:.72rem;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0">&#x229E; Geral</button>
     <span class="nav-lbl">Sistema</span>
@@ -969,6 +971,7 @@ function showOverview() {
   document.getElementById('loadingOverlay').classList.add('fade');
   document.getElementById('overviewPanel').style.display = '';
   document.getElementById('sysSelect').value = '';
+  if (window.AqWhiteLabel) AqWhiteLabel.reset();
   // Oculta seções fora do mainContent ao entrar na visão geral
   const sH = document.getElementById('secHistorico'); if (sH) sH.style.display = 'none';
   const sR = document.getElementById('secResumo');    if (sR) sR.style.display = 'none';
@@ -1078,6 +1081,16 @@ async function loadDashboard(codigo, silent=false) {
   if (!codigo) return;
   sessionStorage.setItem('aq_last_sistema_mcx', String(codigo));
   clearInterval(refreshInterval);
+  if (!silent && window.AqWhiteLabel) {
+    AqWhiteLabel.applyForSistema(codigo).then((b) => {
+      const selOpt2 = document.getElementById('sysSelect');
+      const opt2 = selOpt2 && selOpt2.querySelector(`option[value="${codigo}"]`);
+      if (opt2) {
+        const brand = (b && b.nome_produto) ? b.nome_produto : 'AquaIOT';
+        document.title = brand + ' — ' + opt2.textContent;
+      }
+    });
+  }
   // Atualiza título da aba com alias/nome do sistema selecionado
   const selOpt = document.getElementById('sysSelect');
   if (selOpt) {

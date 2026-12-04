@@ -66,5 +66,8 @@ require_once __DIR__ . '/includes/asset_version.php';
 <script src="assets/js/admin-qr-bomba.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 <script src="assets/js/admin-vg-layout.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 <script src="assets/js/admin-instagram.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
+<script src="assets/js/admin-blog.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
+<script src="assets/js/aq-md-guide.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
+<script src="assets/js/admin-parceiros.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 </body>
 </html>

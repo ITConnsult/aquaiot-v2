@@ -5,6 +5,7 @@ return [
     'auth' => [
         'login', 'logout', 'me', 'meus_sistemas', 'cliente_trocar_senha',
         'cliente_whatsapp_get', 'cliente_whatsapp_save',
+        'cliente_branding',
         'esqueci_senha', 'verificar_token_reset', 'redefinir_senha',
     ],
     'client' => [

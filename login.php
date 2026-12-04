@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes/asset_version.php';
+$wlSlug = isset($_GET['p']) ? preg_replace('/[^a-z0-9_-]/i', '', (string) $_GET['p']) : '';
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -9,7 +10,7 @@ require_once __DIR__ . '/includes/asset_version.php';
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>AquaIOT — Área do Cliente</title>
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=5">
-<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
+<link id="wlFavicon" rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="assets/css/aquaiot-base.css?v=<?= AQV2_BASE_CSS_VER ?>">
 <style>
@@ -98,8 +99,8 @@ input::placeholder{color:var(--txt3)}
 
 <nav>
   <a href="/" class="logo">
-    <img src="../image/logo.png" width="30" height="30" alt="AquaIOT" style="object-fit:contain;">
-    <span class="logo-text">AQUA<span>IOT</span></span>
+    <img id="wlBrandLogo" src="../image/logo.png" width="30" height="30" alt="AquaIOT" style="object-fit:contain;">
+    <span class="logo-text" id="wlBrandText">AQUA<span>IOT</span></span>
   </a>
   <a href="/" class="back">
     <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 12L6 8l4-4"/></svg>
@@ -110,10 +111,10 @@ input::placeholder{color:var(--txt3)}
 <div class="wrap">
   <div class="card">
     <div class="card-logo">
-      <img src="../image/logo.png" width="52" height="52" alt="AquaIOT" style="object-fit:contain;">
+      <img id="wlCardLogo" src="../image/logo.png" width="52" height="52" alt="AquaIOT" style="object-fit:contain;">
     </div>
-    <h1>Área do Cliente</h1>
-    <p class="sub">Acesse seu painel de monitoramento em tempo real</p>
+    <h1 id="wlLoginTitle">Área do Cliente</h1>
+    <p class="sub" id="wlLoginSub">Acesse seu painel de monitoramento em tempo real</p>
 
     <div class="form-group">
       <label for="email">Email</label>
@@ -139,12 +140,22 @@ input::placeholder{color:var(--txt3)}
 
     <p class="divider">
       Sem acesso?
-      <a href="https://wa.me/5548998624844?text=Preciso%20de%20acesso%20ao%20portal%20AquaIOT" target="_blank">Fale com a AquaIOT</a>
+      <a id="wlSupportLink" href="https://wa.me/5548998624844?text=Preciso%20de%20acesso%20ao%20portal%20AquaIOT" target="_blank">Fale com a AquaIOT</a>
+    </p>
+    <p id="wlPoweredBy" style="display:none;text-align:center;margin-top:1rem;font-size:.68rem;color:var(--txt3)">
+      <a href="https://aquaiot.com.br" target="_blank" rel="noopener" style="color:var(--cyan);text-decoration:none">Powered by AquaIOT</a>
     </p>
   </div>
 </div>
 
+<script src="assets/js/aq-white-label.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 <script>
+const WL_SLUG = <?= json_encode($wlSlug, JSON_UNESCAPED_UNICODE) ?>;
+if (WL_SLUG && window.AqWhiteLabel) {
+  AqWhiteLabel.applyPublicSlug(WL_SLUG);
+  try { sessionStorage.setItem('aq_wl_slug', WL_SLUG); } catch (e) {}
+}
+
 fetch('api/?action=me', { credentials: 'include' })
   .then(r => r.json())
   .then(d => { if (d.logged) location.href = d.admin ? 'admin.php' : d.vendedor ? 'vendedor.php' : 'dashboard.php'; });

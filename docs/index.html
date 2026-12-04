@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Documentação — AquaIOT Partner API</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui.css">
+  <style>
+    :root {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --ink: #1a2b3c;
+      --muted: #5a6f82;
+      --line: #d7e2ec;
+      --brand: #0077b6;
+      --brand-soft: #e8f4fb;
+      --ok: #0f766e;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Source Sans 3", system-ui, -apple-system, Segoe UI, sans-serif;
+    }
+    .topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 1.25rem;
+      flex-wrap: wrap;
+      padding: 1rem 1.5rem 1.1rem;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 1px 0 rgba(26, 43, 60, .04);
+    }
+    .brand {
+      font-weight: 700;
+      letter-spacing: .02em;
+      color: var(--ink);
+      text-decoration: none;
+      font-size: 1.05rem;
+    }
+    .brand span { color: var(--brand); }
+    .hint {
+      margin: .4rem 0 0;
+      color: var(--muted);
+      font-size: .9rem;
+      max-width: 46rem;
+      line-height: 1.45;
+    }
+    .hint strong { color: var(--ink); font-weight: 700; }
+    .hint code {
+      background: var(--brand-soft);
+      color: var(--brand);
+      padding: .1rem .35rem;
+      border-radius: 4px;
+      font-size: .84em;
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .45rem .65rem;
+      align-items: center;
+      padding-top: .15rem;
+    }
+    .links a {
+      color: var(--brand);
+      text-decoration: none;
+      font-size: .88rem;
+      font-weight: 600;
+      padding: .35rem .7rem;
+      border-radius: 999px;
+      background: var(--brand-soft);
+      border: 1px solid transparent;
+    }
+    .links a:hover {
+      border-color: #b7d9ee;
+      background: #dff0fa;
+    }
+    .wrap {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: .5rem 1rem 2.5rem;
+    }
+    #swagger-ui { background: transparent; }
+
+    /* Esconde chrome padrão do Swagger */
+    .swagger-ui .topbar { display: none; }
+
+    /* Tipografia / contraste */
+    .swagger-ui {
+      font-family: "Source Sans 3", system-ui, sans-serif;
+      color: var(--ink);
+    }
+    .swagger-ui .info {
+      margin: 24px 0 18px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 18px 22px 8px;
+    }
+    .swagger-ui .info .title {
+      color: var(--ink);
+      font-size: 1.7rem;
+      font-weight: 700;
+    }
+    .swagger-ui .info .title small { color: var(--muted); }
+    .swagger-ui .info p,
+    .swagger-ui .info li,
+    .swagger-ui .markdown p,
+    .swagger-ui .markdown li {
+      color: #2c3e50;
+      font-size: 15px;
+      line-height: 1.55;
+    }
+    .swagger-ui .info a { color: var(--brand); }
+
+    .swagger-ui .scheme-container {
+      background: var(--surface);
+      box-shadow: none;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      margin: 0 0 1rem;
+      padding: 14px 18px;
+    }
+    .swagger-ui .opblock-tag {
+      color: var(--ink) !important;
+      border-bottom: 1px solid var(--line);
+      font-size: 1.15rem;
+      font-weight: 700;
+      background: transparent;
+    }
+    .swagger-ui .opblock-tag small { color: var(--muted); font-size: .85rem; }
+
+    .swagger-ui .opblock {
+      border-radius: 10px;
+      box-shadow: none;
+      margin: 0 0 10px;
+      border: 1px solid var(--line);
+      background: var(--surface);
+    }
+    .swagger-ui .opblock .opblock-summary {
+      border: 0;
+      padding: 8px 12px;
+    }
+    .swagger-ui .opblock .opblock-summary-description {
+      color: #334155;
+      font-size: 14px;
+    }
+    .swagger-ui .opblock .opblock-summary-path,
+    .swagger-ui .opblock .opblock-summary-path__unpublished {
+      color: var(--ink);
+      font-weight: 600;
+    }
+    .swagger-ui .opblock-body {
+      background: #fafcfe;
+    }
+    .swagger-ui .opblock-section-header {
+      background: #eef5fa;
+      box-shadow: none;
+      border-top: 1px solid var(--line);
+    }
+    .swagger-ui .opblock-section-header h4,
+    .swagger-ui .opblock-section-header label,
+    .swagger-ui label,
+    .swagger-ui .parameter__name,
+    .swagger-ui .parameter__type,
+    .swagger-ui table thead tr td,
+    .swagger-ui table thead tr th,
+    .swagger-ui .response-col_status,
+    .swagger-ui .response-col_description {
+      color: var(--ink) !important;
+    }
+    .swagger-ui .parameter__name.required::after { color: #b91c1c; }
+
+    .swagger-ui .btn.authorize {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #fff;
+      box-shadow: none;
+    }
+    .swagger-ui .btn.authorize svg { fill: #fff; }
+    .swagger-ui .btn.execute {
+      background: var(--ok);
+      border-color: var(--ok);
+      color: #fff;
+    }
+    .swagger-ui .btn {
+      border-radius: 8px;
+      font-weight: 600;
+    }
+
+    .swagger-ui select,
+    .swagger-ui input[type=text],
+    .swagger-ui input[type=password],
+    .swagger-ui textarea {
+      background: #fff !important;
+      color: var(--ink) !important;
+      border: 1px solid #b9c9d8 !important;
+      border-radius: 8px;
+    }
+    .swagger-ui .highlight-code,
+    .swagger-ui .microlight {
+      background: #1e293b !important;
+      color: #e2e8f0 !important;
+      border-radius: 8px;
+    }
+    .swagger-ui .responses-inner h4,
+    .swagger-ui .responses-inner h5 {
+      color: var(--ink);
+    }
+    .swagger-ui section.models {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .swagger-ui section.models h4 { color: var(--ink); }
+    .swagger-ui .filter-container .operation-filter-input {
+      border: 1px solid #b9c9d8;
+      background: #fff;
+      color: var(--ink);
+      border-radius: 8px;
+      margin: 10px 0 16px;
+    }
+    .swagger-ui .wrapper { padding: 0; max-width: none; }
+
+    @media (max-width: 720px) {
+      .topbar { padding: .9rem 1rem; }
+      .wrap { padding: .25rem .65rem 2rem; }
+      .swagger-ui .info { padding: 14px 14px 6px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <a class="brand" href="../portal-parceiro.php">AQUA<span>IOT</span> · Partner API</a>
+      <p class="hint">
+        Clique em <strong>Authorize</strong>, cole a API key (<code>aq_live_…</code> ou <code>aq_test_…</code>)
+        e use <strong>Try it out</strong> em cada endpoint.
+      </p>
+    </div>
+    <nav class="links" aria-label="Links da documentação">
+      <a href="#" id="linkGuiaIntegrador">Guia do integrador</a>
+      <a href="api-v1-curl.md">cURL</a>
+      <a href="api-v1-openapi.yaml">OpenAPI YAML</a>
+      <a href="../portal-parceiro.php">Portal</a>
+    </nav>
+  </header>
+  <div class="wrap">
+    <div id="swagger-ui"></div>
+  </div>
+  <script src="../assets/js/aq-md-guide.js"></script>
+  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-bundle.js" crossorigin></script>
+  <script src="https://unpkg.com/swagger-ui-dist@5.17.14/swagger-ui-standalone-preset.js" crossorigin></script>
+  <script>
+    document.getElementById('linkGuiaIntegrador').addEventListener('click', function (e) {
+      e.preventDefault();
+      if (window.AqMdGuide) {
+        AqMdGuide.open({
+          url: 'API-PARCEIROS-GUIA.md',
+          title: 'Guia do integrador — Partner API',
+          theme: 'light'
+        });
+      }
+    });
+
+    window.ui = SwaggerUIBundle({
+      url: 'api-v1-openapi.yaml',
+      dom_id: '#swagger-ui',
+      deepLinking: true,
+      presets: [SwaggerUIBundle.presets.apis, SwaggerUIStandalonePreset],
+      plugins: [SwaggerUIBundle.plugins.DownloadUrl],
+      layout: 'StandaloneLayout',
+      tryItOutEnabled: true,
+      persistAuthorization: true,
+      displayRequestDuration: true,
+      filter: true,
+      defaultModelsExpandDepth: -1,
+      onComplete: function () {
+        try {
+          var sys = ui.getSystem();
+          var servers = sys.specSelectors.servers();
+          if (servers && servers.size) {
+            var rel = servers.find(function (s) {
+              return String(s.get('url') || '').indexOf('/aquaiot-v2/api/v1') === 0
+                && String(s.get('url') || '').indexOf('http') !== 0;
+            });
+            if (rel) {
+              sys.oas3Actions.setSelectedServer(rel.get('url'));
+            }
+          }
+        } catch (e) { /* ignore */ }
+      }
+    });
+  </script>
+</body>
+</html>

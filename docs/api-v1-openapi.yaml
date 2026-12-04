@@ -1,0 +1,207 @@
+openapi: 3.0.3
+info:
+  title: AquaIOT Partner API
+  version: 1.0.0
+  description: |
+    API M2M para parceiros (leitura, config controlada e webhooks).
+
+    ## Como testar nesta página
+    1. Clique em **Authorize**
+    2. Cole a API key completa (`aq_live_…` ou `aq_test_…`) **sem** a palavra Bearer
+    3. Em cada endpoint use **Try it out** → **Execute**
+
+    Em código também pode usar o header `X-API-Key: aq_live_…` (equivalente ao Bearer).
+
+    Guia textual: [API-PARCEIROS-GUIA.md](./API-PARCEIROS-GUIA.md)
+
+    Fallback sem rewrite Nginx: `/api/v1/index.php?route=/me`
+servers:
+  - url: /aquaiot-v2/api/v1
+    description: Este ambiente (recomendado no Try it out)
+  - url: https://aquaiot.com.br/aquaiot-v2/api/v1
+    description: Produção
+  - url: https://hmlg.aquaiot.com.br/aquaiot-v2/api/v1
+    description: Homolog
+security:
+  - bearerAuth: []
+paths:
+  /me:
+    get:
+      summary: Identidade do parceiro + ações + limites
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Key inválida
+  /systems:
+    get:
+      summary: Equipamentos autorizados
+      responses:
+        '200':
+          description: "Lista systems[]"
+  /systems/{codigo}:
+    get:
+      summary: Metadados do equipamento
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+        '403': { description: Sistema não vinculado }
+  /systems/{codigo}/status:
+    get:
+      summary: Status tempo real
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+  /systems/{codigo}/nivel:
+    get:
+      summary: Nível reservatório
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+  /systems/{codigo}/consumo:
+    get:
+      summary: Consumo
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: tipo
+          in: query
+          schema: { type: string, enum: [sup, inf] }
+      responses:
+        '200': { description: OK }
+  /systems/{codigo}/eventos:
+    get:
+      summary: Eventos
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+  /systems/{codigo}/alertas:
+    get:
+      summary: Thresholds de alertas
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+  /systems/{codigo}/autonomia:
+    get:
+      summary: Autonomia hídrica
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+  /systems/{codigo}/dashboard:
+    get:
+      summary: Dashboard / alarmes
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+  /systems/{codigo}/config:
+    get:
+      summary: Config patchable (thresholds/autonomia/WAN)
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: "config + patchable[]" }
+    patch:
+      summary: Actualiza subset seguro em aq_alertas (requer sistema_config_patch)
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nivel_sup_warn: { type: integer }
+                nivel_sup_crit: { type: integer }
+                nivel_inf_warn: { type: integer }
+                nivel_inf_crit: { type: integer }
+      responses:
+        '200': { description: "updated + config" }
+        '400': { description: "Validação" }
+        '403': { description: "Sem acção sistema_config_patch" }
+  /systems/{codigo}/io-config:
+    get:
+      summary: Labels I/O (read-only nesta versão)
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: OK }
+  /webhooks:
+    get:
+      summary: Listar webhooks (requer webhooks_manage)
+      responses:
+        '200': { description: "webhooks[] + events[]" }
+        '403': { description: "Sem acção webhooks_manage" }
+    post:
+      summary: Criar webhook (secret devolvido 1×)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url, eventos]
+              properties:
+                url: { type: string, example: https://parceiro.exemplo/hooks/aquaiot }
+                eventos:
+                  type: array
+                  items: { type: string }
+      responses:
+        '201': { description: "webhook + secret" }
+  /webhooks/{id}:
+    delete:
+      summary: Remover webhook
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: deleted }
+        '404': { description: Não encontrado }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: aq_live_
+      description: "Cole apenas a API key (aq_live_... ou aq_test_...). O Swagger envia Authorization: Bearer automaticamente."

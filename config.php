@@ -6,6 +6,11 @@
 
 require_once __DIR__ . '/lib/ConfigEnvLoader.php';
 
+// Sistema (logins, painéis, portal do parceiro): fora dos buscadores.
+if (PHP_SAPI !== 'cli' && !headers_sent()) {
+    header('X-Robots-Tag: noindex, nofollow', true);
+}
+
 // ── CARREGAR .ENV ─────────────────────────────────────────────
 // Ordem: pasta do próprio app → irmão (ex.: public_html/private/) → avô (homolog: .../public/aquaiot-v2 → public_html/private/).
 // Em produção com open_basedir só em public_html, o .env tem de estar dentro de public_html (ex.: public_html/private/.env).

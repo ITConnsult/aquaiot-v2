@@ -157,6 +157,7 @@ function claude_analyze_consumo(array $resumos, array $faturas, array $config, a
 // ── MONITRON API HELPER ───────────────────────────────────────
 require_once __DIR__ . '/lib/MonitronAuth.php';
 require_once __DIR__ . '/lib/AuditLog.php';
+require_once __DIR__ . '/lib/RedeSchema.php';
 
 function monitron(string $method, string $path, array $body = [], string $token = '', int $retry = 1): array {
     return aquaiot_monitron_request($method, $path, $body, $token, $retry);

@@ -476,8 +476,9 @@ if ($action === 'admin_status_all') {
     foreach ($raw as $codigo => $body) {
         $data = json_decode($body, true) ?? [];
         $ss   = $data['status_sistema'] ?? [];
-        $result[$codigo]   = !empty($ss);
         $updates[$codigo]  = $data['data_update'] ?? null;
+        // Online só com leitura recente (a Monitron devolve os últimos valores mesmo offline há meses).
+        $result[$codigo]   = aquaiot_monitron_online(!empty($ss), $updates[$codigo]);
         $nivelSup[$codigo] = isset($ss['nivelPrcTanqueSuperior']) ? (float)$ss['nivelPrcTanqueSuperior'] : null;
         $nivelInf[$codigo] = isset($ss['nivelPrcTanqueInferior']) ? (float)$ss['nivelPrcTanqueInferior'] : null;
     }

@@ -23,8 +23,17 @@ session_write_close(); // libera o lock de sessão antes de renderizar o HTML
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AquaIOT">
 <link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=5">
-<link rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
-<script>const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>; window._isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;</script>
+<link id="wlFavicon" rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
+<script>
+/** Leitura da Monitron recente? data_update vem como "dd/mm/aaaa hh:mm:ss" (horário de Brasília). */
+function aqLeituraRecente(dataUpdate, maxMin) {
+  maxMin = maxMin || <?= (int) (($_ENV['AQUAIOT_ONLINE_MAX_MIN'] ?? 60) ?: 60) ?>;
+  const m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(dataUpdate || '').trim());
+  if (!m) return false;
+  const ts = Date.parse(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:${m[6]}-03:00`);
+  return !isNaN(ts) && (Date.now() - ts) / 60000 <= maxMin;
+}
+const VAPID_PUBLIC_KEY = <?= json_encode(VAPID_PUBLIC_KEY) ?>; window._isAdmin = <?= $isAdmin ? 'true' : 'false' ?>;</script>
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <link rel="stylesheet" href="assets/css/aquaiot-base.css?v=<?= AQV2_BASE_CSS_VER ?>">
@@ -370,6 +379,7 @@ body.portrait-mode .mob-nav{display:none !important}
 .ov-pct{font-size:.72rem;font-weight:700;min-width:36px;text-align:right}
 </style>
 <script src="js/app.js"></script>
+<script src="assets/js/aq-white-label.js?v=<?= AQV2_ADMIN_ASSETS_VER ?>"></script>
 </head>
 <body>
 
@@ -425,9 +435,10 @@ body.portrait-mode .mob-nav{display:none !important}
 <!-- NAV -->
 <nav>
   <a href="/" class="logo">
-    <img src="../image/logo.png" width="28" height="28" alt="AquaIOT" style="object-fit:contain;">
-    <span class="logo-text">AQUA<span>IOT</span></span>
+    <img id="wlBrandLogo" src="../image/logo.png" width="28" height="28" alt="AquaIOT" style="object-fit:contain;">
+    <span class="logo-text" id="wlBrandText">AQUA<span>IOT</span></span>
   </a>
+  <span id="wlPoweredBy" style="display:none;font-size:.62rem;color:var(--muted);margin-left:.35rem;white-space:nowrap">Powered by AquaIOT</span>
   <div class="nav-ctr">
     <button id="btnVisaoGeral" onclick="showOverview()" style="display:none;background:rgba(0,207,255,.08);border:1px solid rgba(0,207,255,.2);border-radius:6px;padding:.26rem .6rem;color:var(--cyan);font-size:.72rem;font-weight:600;cursor:pointer;white-space:nowrap;flex-shrink:0">⊞ Geral</button>
     <span class="nav-lbl">Sistema</span>
@@ -2018,6 +2029,7 @@ function showOverview() {
   document.getElementById('loadingOverlay').classList.add('fade');
   document.getElementById('overviewPanel').style.display = '';
   document.getElementById('sysSelect').value = '';
+  if (window.AqWhiteLabel) AqWhiteLabel.reset();
   renderOvCards();
   loadOvStatus();
   _startOvRefresh();
@@ -2064,7 +2076,7 @@ async function loadOvStatus() {
       let saidas = [];
       try { saidas = Array.isArray(ss?.saidasDigitais) ? ss.saidasDigitais : JSON.parse(ss?.saidasDigitais ?? '[]'); } catch(e) {}
       _ovStatus[codigo] = {
-        online:   !!ss,
+        online:   !!ss && aqLeituraRecente(d?.data_update),
         nivelSup: ss?.nivelPrcTanqueSuperior ?? null,
         nivelInf: ss?.nivelPrcTanqueInferior ?? null,
         saidas:   saidas,
@@ -2152,6 +2164,17 @@ async function loadDashboard(codigo, silent=false){
   if(!codigo)return;
   sessionStorage.setItem('aq_last_sistema_mcd', String(codigo));
   clearInterval(refreshInterval);
+  // White label do parceiro vinculado a este equipamento
+  if (!silent && window.AqWhiteLabel) {
+    AqWhiteLabel.applyForSistema(codigo).then((b) => {
+      const _selOpt2 = document.getElementById('sysSelect');
+      const _opt2 = _selOpt2 && _selOpt2.querySelector(`option[value="${codigo}"]`);
+      if (_opt2) {
+        const brand = (b && b.nome_produto) ? b.nome_produto : 'AquaIOT';
+        document.title = brand + ' — ' + _opt2.textContent;
+      }
+    });
+  }
   // Atualiza título da aba com alias/nome do sistema selecionado
   const _selOpt = document.getElementById('sysSelect');
   if (_selOpt) {
@@ -2361,7 +2384,8 @@ function renderStatus(data){
   const ea1=s.EntradaAnalogica1??s.entradaAnalogica1??null;
   const ea2=s.EntradaAnalogica2??s.entradaAnalogica2??null;
   const vazao=s.vazaoLitroDiaH1??s.vazao??null;
-  const online=s.ip_local&&s.ip_local!=='0.0.0.0';
+  // Online só com leitura recente: a Monitron devolve os últimos valores mesmo com o equipamento offline.
+  const online=!!(s.ip_local&&s.ip_local!=='0.0.0.0') && aqLeituraRecente(data.data_update);
 
   // NAV
   const utEl=document.getElementById('updateTime');if(utEl)utEl.textContent=data.data_update??'--';

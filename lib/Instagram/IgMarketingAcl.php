@@ -39,6 +39,7 @@ function ig_marketing_action_names(): array
         'ig_post_publicar_agora',
         'ig_post_cancelar',
         'ig_post_retry',
+        'ig_claude_ia_status',
     ];
 }
 

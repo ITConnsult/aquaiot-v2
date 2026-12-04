@@ -166,6 +166,12 @@ async function igSalvarSeEditavel() {
   return true;
 }
 
+function igFmtUsd(v) {
+  const n = parseFloat(v);
+  if (!Number.isFinite(n)) return '—';
+  return 'US$ ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function igOAuthParams() {
   const fromSearch = new URLSearchParams(location.search);
   if (fromSearch.get('oauth_ok') || fromSearch.get('oauth_err')) return fromSearch;
@@ -178,6 +184,7 @@ function igOAuthParams() {
 function igInit() {
   if (igInited) {
     igLoadConta();
+    igLoadClaudeIa();
     igLoadResumo();
     igLoadPosts();
     return;
@@ -195,6 +202,7 @@ function igInit() {
   if ((location.hash || '').startsWith('#instagram')) switchTab('instagram');
   igPreencherIdeiasSelect();
   igLoadConta();
+  igLoadClaudeIa();
   igLoadResumo();
   igLoadHorarioHint();
   igLoadPosts();
@@ -243,6 +251,66 @@ async function igLoadConta() {
     }
     if (btn) { btn.textContent = 'Conectar Meta'; btn.style.display = ''; }
   }
+}
+
+async function igLoadClaudeIa() {
+  const card = document.getElementById('igClaudeCard');
+  const el = document.getElementById('igClaudeStatus');
+  const note = document.getElementById('igClaudeNote');
+  const link = document.getElementById('igClaudeBillingLink');
+  if (!el) return;
+
+  const d = await api('ig_claude_ia_status').catch(() => null);
+  if (card) card.style.display = '';
+
+  if (!d || d.error) {
+    el.innerHTML = `<span style="color:var(--amber)">${esc(d?.error || 'Não foi possível carregar o status da IA')}</span>`;
+    if (note) note.textContent = '';
+    if (link) link.style.display = 'none';
+    return;
+  }
+
+  if (!d.configured) {
+    el.innerHTML = `<span style="color:var(--amber)">${esc(d.message || 'Claude não configurado')}</span>`;
+    if (note) note.textContent = '';
+    if (link) link.style.display = 'none';
+    return;
+  }
+
+  if (link && d.console_billing) {
+    link.href = d.console_billing;
+    link.style.display = '';
+  }
+
+  const tokens = d.tokens_mtd || {};
+  const spentLbl = d.spent_source === 'admin_api' ? 'Gasto oficial no mês' : 'Gasto estimado no mês';
+  let html = '';
+
+  if (d.can_show_remaining && d.remaining_usd != null) {
+    const color = d.low_balance ? 'var(--amber)' : 'var(--green)';
+    html += `<div><strong style="color:${color}">Saldo estimado: ${igFmtUsd(d.remaining_usd)}</strong>`
+      + ` <span style="color:var(--txt3);font-size:.78rem">de ${igFmtUsd(d.prepaid_usd)} pré-pago</span></div>`;
+    html += `<div style="margin-top:.35rem;font-size:.78rem;color:var(--txt2)">${spentLbl}: <strong>${igFmtUsd(d.spent_mtd_usd)}</strong></div>`;
+  } else {
+    html += `<div>${spentLbl}: <strong>${igFmtUsd(d.spent_mtd_usd)}</strong></div>`;
+    if (d.spent_official_usd != null && d.spent_local_usd != null && d.spent_source === 'admin_api') {
+      html += `<div style="font-size:.72rem;color:var(--txt3);margin-top:.2rem">Estimativa local (tokens): ${igFmtUsd(d.spent_local_usd)}</div>`;
+    }
+  }
+
+  html += `<div style="margin-top:.35rem;font-size:.72rem;color:var(--txt3)">`
+    + `Tokens no mês: ${(tokens.input || 0).toLocaleString('pt-BR')} entrada · ${(tokens.output || 0).toLocaleString('pt-BR')} saída`
+    + (tokens.calls ? ` · ${tokens.calls} chamadas` : '')
+    + `</div>`;
+
+  if (d.low_balance) {
+    html += `<div style="margin-top:.5rem;padding:.45rem .6rem;border-radius:6px;background:rgba(255,180,0,.1);border:1px solid rgba(255,180,0,.35);font-size:.72rem;color:var(--amber)">`
+      + '⚠ Saldo baixo — recarregue na Anthropic antes de gerar conteúdo em massa.'
+      + `</div>`;
+  }
+
+  el.innerHTML = html;
+  if (note) note.textContent = d.note || '';
 }
 
 async function igConectarMeta() {

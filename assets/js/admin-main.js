@@ -4,7 +4,7 @@ let clienteSearch  = '';
 let statusMap = {}, updatesMap = {};
 let ioConfig = null;
 
-const TAB_LABELS = {visaogeral:'Visão Geral',clientes:'Clientes',admins:'Administradores',contratos:'Contratos',chamados:'Chamados',whatsapp:'WhatsApp Inbox',instagram:'Instagram Marketing',financeiro:'Financeiro',orcamento:'Orçamento',sistemas:'Sistemas Monitron',config:'Configuração',manutencao:'Manutenção',historico:'Histórico de Nível',seguranca:'Segurança',auditoria:'Auditoria',rede:'Monitoramento de Rede',planos:'Planos',perfis:'Perfis de Acesso'};
+const TAB_LABELS = {visaogeral:'Visão Geral',clientes:'Clientes',admins:'Administradores',contratos:'Contratos',chamados:'Chamados',whatsapp:'WhatsApp Inbox',instagram:'Instagram Marketing',blog:'Blog Landing',parceiros:'API Parceiros',financeiro:'Financeiro',orcamento:'Orçamento',sistemas:'Sistemas Monitron',config:'Configuração',manutencao:'Manutenção',historico:'Histórico de Nível',seguranca:'Segurança',auditoria:'Auditoria',rede:'Monitoramento de Rede',planos:'Planos',perfis:'Perfis de Acesso'};
 
 /** Lista de abas permitidas no painel admin; ['*'] = todas (ver API `me.admin_tabs`). */
 let adminPainelTabs = ['*'];
@@ -16,6 +16,9 @@ function applyAdminPainelRestrictions() {
   document.querySelector('.main')?.classList.add('main-admin-whatsapp-only');
   document.getElementById('tab-whatsapp')?.classList.add('whatsapp-only-operator');
   if (tabs.includes('instagram') && !tabs.includes('whatsapp')) {
+    document.querySelector('.main')?.classList.add('main-admin-instagram-only');
+  }
+  if (tabs.includes('blog') && !tabs.includes('whatsapp') && !tabs.includes('instagram')) {
     document.querySelector('.main')?.classList.add('main-admin-instagram-only');
   }
   document.querySelectorAll('.sb-nav > .sb-section').forEach((s) => { s.style.display = 'none'; });
@@ -33,6 +36,7 @@ function applyAdminPainelRestrictions() {
   if (nb) nb.style.display = 'none';
   switchTab(tabs[0] || 'whatsapp');
   if (tabs[0] === 'instagram' && typeof igInit === 'function') igInit();
+  if (tabs[0] === 'blog' && typeof blogInit === 'function') blogInit();
 }
 
 function fcAdminToggleScopeRow() {
@@ -49,6 +53,7 @@ function fcPainelModoFromCliente(c) {
     const a = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (Array.isArray(a) && a.some((x) => String(x).toLowerCase() === 'whatsapp')) return 'whatsapp';
     if (Array.isArray(a) && a.some((x) => String(x).toLowerCase() === 'instagram')) return 'instagram';
+    if (Array.isArray(a) && a.some((x) => String(x).toLowerCase() === 'blog')) return 'blog';
   } catch (e) {}
   return 'full';
 }
@@ -80,6 +85,12 @@ function switchTab(n) {
   if (n === 'instagram' && typeof igInit === 'function') {
     igInit();
   }
+  if (n === 'blog' && typeof blogInit === 'function') {
+    blogInit();
+  }
+  if (n === 'parceiros' && typeof parceiroInit === 'function') {
+    parceiroInit();
+  }
 }
 
 // Init
@@ -96,6 +107,7 @@ function switchTab(n) {
   if (urole) {
     if (adminPainelTabs.includes('*')) urole.textContent = 'Super Admin';
     else if (adminPainelTabs.includes('instagram')) urole.textContent = 'Colaborador · Instagram';
+    else if (adminPainelTabs.includes('blog')) urole.textContent = 'Colaborador · Blog';
     else urole.textContent = 'Colaborador · WhatsApp';
   }
 
@@ -510,6 +522,22 @@ let nivelSupMap      = {};
 let nivelInfMap      = {};
 let _condOvInterval  = null;
 
+/** "dd/mm/aaaa hh:mm:ss" (Monitron, horário de Brasília) → timestamp em ms, ou null. */
+function aqDataMonitronTs(txt) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2}):(\d{2})$/.exec(String(txt || '').trim());
+  if (!m) return null;
+  const ts = Date.parse(`${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:${m[6]}-03:00`);
+  return isNaN(ts) ? null : ts;
+}
+
+/** "há 5 min", "há 3 h", "há 150 dias". */
+function aqTempoDesde(ts) {
+  const min = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (min < 60) return `há ${min} min`;
+  if (min < 2880) return `há ${Math.round(min / 60)} h`;
+  return `há ${Math.floor(min / 1440)} dias`;
+}
+
 async function loadCondOv(force) {
   try {
     const d = await api('admin_condominios_overview');
@@ -535,12 +563,19 @@ function renderCondOv() {
     let totalSis = c.sistemas.length;
     let onlineSis = 0;
     let nivelSupVals = [], nivelInfVals = [];
+    let ultimoDado = null; // leitura mais recente entre os sistemas offline
 
     c.sistemas.forEach(s => {
       const cod = s.codigo;
-      if (statusMap[cod] === true) { onlineSis++; online++; }
-      if (nivelSupMap[cod] !== null && nivelSupMap[cod] !== undefined) nivelSupVals.push(nivelSupMap[cod]);
-      if (nivelInfMap[cod] !== null && nivelInfMap[cod] !== undefined) nivelInfVals.push(nivelInfMap[cod]);
+      if (statusMap[cod] === true) {
+        onlineSis++; online++;
+        // Níveis só de sistemas online: offline, a Monitron devolve valores congelados (às vezes de meses).
+        if (nivelSupMap[cod] !== null && nivelSupMap[cod] !== undefined) nivelSupVals.push(nivelSupMap[cod]);
+        if (nivelInfMap[cod] !== null && nivelInfMap[cod] !== undefined) nivelInfVals.push(nivelInfMap[cod]);
+      } else {
+        const ts = aqDataMonitronTs(updatesMap[cod]);
+        if (ts && (!ultimoDado || ts > ultimoDado.ts)) ultimoDado = { ts, txt: updatesMap[cod] };
+      }
     });
     alertaTotal += c.alertas;
 
@@ -590,7 +625,9 @@ function renderCondOv() {
           </div>
           <div style="font-size:.7rem;color:${lvlColor(nivelInf)};font-weight:600;margin-top:.15rem">${nivelInf}%</div>
         </div>` : ''}
-        ${nivelSup === null && nivelInf === null ? `<div style="font-size:.7rem;color:var(--txt3)">Nível não disponível</div>` : ''}
+        ${nivelSup === null && nivelInf === null ? (allOffline && ultimoDado
+          ? `<div style="font-size:.7rem;color:var(--txt3);line-height:1.4">Sem comunicação · último dado ${aqTempoDesde(ultimoDado.ts)}<br><span style="opacity:.8">${esc(ultimoDado.txt.slice(0, 10))}</span></div>`
+          : `<div style="font-size:.7rem;color:var(--txt3)">Nível não disponível</div>`) : ''}
       </div>
     </div>`;
   });
@@ -743,7 +780,7 @@ async function salvarCliente() {
   if (document.getElementById('fc_admin').checked) {
     const sc = document.querySelector('input[name="fc_admin_scope"]:checked');
     const scope = sc ? sc.value : 'full';
-    body.admin_painel_modo = scope === 'whatsapp' ? 'whatsapp' : (scope === 'instagram' ? 'instagram' : 'full');
+    body.admin_painel_modo = scope === 'whatsapp' ? 'whatsapp' : (scope === 'instagram' ? 'instagram' : (scope === 'blog' ? 'blog' : 'full'));
     if (scope === 'instagram') body.admin_perfil_id = 1;
     else if (scope === 'full') body.admin_perfil_id = null;
   }

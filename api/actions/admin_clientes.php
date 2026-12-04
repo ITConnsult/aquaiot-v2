@@ -115,6 +115,8 @@ if ($action === 'admin_criar_cliente') {
             $perfilId = null;
             if ($admin && ig_marketing_admin_perfil_column_exists($pdo) && ($painelModo === 'instagram' || $painelModo === 'marketing_instagram')) {
                 $perfilId = 1;
+            } elseif ($admin && ig_marketing_admin_perfil_column_exists($pdo) && ($painelModo === 'blog' || $painelModo === 'marketing_blog')) {
+                $perfilId = 2;
             }
             if (ig_marketing_admin_perfil_column_exists($pdo)) {
                 $stmt = $pdo->prepare('INSERT INTO aq_clientes (nome, email, senha_hash, telefone, cep, logradouro, numero, complemento, bairro, cidade, estado, admin, vendedor, admin_painel_tabs, admin_perfil_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
@@ -191,6 +193,9 @@ if ($action === 'admin_editar_cliente') {
                 if ($modo === 'instagram' || $modo === 'marketing_instagram') {
                     $sets[] = 'admin_perfil_id = ?';
                     $vals[] = 1;
+                } elseif ($modo === 'blog' || $modo === 'marketing_blog') {
+                    $sets[] = 'admin_perfil_id = ?';
+                    $vals[] = 2;
                 } elseif ($modo === 'full') {
                     $sets[] = 'admin_perfil_id = ?';
                     $vals[] = null;

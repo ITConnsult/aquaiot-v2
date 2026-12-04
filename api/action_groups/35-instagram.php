@@ -45,5 +45,6 @@ return [
         'ig_post_set_media_type',
         'ig_post_upload_slide',
         'ig_post_remove_slide',
+        'ig_claude_ia_status',
     ],
 ];

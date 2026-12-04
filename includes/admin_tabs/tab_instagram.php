@@ -21,6 +21,17 @@
     </div>
   </div>
 
+  <div id="igClaudeCard" class="card" style="margin-bottom:1rem;padding:1rem 1.2rem;display:none">
+    <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start;justify-content:space-between">
+      <div style="flex:1;min-width:220px">
+        <div style="font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--cyan);opacity:.85">Créditos IA (Claude)</div>
+        <div id="igClaudeStatus" style="margin-top:.35rem;font-size:.88rem;color:var(--txt2)">Carregando…</div>
+        <div id="igClaudeNote" style="margin-top:.45rem;font-size:.68rem;color:var(--txt3);line-height:1.45;max-width:52rem"></div>
+      </div>
+      <a id="igClaudeBillingLink" class="btn btn-secondary btn-sm" href="https://console.anthropic.com/settings/billing" target="_blank" rel="noopener noreferrer" style="display:none">Abrir billing Anthropic ↗</a>
+    </div>
+  </div>
+
   <div id="igInsightsCard" class="card ig-insights-card" style="margin-bottom:1rem;padding:1rem 1.2rem;display:none">
     <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-start;justify-content:space-between;margin-bottom:.75rem">
       <div>

@@ -22,6 +22,12 @@ function aquaiot_claude_first_content_text(string $httpBody): string
 function aquaiot_claude_json_from_assistant_text(string $text): ?array
 {
     $text = trim($text);
+    if (preg_match('/```(?:json)?\s*(\{.*\})\s*```/s', $text, $m)) {
+        $json = json_decode($m[1], true);
+        if (is_array($json)) {
+            return $json;
+        }
+    }
     $json = json_decode($text, true);
     if (is_array($json)) {
         return $json;

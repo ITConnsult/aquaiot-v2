@@ -1495,3 +1495,9 @@ if ($action === 'ig_post_excluir') {
     audit_log($user, 'ig_post_excluir', 'ig_post', (string) $id);
     json_out(['ok' => true]);
 }
+
+if ($action === 'ig_claude_ia_status') {
+    require_ig_marketing($action);
+    require_once __DIR__ . '/../../lib/ClaudeBillingStatus.php';
+    json_out(ClaudeBillingStatus::getStatus());
+}

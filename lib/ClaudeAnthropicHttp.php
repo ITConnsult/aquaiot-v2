@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/ClaudeBillingStatus.php';
+
 /**
  * POST https://api.anthropic.com/v1/messages com retries (0, 2, 5 s).
  *
@@ -32,7 +34,12 @@ function aquaiot_anthropic_post_messages(array $payload, array $headers, int $ti
         $err  = curl_error($ch);
         curl_close($ch);
         if ($err === '' && $code === 200) {
-            return ['code' => $code, 'err' => $err, 'raw' => is_string($resp) ? $resp : ''];
+            $rawStr = is_string($resp) ? $resp : '';
+            if ($rawStr !== '') {
+                aquaiot_claude_record_usage_from_response($rawStr, $logLabel);
+            }
+
+            return ['code' => $code, 'err' => $err, 'raw' => $rawStr];
         }
         error_log('[AquaIOT] ' . $logLabel . ' tentativa ' . ($attempt + 1) . ' falhou: HTTP ' . $code . ' ' . $err);
     }

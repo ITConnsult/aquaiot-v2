@@ -171,6 +171,9 @@ function aquaiot_admin_painel_modo_to_db(?string $modo, int $admin): ?string
     if ($m === 'instagram' || $m === 'instagram_only' || $m === 'marketing_instagram') {
         return json_encode(['instagram'], JSON_UNESCAPED_UNICODE);
     }
+    if ($m === 'blog' || $m === 'blog_only' || $m === 'marketing_blog') {
+        return json_encode(['blog'], JSON_UNESCAPED_UNICODE);
+    }
 
     return null;
 }

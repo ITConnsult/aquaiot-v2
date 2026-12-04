@@ -104,8 +104,7 @@ class BlogContentGenerator
         $prompt = 'Você é redator SEO da AquaIOT (monitoramento de água e IoT para condomínios). '
             . 'Variação ' . $numero . ' de 3 — título e abordagem DIFERENTES das outras variações. '
             . 'Tom: ' . $tom . '.' . $ctx . ' '
-            . 'Responda APENAS JSON válido (sem markdown, sem texto fora do JSON): '
-            . '{"titulo":"...","slug":"...","meta_desc":"...","emoji":"💧","readtime":"6 min","corpo_html":"...","faq":[{"q":"...","a":"..."}]} '
+            . 'Entregue o artigo chamando a ferramenta salvar_artigo (não escreva o artigo fora dela). '
             . 'Regras: português do Brasil; slug minúsculas com hífens sem acentos, curto (3 a 6 palavras, só a palavra-chave); '
             . 'meta_desc de 140 a 158 chars com a palavra-chave e um benefício claro; titulo até 65 chars (não é cortado no Google) '
             . 'com a palavra-chave principal no início; '
@@ -124,10 +123,13 @@ class BlogContentGenerator
             . 'faq: 3 perguntas que as pessoas digitam no Google, com respostas diretas de 2 a 3 frases; '
             . 'menção natural à AquaIOT; sem preços inventados; sem <h1>. Briefing: ' . $briefing;
 
+        // Resposta estruturada por ferramenta: o HTML do corpo (com aspas nos links) não quebra mais o JSON.
         $payload = [
-            'model'      => 'claude-sonnet-4-6',
-            'max_tokens' => 6000,
-            'messages'   => [[
+            'model'       => 'claude-sonnet-4-6',
+            'max_tokens'  => 8000,
+            'tools'       => [self::ferramentaArtigo()],
+            'tool_choice' => ['type' => 'tool', 'name' => 'salvar_artigo'],
+            'messages'    => [[
                 'role'    => 'user',
                 'content' => [['type' => 'text', 'text' => $prompt]],
             ]],
@@ -144,11 +146,24 @@ class BlogContentGenerator
             return ['ok' => false, 'error' => 'Falha na IA (HTTP ' . $r['code'] . ')'];
         }
 
-        $text = aquaiot_claude_first_content_text($r['raw']);
-        $json = aquaiot_claude_json_from_assistant_text($text);
-        if (! is_array($json)) {
-            error_log('[blog_content_generator] JSON inválido var=' . $numero . ' len=' . strlen($text));
-            return ['ok' => false, 'error' => 'Formato de resposta da IA inválido (variação ' . $numero . ')'];
+        $resp = json_decode((string) $r['raw'], true);
+        $stop = (string) ($resp['stop_reason'] ?? '');
+        $json = null;
+        foreach ((array) ($resp['content'] ?? []) as $bloco) {
+            if (($bloco['type'] ?? '') === 'tool_use' && ($bloco['name'] ?? '') === 'salvar_artigo' && is_array($bloco['input'] ?? null)) {
+                $json = $bloco['input'];
+                break;
+            }
+        }
+        if ($json === null) {
+            // Resposta antiga em texto (sem a ferramenta): tenta o leitor de JSON.
+            $json = aquaiot_claude_json_from_assistant_text(aquaiot_claude_first_content_text((string) $r['raw']));
+        }
+        if (! is_array($json) || $stop === 'max_tokens') {
+            error_log('[blog_content_generator] resposta inválida var=' . $numero . ' stop=' . $stop);
+            return ['ok' => false, 'error' => $stop === 'max_tokens'
+                ? 'A IA não terminou o artigo (limite de tamanho). Tente de novo.'
+                : 'Formato de resposta da IA inválido (variação ' . $numero . ')'];
         }
 
         $item = self::sanitizeSugestao($json);
@@ -157,6 +172,40 @@ class BlogContentGenerator
         }
 
         return ['ok' => true, 'sugestao' => $item];
+    }
+
+    /** Ferramenta que recebe o artigo pronto (campos validados pelo esquema). */
+    private static function ferramentaArtigo(): array
+    {
+        $txt = static fn (string $d): array => ['type' => 'string', 'description' => $d];
+
+        return [
+            'name' => 'salvar_artigo',
+            'description' => 'Salva o artigo do blog da AquaIOT pronto para revisão e publicação.',
+            'input_schema' => [
+                'type' => 'object',
+                'properties' => [
+                    'titulo' => $txt('Título até 65 caracteres, com a palavra-chave no início'),
+                    'slug' => $txt('Slug curto em minúsculas com hífens, sem acentos'),
+                    'meta_desc' => $txt('Meta description de 140 a 158 caracteres'),
+                    'emoji' => $txt('Um emoji que represente o assunto'),
+                    'readtime' => $txt('Tempo de leitura, ex.: "6 min"'),
+                    'corpo_html' => $txt('Corpo do artigo em HTML simples (p, h2, h3, ul, li, strong, a), sem h1'),
+                    'faq' => [
+                        'type' => 'array',
+                        'description' => '3 perguntas frequentes com respostas diretas',
+                        'items' => [
+                            'type' => 'object',
+                            'properties' => ['q' => $txt('Pergunta'), 'a' => $txt('Resposta de 2 a 3 frases')],
+                            'required' => ['q', 'a'],
+                            'additionalProperties' => false,
+                        ],
+                    ],
+                ],
+                'required' => ['titulo', 'slug', 'meta_desc', 'emoji', 'readtime', 'corpo_html', 'faq'],
+                'additionalProperties' => false,
+            ],
+        ];
     }
 
     /**

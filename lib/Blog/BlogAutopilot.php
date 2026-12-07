@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/BlogContentGenerator.php';
 require_once __DIR__ . '/BlogPostService.php';
+require_once __DIR__ . '/BlogGit.php';
 require_once __DIR__ . '/../Seo/GoogleServiceAccountToken.php';
 require_once __DIR__ . '/../Seo/GoogleSearchConsoleNotifier.php';
 
@@ -487,6 +488,8 @@ class BlogAutopilot
         }
         // Publicação e relatório rodam mesmo com o piloto desligado (artigos já preparados seguem até o fim).
         self::publicarPendentes($log);
+        // Versiona no git o que foi publicado (pelo piloto ou à mão no painel) e envia ao GitHub.
+        BlogGit::sincronizar($log);
         self::talvezEnviarRelatorio($agora, $log);
     }
 }

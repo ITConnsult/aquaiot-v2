@@ -1249,3 +1249,28 @@ tbody td{padding:.7rem 1.1rem;font-size:.78rem;vertical-align:middle}
   border-radius:8px;
   padding:.45rem .55rem;
 }
+
+/* ── Pedidos do site (orçamento rápido) ── */
+.sp-inp{background:var(--card);border:1px solid var(--rim);border-radius:7px;padding:.38rem .75rem;color:var(--txt);font-family:'Inter',sans-serif;font-size:.8rem;outline:none}
+.sp-badge{display:inline-block;background:var(--cyan);color:#04111e;font-size:.62rem;font-weight:800;padding:.05rem .4rem;border-radius:20px;margin-left:.25rem;vertical-align:middle}
+.sp-resumo{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.6rem}
+.sp-card{background:var(--card);border:1px solid var(--rim);border-radius:10px;padding:.7rem .85rem;cursor:pointer;transition:border-color .15s}
+.sp-card:hover,.sp-card.on{border-color:var(--cyan)}
+.sp-card .n{font-size:1.35rem;font-weight:800;line-height:1.2}
+.sp-card .l{font-size:.68rem;color:var(--txt2);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.sp-st{display:inline-block;font-size:.66rem;font-weight:800;padding:.15rem .5rem;border-radius:20px;white-space:nowrap}
+.sp-st.novo{background:rgba(0,180,255,.15);color:var(--cyan)}
+.sp-st.contato{background:rgba(245,166,35,.15);color:var(--amber)}
+.sp-st.visita{background:rgba(139,92,246,.16);color:var(--purple)}
+.sp-st.proposta{background:rgba(0,180,255,.1);color:var(--txt)}
+.sp-st.fechado{background:rgba(0,217,126,.15);color:var(--green)}
+.sp-st.perdido{background:rgba(240,68,90,.12);color:var(--red)}
+.sp-tag{display:inline-block;font-size:.64rem;font-weight:700;padding:.1rem .4rem;border-radius:5px;background:var(--card2);border:1px solid var(--rim);margin:0 .2rem .2rem 0;white-space:nowrap}
+.sp-tbl tr.sp-linha{cursor:pointer}
+.sp-tbl tr.sp-linha:hover td{background:rgba(0,180,255,.05)}
+.sp-tbl td small{display:block;color:var(--txt2);font-size:.7rem}
+.sp-det{display:grid;grid-template-columns:auto 1fr;gap:.35rem 1rem;font-size:.82rem;margin:.4rem 0 1rem}
+.sp-det dt{color:var(--txt2)}
+.sp-det dd{font-weight:600}
+.sp-acoes{display:flex;gap:.5rem;flex-wrap:wrap;margin:.2rem 0 1rem}
+.sp-wa{background:#25d366!important;border-color:#25d366!important;color:#fff!important}

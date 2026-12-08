@@ -923,12 +923,13 @@ const ORC_STATUS_BADGE = {
 };
 
 function switchOrcSub(sub) {
-  ['orcamentos','catalogo','comissoes','metas','dashboard','proposta','composicao'].forEach(s => {
+  ['pedidos','orcamentos','catalogo','comissoes','metas','dashboard','proposta','composicao'].forEach(s => {
     const btn = document.getElementById('orcSub-'+s);
     const pane = document.getElementById('orcPane-'+s);
     if (btn) btn.classList.toggle('active', s === sub);
     if (pane) pane.style.display = s === sub ? '' : 'none';
   });
+  if (sub === 'pedidos' && typeof spCarregar === 'function') spCarregar();
   if (sub === 'catalogo') { switchOrcCatSub('produtos'); loadOrcProdutos(); }
   if (sub === 'comissoes') loadOrcComissoes();
   if (sub === 'metas') loadOrcMetas();

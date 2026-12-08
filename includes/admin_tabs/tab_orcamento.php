@@ -11,6 +11,7 @@
 
       <!-- Sub-tabs -->
       <div style="display:flex;gap:.3rem;border-bottom:1px solid var(--rim);margin-bottom:1.2rem;flex-wrap:wrap;padding-bottom:.4rem">
+        <button class="fin-sub" id="orcSub-pedidos" onclick="switchOrcSub('pedidos')">🌐 Pedidos do site <span id="spBadgeSub" class="sp-badge" style="display:none"></span></button>
         <button class="fin-sub active" id="orcSub-orcamentos" onclick="switchOrcSub('orcamentos')">📋 Orçamentos</button>
         <button class="fin-sub" id="orcSub-catalogo" onclick="switchOrcSub('catalogo')">📦 Catálogo</button>
         <button class="fin-sub" id="orcSub-comissoes" onclick="switchOrcSub('comissoes')">💰 Comissões</button>
@@ -18,6 +19,38 @@
         <button class="fin-sub" id="orcSub-dashboard" onclick="switchOrcSub('dashboard')">📊 Dashboard</button>
         <button class="fin-sub" id="orcSub-proposta" onclick="switchOrcSub('proposta')">✨ Proposta IA</button>
         <button class="fin-sub" id="orcSub-composicao" onclick="switchOrcSub('composicao')">🧩 Composição</button>
+      </div>
+
+      <!-- ── PEDIDOS DO SITE (orçamento rápido em aquaiot.com.br/orcamento/) ── -->
+      <div id="orcPane-pedidos" style="display:none">
+        <div class="sp-resumo" id="spResumo"></div>
+        <div style="display:flex;gap:.6rem;margin:.9rem 0 .8rem;flex-wrap:wrap;align-items:center">
+          <input type="month" id="spFiltroMes" onchange="spCarregar()" class="sp-inp">
+          <select id="spFiltroStatus" onchange="spCarregar()" class="sp-inp"><option value="">Todos os status</option></select>
+          <select id="spFiltroServico" onchange="spCarregar()" class="sp-inp">
+            <option value="">Todos os serviços</option>
+            <option value="agua">Água</option>
+            <option value="gas">Gás</option>
+            <option value="reservatorio">Reservatório</option>
+            <option value="bombas">Bombas</option>
+          </select>
+          <input type="search" id="spBusca" placeholder="Buscar nome, condomínio, cidade…" oninput="spBuscaDebounce()" class="sp-inp" style="min-width:220px">
+          <div style="flex:1"></div>
+          <button type="button" class="btn btn-outline" style="padding:.35rem .7rem;font-size:.75rem" onclick="document.getElementById('spFiltroMes').value='';spCarregar()">Todos os meses</button>
+          <a class="btn btn-outline" style="padding:.35rem .7rem;font-size:.75rem;text-decoration:none" href="/orcamento/" target="_blank" rel="noopener">Abrir página ↗</a>
+        </div>
+        <div class="panel"><div id="spTabela"><div class="empty"><span class="spinner"></span></div></div></div>
+      </div>
+
+      <!-- Detalhe do pedido -->
+      <div class="modal-bg" id="modalSitePedido">
+        <div class="modal" style="max-width:640px;width:95vw">
+          <div class="modal-header">
+            <h3 id="spModalTitulo">Pedido</h3>
+            <button class="modal-close" onclick="closeModal('modalSitePedido')">✕</button>
+          </div>
+          <div id="spModalCorpo"></div>
+        </div>
       </div>
 
       <!-- ── ORÇAMENTOS ── -->

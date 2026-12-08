@@ -178,7 +178,8 @@
         '<select id="spStatusSel" class="orc-field-select" style="width:100%">' + opts + '</select></div>' +
       '<div class="form-group form-group--mt"><label style="font-size:.75rem;color:var(--txt2);font-weight:700">Observações</label>' +
         '<textarea id="spObs" rows="4" style="width:100%;font-family:inherit;font-size:.85rem;padding:.5rem .7rem" placeholder="Ex.: visita marcada para 12/12 às 14h com o síndico">' + e(p.observacao || '') + '</textarea></div>' +
-      '<div style="display:flex;gap:.6rem;margin-top:1rem;justify-content:flex-end">' +
+      '<div style="display:flex;gap:.6rem;margin-top:1rem;justify-content:flex-end;align-items:center">' +
+        '<button class="btn btn-danger" id="spExcluirBtn" style="margin-right:auto" onclick="spExcluir(' + p.id + ')">🗑 Excluir</button>' +
         '<button class="btn btn-outline" onclick="closeModal(\'modalSitePedido\')">Fechar</button>' +
         '<button class="btn btn-primary" id="spSalvarBtn" onclick="spSalvar(' + p.id + ')">Salvar</button>' +
       '</div>';
@@ -194,6 +195,20 @@
     toast('Pedido atualizado', 'ok');
     closeModal('modalSitePedido');
     window.spCarregar();
+  };
+
+  window.spExcluir = async function (id) {
+    var p = pedidos.find(function (x) { return x.id === id; });
+    if (!p || !confirm('Excluir o pedido ' + p.protocolo + ' (' + p.nome + ')?\n\nUse para testes ou pedidos inválidos. Ele some da lista.')) return;
+    var btn = document.getElementById('spExcluirBtn');
+    btn.disabled = true;
+    var r = await post('sp_excluir', { id: id });
+    btn.disabled = false;
+    if (!r || r.error) { toast((r && r.error) || 'Erro ao excluir', 'err'); return; }
+    toast('Pedido excluído', 'ok');
+    closeModal('modalSitePedido');
+    window.spCarregar();
+    resumoInicial();
   };
 
   /** Abre o "Novo Orçamento" já com os dados do pedido. */

@@ -8,5 +8,6 @@ return [
         'sp_resumo',
         'sp_listar',
         'sp_salvar',
+        'sp_excluir',
     ],
 ];

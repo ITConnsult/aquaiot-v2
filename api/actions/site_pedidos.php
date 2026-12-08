@@ -46,9 +46,15 @@ function sp_schema(PDO $pdo): void
         KEY ix_recebido (recebido_em),
         KEY ix_status (status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    // Exclusão é lógica: o pedido continua no arquivo do site e seria reimportado se apagado.
+    $tem = $pdo->query("SHOW COLUMNS FROM site_pedidos LIKE 'excluido_em'")->fetch();
+    if (! $tem) {
+        $pdo->exec('ALTER TABLE site_pedidos ADD COLUMN excluido_em DATETIME NULL, ADD COLUMN excluido_por VARCHAR(80) NULL');
+    }
 }
 
-/** Importa os pedidos novos dos arquivos do site (idempotente: protocolo único). */
+/** Importa os pedidos dos arquivos do site (idempotente: protocolo único; uma linha posterior do
+ *  mesmo protocolo é atualização do cliente e substitui os dados, sem mexer em status/observação). */
 function sp_importar(PDO $pdo): int
 {
     $dir = dirname(__DIR__, 3) . '/data/orcamentos';
@@ -56,9 +62,14 @@ function sp_importar(PDO $pdo): int
     if ($arquivos === []) {
         return 0;
     }
-    $ins = $pdo->prepare('INSERT IGNORE INTO site_pedidos
+    $ins = $pdo->prepare('INSERT INTO site_pedidos
         (protocolo, recebido_em, nome, whatsapp, email, condominio, cidade, perfil, servicos, aptos, blocos, prazo, estimativa, medidores, dados_json)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)');
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE nome=VALUES(nome), whatsapp=VALUES(whatsapp), email=VALUES(email),
+            condominio=VALUES(condominio), cidade=VALUES(cidade), perfil=VALUES(perfil), servicos=VALUES(servicos),
+            aptos=VALUES(aptos), blocos=VALUES(blocos), prazo=VALUES(prazo), estimativa=VALUES(estimativa),
+            medidores=VALUES(medidores), dados_json=VALUES(dados_json)');
+    $existe = $pdo->prepare('SELECT 1 FROM site_pedidos WHERE protocolo = ?');
     $novos = 0;
     // Só os dois últimos meses: os anteriores já foram importados.
     foreach (array_slice($arquivos, -2) as $arq) {
@@ -68,6 +79,8 @@ function sp_importar(PDO $pdo): int
                 continue;
             }
             $ts = strtotime((string) ($d['recebido_em'] ?? '')) ?: time();
+            $existe->execute([(string) $d['protocolo']]);
+            $ja = (bool) $existe->fetchColumn();
             $est = is_array($d['estimativa'] ?? null) ? $d['estimativa'] : null;
             $ins->execute([
                 (string) $d['protocolo'], date('Y-m-d H:i:s', $ts),
@@ -80,7 +93,7 @@ function sp_importar(PDO $pdo): int
                 $est ? (float) $est['valor'] : null, $est ? (int) $est['medidores'] : null,
                 json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
             ]);
-            $novos += $ins->rowCount();
+            $novos += $ja ? 0 : 1;
         }
     }
 
@@ -126,7 +139,7 @@ if ($action === 'sp_resumo') {
     require_admin_painel_full();
     sp_schema($pdo);
     sp_importar($pdo);
-    $novos = (int) $pdo->query("SELECT COUNT(*) FROM site_pedidos WHERE status = 'novo'")->fetchColumn();
+    $novos = (int) $pdo->query("SELECT COUNT(*) FROM site_pedidos WHERE status = 'novo' AND excluido_em IS NULL")->fetchColumn();
     json_out(['novos' => $novos]);
 }
 
@@ -135,7 +148,7 @@ if ($action === 'sp_listar') {
     sp_schema($pdo);
     sp_importar($pdo);
 
-    $where = [];
+    $where = ['excluido_em IS NULL'];
     $args = [];
     $mes = (string) ($input['mes'] ?? '');
     if (preg_match('/^\d{4}-\d{2}$/', $mes)) {
@@ -158,14 +171,14 @@ if ($action === 'sp_listar') {
         $like = '%' . $busca . '%';
         array_push($args, $like, $like, $like, $like, $like);
     }
-    $sql = 'SELECT * FROM site_pedidos' . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . ' ORDER BY recebido_em DESC LIMIT 500';
+    $sql = 'SELECT * FROM site_pedidos WHERE ' . implode(' AND ', $where) . ' ORDER BY recebido_em DESC LIMIT 500';
     $st = $pdo->prepare($sql);
     $st->execute($args);
     $rows = array_map('sp_row', $st->fetchAll(PDO::FETCH_ASSOC));
 
     // Resumo do período filtrado (mês), independente do filtro de status.
-    $resumoSql = 'SELECT status, COUNT(*) n, SUM(COALESCE(estimativa,0)) v FROM site_pedidos'
-        . (preg_match('/^\d{4}-\d{2}$/', $mes) ? " WHERE DATE_FORMAT(recebido_em, '%Y-%m') = ?" : '') . ' GROUP BY status';
+    $resumoSql = 'SELECT status, COUNT(*) n, SUM(COALESCE(estimativa,0)) v FROM site_pedidos WHERE excluido_em IS NULL'
+        . (preg_match('/^\d{4}-\d{2}$/', $mes) ? " AND DATE_FORMAT(recebido_em, '%Y-%m') = ?" : '') . ' GROUP BY status';
     $rs = $pdo->prepare($resumoSql);
     $rs->execute(preg_match('/^\d{4}-\d{2}$/', $mes) ? [$mes] : []);
     $porStatus = [];
@@ -206,4 +219,22 @@ if ($action === 'sp_salvar') {
     $r->execute([$id]);
     $row = $r->fetch(PDO::FETCH_ASSOC);
     json_out(['ok' => true, 'pedido' => $row ? sp_row($row) : null]);
+}
+
+if ($action === 'sp_excluir') {
+    require_admin_painel_full();
+    sp_schema($pdo);
+    $id = (int) ($input['id'] ?? 0);
+    $r = $pdo->prepare('SELECT protocolo, nome FROM site_pedidos WHERE id = ? AND excluido_em IS NULL');
+    $r->execute([$id]);
+    $row = $r->fetch(PDO::FETCH_ASSOC);
+    if (! $row) {
+        json_out(['error' => 'Pedido não encontrado'], 404);
+    }
+    $nome = (string) ($_SESSION['aq_nome'] ?? '');
+    $pdo->prepare('UPDATE site_pedidos SET excluido_em = NOW(), excluido_por = ? WHERE id = ?')->execute([mb_substr($nome, 0, 80), $id]);
+    if (function_exists('audit_log')) {
+        audit_log(['id' => (int) ($_SESSION['aq_id'] ?? 0), 'nome' => $nome], 'site_pedido_excluir', 'site_pedido', (string) $id, $row['protocolo'] . ' · ' . $row['nome']);
+    }
+    json_out(['ok' => true]);
 }

@@ -289,7 +289,7 @@ async function blogSalvarRascunho() {
   blogLoadPosts();
 }
 
-async function blogGerarSugestoes() {
+async function blogGerarSugestoes(forcar = false) {
   if (blogGenerating) return;
   blogAplicarIdeiaPronta();
   const briefing = document.getElementById('blogBriefing')?.value.trim() || '';
@@ -298,8 +298,16 @@ async function blogGerarSugestoes() {
   if (!id) return;
   blogSetGenerating(true, 'Gerando 3 versões com IA…');
   try {
-    const payload = Object.assign({ id }, blogBriefingPayload());
+    const payload = Object.assign({ id, forcar: forcar === true }, blogBriefingPayload());
     const d = await post('blog_post_gerar_sugestoes', payload);
+    if (d.repetido) {
+      blogSetGenerating(false);
+      const r = d.repetido;
+      if (confirm('O blog já tem um artigo sobre esse assunto:\n\n' + r.titulo + '\n' + r.endereco + '\n\nDois artigos iguais disputam a mesma busca no Google. O melhor é mudar o tema ou melhorar o artigo que já existe.\n\nGerar mesmo assim?')) {
+        return await blogGerarSugestoes(true);
+      }
+      return;
+    }
     if (d.error) return toast(d.error, 'err');
     const n = (d.sugestoes || []).length || d.count || 0;
     if (!n) return toast('A IA não retornou sugestões utilizáveis. Tente de novo.', 'err');

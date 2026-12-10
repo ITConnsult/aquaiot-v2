@@ -191,6 +191,10 @@ if ($action === 'blog_post_gerar_sugestoes') {
     if ($briefing === '') {
         json_out(['error' => 'Informe um briefing/tema para a IA'], 400);
     }
+    // Assunto que o blog já tem: avisa antes de gerar (a pessoa pode insistir com "forcar").
+    if (empty($input['forcar']) && ($rep = BlogContentGenerator::temaRepetido($briefing, $id)) !== null) {
+        json_out(['error' => 'Já existe um artigo sobre esse assunto: ' . $rep['titulo'], 'repetido' => $rep]); // 200: o painel só lê os detalhes de respostas ok
+    }
     $bPublico = trim((string) ($input['briefing_publico'] ?? $post['briefing_publico'] ?? ''));
     $bTom     = trim((string) ($input['briefing_tom'] ?? $post['briefing_tom'] ?? ''));
     $bCta     = trim((string) ($input['briefing_cta'] ?? $post['briefing_cta'] ?? ''));

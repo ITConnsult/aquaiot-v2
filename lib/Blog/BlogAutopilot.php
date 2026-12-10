@@ -3,21 +3,21 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/BlogContentGenerator.php';
 require_once __DIR__ . '/BlogPostService.php';
+require_once __DIR__ . '/BlogMelhoria.php';
 require_once __DIR__ . '/BlogGit.php';
 require_once __DIR__ . '/../Seo/GoogleServiceAccountToken.php';
 require_once __DIR__ . '/../Seo/GoogleSearchConsoleNotifier.php';
 
 /**
- * Piloto automático do blog (mesmo modelo do Instagram): 2 artigos por mês.
+ * Piloto automático do blog (mesmo modelo do Instagram): 1 melhoria e 1 artigo novo por mês.
  *
- *  - 1º horário do mês — DEMANDA: o assunto mais procurado no Google (Search Console, 90 dias):
- *    a página do blog/soluções com mais impressões ganha um artigo novo que aprofunda as buscas
- *    que levam até ela, com outro ângulo (nunca a mesma página duas vezes seguidas).
- *  - 2º horário do mês — TESTE: um assunto ainda pouco explorado (TEMAS_TESTE), para medir o mercado.
+ *  - 1º horário do mês — MELHORIA (BlogMelhoria): sugestões por e-mail para a página que mais aparece
+ *    no Google. Até dez/2026 gerava outro artigo sobre o mesmo assunto, que concorria com o primeiro.
+ *  - Demais horários — ARTIGO NOVO: um assunto de TEMAS_TESTE que o site ainda não responde.
  *
- * O artigo é preparado {antecedencia_h} horas antes e vai por e-mail. No modo "avisar" ele é publicado
- * sozinho no horário se ninguém cancelar (Rejeitar no painel); no modo "aprovar" espera a aprovação.
- * Todo dia 1 sai o relatório do blog no Google (impressões e cliques por artigo, demanda × teste).
+ * O artigo é preparado {antecedencia_h} horas antes e vai por e-mail. No modo "aprovar" (padrão) só é
+ * publicado depois da aprovação no painel; no modo "avisar" sai sozinho no horário se ninguém cancelar.
+ * Todo dia 1 sai o relatório do blog no Google (impressões e cliques por artigo).
  */
 class BlogAutopilot
 {
@@ -77,16 +77,16 @@ class BlogAutopilot
 
     public const CONFIG_PADRAO = [
         'ativo'          => true,
-        'dias_mes'       => [5, 20],   // 1º = demanda, 2º = teste
+        'dias_mes'       => [5, 20],   // 1º = melhoria, demais = artigo novo
         'hora'           => 9,
-        'modo'           => 'avisar',  // avisar | aprovar | silencioso
+        'modo'           => 'aprovar', // aprovar | avisar | silencioso
         'email'          => '',        // vazio = o mesmo e-mail do piloto do Instagram
         'antecedencia_h' => 24,
         'ultimo_relatorio' => null,
     ];
 
-    /** Buscas pela marca não indicam assunto. */
-    private const BUSCAS_IGNORADAS = '/aqua\s*-?\s*iot|aquaiot|aqua dot|aguatio/i';
+    /** Mês em que o relatório pede a decisão: manter os artigos novos ou ficar só com as melhorias. */
+    private const REAVALIAR_EM = '2027-03';
 
     // ── Banco ──────────────────────────────────────────────────────────────────
 
@@ -116,7 +116,7 @@ class BlogAutopilot
         $c['dias_mes'] = array_values(array_unique(array_filter(array_map('intval', (array) $c['dias_mes']), static fn (int $d): bool => $d >= 1 && $d <= 28)));
         sort($c['dias_mes']);
         $c['hora'] = max(0, min(23, (int) $c['hora']));
-        $c['modo'] = in_array($c['modo'], ['avisar', 'aprovar', 'silencioso'], true) ? $c['modo'] : 'avisar';
+        $c['modo'] = in_array($c['modo'], ['avisar', 'aprovar', 'silencioso'], true) ? $c['modo'] : 'aprovar';
         if (trim((string) $c['email']) === '') {
             // Mesmo destinatário dos avisos do Instagram.
             $ig = db()->query("SELECT config_json FROM ig_autopilot WHERE id=1")->fetchColumn();
@@ -149,7 +149,7 @@ class BlogAutopilot
             foreach ($cfg['dias_mes'] as $i => $dia) {
                 $q = $mes->setDate((int) $mes->format('Y'), (int) $mes->format('m'), $dia)->setTime($cfg['hora'], 0);
                 if ($q > $de && $q <= $ate) {
-                    $out[] = ['quando' => $q, 'estrategia' => $i === 0 ? 'demanda' : 'teste'];
+                    $out[] = ['quando' => $q, 'estrategia' => $i === 0 ? 'melhoria' : 'teste'];
                 }
             }
         }
@@ -202,59 +202,33 @@ class BlogAutopilot
     // ── Escolha do assunto ─────────────────────────────────────────────────────
 
     /**
-     * DEMANDA: página de conteúdo com mais impressões (sem repetir a última) e as buscas que levam a ela.
+     * Próximo assunto novo: nunca usado pelo piloto e que nenhum artigo do site já responde.
+     * Sem assunto inédito devolve null (melhor não publicar do que repetir).
      *
+     * @param  null|callable(string):?array $repetido verificação trocada nos testes
+     * @param  null|list<string> $usados
      * @return array{tema:string,label:string,briefing:string,publico:string}|null
      */
-    public static function temaDemanda(): ?array
+    public static function temaNovo(?callable $repetido = null, ?array $usados = null, ?callable $log = null): ?array
     {
-        $paginas = array_values(array_filter(
-            self::searchConsole('page', 90),
-            static fn (array $p): bool => (bool) preg_match('#^https://aquaiot\.com\.br/(blog|solucoes)/[a-z0-9-]+/$#', $p['chave'])
-        ));
-        usort($paginas, static fn ($a, $b) => $b['impressoes'] <=> $a['impressoes']);
-        $ultima = db()->query("SELECT tema FROM blog_posts WHERE origem='auto' AND estrategia='demanda' ORDER BY id DESC LIMIT 1")->fetchColumn();
-
-        foreach ($paginas as $p) {
-            $tema = 'demanda:' . parse_url($p['chave'], PHP_URL_PATH);
-            if ($tema === $ultima) {
+        $repetido ??= static fn (string $b): ?array => BlogContentGenerator::temaRepetido($b);
+        $usados ??= db()->query("SELECT DISTINCT tema FROM blog_posts WHERE origem='auto' AND tema IS NOT NULL")->fetchAll(PDO::FETCH_COLUMN);
+        foreach (self::TEMAS_TESTE as $chave => $t) {
+            if (in_array($chave, $usados, true)) {
                 continue;
             }
-            $buscas = array_values(array_filter(
-                self::searchConsole('query', 90, [['dimension' => 'page', 'operator' => 'equals', 'expression' => $p['chave']]], 25),
-                static fn (array $q): bool => ! preg_match(self::BUSCAS_IGNORADAS, $q['chave'])
-            ));
-            usort($buscas, static fn ($a, $b) => $b['impressoes'] <=> $a['impressoes']);
-            $termos = array_slice(array_map(static fn (array $q): string => '"' . $q['chave'] . '"', $buscas), 0, 8);
-            $path = (string) parse_url($p['chave'], PHP_URL_PATH);
+            $r = $repetido($t['briefing']);
+            if ($r !== null) {
+                if ($log) {
+                    $log('Assunto "' . $t['label'] . '" pulado: já existe ' . $r['endereco']);
+                }
+                continue;
+            }
 
-            return [
-                'tema' => $tema,
-                'label' => 'Mais procurado: ' . $path . ' (' . $p['impressoes'] . ' impressões em 90 dias)',
-                'briefing' => 'Este é o assunto que mais aparece no Google para o site da AquaIOT: a página ' . $path
-                    . ' teve ' . $p['impressoes'] . ' impressões nos últimos 90 dias.'
-                    . ($termos !== [] ? ' Buscas reais que levam até ela: ' . implode(', ', $termos) . '.' : '')
-                    . ' Escreva um artigo NOVO que aprofunde esse assunto com outro ângulo (dúvida prática, passo a passo, erros comuns ou caso de uso),'
-                    . ' sem repetir o conteúdo da página existente, e inclua um link para ' . $path . '.',
-                'publico' => 'Síndicos, zeladores e administradoras de condomínios',
-            ];
+            return ['tema' => $chave, 'label' => 'Assunto novo: ' . $t['label'], 'briefing' => $t['briefing'], 'publico' => $t['publico']];
         }
 
         return null;
-    }
-
-    /** TESTE: o assunto da lista menos usado até agora (empate: ordem da lista). */
-    public static function temaTeste(): array
-    {
-        $usos = [];
-        foreach (db()->query("SELECT tema, COUNT(*) n FROM blog_posts WHERE origem='auto' AND estrategia='teste' GROUP BY tema") as $r) {
-            $usos[(string) $r['tema']] = (int) $r['n'];
-        }
-        $chaves = array_keys(self::TEMAS_TESTE);
-        usort($chaves, static fn ($a, $b) => (($usos[$a] ?? 0) <=> ($usos[$b] ?? 0)) ?: (array_search($a, array_keys(self::TEMAS_TESTE), true) <=> array_search($b, array_keys(self::TEMAS_TESTE), true)));
-        $t = self::TEMAS_TESTE[$chaves[0]];
-
-        return ['tema' => $chaves[0], 'label' => 'Teste de mercado: ' . $t['label'], 'briefing' => $t['briefing'], 'publico' => $t['publico']];
     }
 
     // ── Preparo e publicação ───────────────────────────────────────────────────
@@ -281,9 +255,11 @@ class BlogAutopilot
             $pdo->prepare('DELETE FROM blog_posts WHERE id=?')->execute([(int) $existente['id']]);
         }
 
-        $tema = $estrategia === 'demanda' ? (self::temaDemanda() ?? self::temaTeste()) : self::temaTeste();
-        if ($estrategia === 'demanda' && ! str_starts_with($tema['tema'], 'demanda:')) {
-            $estrategia = 'teste'; // Search Console indisponível: usa um assunto de teste.
+        $tema = self::temaNovo(null, null, $log);
+        if ($tema === null) {
+            $log('Nenhum assunto inédito na lista (TEMAS_TESTE): nenhum artigo novo neste horário');
+
+            return ['ok' => true];
         }
         $briefing = $tema['briefing'] . ' Não invente estatísticas, valores de tarifa nem números de leis ou normas que você não tenha certeza.';
         $cfg = self::config();
@@ -360,6 +336,7 @@ class BlogAutopilot
         } else {
             $acao = $cfg['modo'] === 'aprovar'
                 ? '<p><b>Este artigo só será publicado se você aprovar no painel.</b></p>'
+                    . '<p>Antes de aprovar, acrescente algo que só vocês têm: um caso real, uma foto de instalação ou um número medido.</p>'
                 : '<p>Se não fizer nada, ele será publicado automaticamente. Para editar ou cancelar (Rejeitar), abra o painel antes do horário.</p>';
             $corpo = '<h3 style="margin:14px 0 4px">' . $e($p['emoji'] ?? '') . ' ' . $e($p['titulo']) . '</h3>'
                 . '<p style="color:#555;margin:0 0 10px">' . $e($p['meta_desc']) . '</p>'
@@ -451,11 +428,12 @@ class BlogAutopilot
         foreach (array_slice($paginas, 0, 30) as $p) {
             $path = (string) parse_url($p['chave'], PHP_URL_PATH);
             $a = $autos[$path] ?? null;
-            $tag = $a ? ($a['estrategia'] === 'teste' ? '🧪 teste' : '🔥 demanda') : '';
+            $tag = $a ? ($a['estrategia'] === 'teste' ? '🧪 assunto novo' : '🤖 automático') : '';
             $linhas .= '<tr><td style="padding:4px 8px">' . $e($path) . '</td><td style="padding:4px 8px">' . $tag . '</td><td style="padding:4px 8px;text-align:right">' . $p['impressoes'] . '</td><td style="padding:4px 8px;text-align:right">' . $p['cliques'] . '</td><td style="padding:4px 8px;text-align:right">' . $p['posicao'] . '</td></tr>';
         }
         $html = '<div style="font-family:Arial,sans-serif;color:#0b1a2e;max-width:720px"><h2>Blog no Google — últimos 28 dias</h2>'
-            . '<p>Artigos automáticos: 🔥 demanda (assunto mais procurado) e 🧪 teste (assunto novo para medir o mercado). Um teste que ganha impressões vira candidato a novos artigos.</p>'
+            . ($mes === self::REAVALIAR_EM ? '<p style="background:#fff7e0;padding:10px;border-radius:8px"><b>Hora de decidir:</b> se os artigos automáticos continuam quase sem impressões, desligue os artigos novos e fique só com as melhorias.</p>' : '')
+            . '<p>🧪 marca os artigos automáticos de assunto novo. O nosso objetivo é que eles ganhem impressões sem tirar as dos artigos antigos.</p>'
             . '<table style="border-collapse:collapse;font-size:13px"><tr style="background:#f3f6fb"><th style="padding:4px 8px;text-align:left">Página</th><th></th><th style="padding:4px 8px">Impressões</th><th style="padding:4px 8px">Cliques</th><th style="padding:4px 8px">Posição</th></tr>'
             . ($linhas ?: '<tr><td colspan="5" style="padding:8px">Sem dados do Search Console.</td></tr>') . '</table></div>';
         $ok = aquaiot_send_mail((string) $cfg['email'], 'Blog: relatório do Google — ' . $agora->modify('-1 month')->format('m/Y'), $html);
@@ -480,7 +458,10 @@ class BlogAutopilot
         $agora = new DateTimeImmutable('now');
         if ($cfg['ativo'] && $cfg['dias_mes'] !== []) {
             foreach (self::slots($cfg, $agora, $agora->modify('+' . (int) $cfg['antecedencia_h'] . ' hours')) as $slot) {
-                $r = self::prepararSlot($slot['quando'], $slot['estrategia'], $log);
+                $r = $slot['estrategia'] === 'melhoria'
+                    ? BlogMelhoria::prepararSlot($slot['quando'], [self::class, 'searchConsole'], static fn (string $assunto, string $html): bool => trim((string) $cfg['email']) !== ''
+                        && aquaiot_send_mail((string) $cfg['email'], $assunto, $html), $log)
+                    : self::prepararSlot($slot['quando'], $slot['estrategia'], $log);
                 if (! $r['ok']) {
                     $log('Horário ' . $slot['quando']->format('d/m H\h') . ': ERRO ' . ($r['error'] ?? ''));
                 }

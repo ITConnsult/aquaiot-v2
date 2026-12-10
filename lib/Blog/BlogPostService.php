@@ -48,9 +48,12 @@ class BlogPostService
         if ($st->fetchColumn()) {
             return false;
         }
-        $dir = self::blogRootDir() . '/' . $slug;
-        if (is_dir($dir) && $excludeId === 0) {
-            return false;
+        // Pasta já existente: só serve para o próprio artigo que a publicou. Sem isto, um artigo novo com o
+        // mesmo endereço apagaria um artigo fixo do site (que não está em blog_posts) ou um redirecionamento.
+        if (is_dir(self::blogRootDir() . '/' . $slug)) {
+            $dono = $excludeId > 0 ? self::slugDaUrl((string) (self::getPost($excludeId)['publicado_url'] ?? '')) : null;
+
+            return $dono === $slug;
         }
 
         return true;
@@ -195,6 +198,10 @@ class BlogPostService
             'readtime'    => (string) ($post['readtime'] ?? '6 min'),
             'related'     => $related,
         ];
+        // " | Blog AquaIOT" só entra no <title> quando o total cabe em 60 caracteres.
+        if (mb_strlen($meta['title'] . ' | Blog AquaIOT') > 60) {
+            $meta['seo_title'] = $meta['title'];
+        }
         if ($faq !== []) {
             $meta['faq'] = $faq;
         }
@@ -258,7 +265,7 @@ class BlogPostService
         return array_slice($out, 0, $limit);
     }
 
-    private static function extractArticleMetaField(string $content, string $field): ?string
+    public static function extractArticleMetaField(string $content, string $field): ?string
     {
         $q = preg_quote($field, '/');
         $patterns = [

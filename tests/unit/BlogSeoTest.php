@@ -58,8 +58,8 @@ final class BlogSeoTest extends TestCase
 
     public function testInternalLinksKeepOnlySiteAddresses(): void
     {
-        $html = BlogContentGenerator::sanitizeLinks('<a href="/blog/bomba-dagua-condominio/" target="_blank">a</a> <a href="https://x.com">b</a> <a href="/">c</a> <a href="javascript:alert(1)">d</a>');
+        $html = BlogContentGenerator::sanitizeLinks('<a href="/blog/bomba-dagua-condominio/" target="_blank">a</a> <a href="https://x.com">b</a> <a href="/">c</a> <a href="javascript:alert(1)">d</a> <a href="/solucoes/monitoramento-de-reservatorio/">e</a>');
 
-        $this->assertSame('<a href="/blog/bomba-dagua-condominio/">a</a> <a>b</a> <a href="/">c</a> <a>d</a>', $html);
+        $this->assertSame('<a href="/blog/bomba-dagua-condominio/">a</a> <a>b</a> <a href="/">c</a> <a>d</a> <a href="/solucoes/monitoramento-de-reservatorio/">e</a>', $html);
     }
 }

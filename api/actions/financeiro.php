@@ -8,6 +8,11 @@ require_admin();
 $pdo  = db();
 $user = session_cliente(); // ['id', 'nome', 'admin', ...]
 
+require_once dirname(__DIR__, 2) . '/lib/Financeiro/FinEmpresa.php';
+if (str_starts_with((string) $action, 'fin_custo') || $action === 'fin_lucratividade' || $action === 'fin_dashboard') {
+    FinEmpresa::schema($pdo); // custos sem condomínio = custos da empresa
+}
+
 // ── fin_dashboard ─────────────────────────────────────────────────────────────
 if ($action === 'fin_dashboard') {
     $mesAtual = date('Y-m');
@@ -88,18 +93,9 @@ if ($action === 'fin_gerar_mes') {
     $competencia = $input['competencia'] ?? date('Y-m');
     if (!preg_match('/^\d{4}-\d{2}$/', $competencia)) json_out(['error' => 'Competência inválida'], 422);
 
-    $diasVenc = (int)($input['dias_vencimento'] ?? 10);
-    [$ano, $mes] = explode('-', $competencia);
-    $vencDate = date('Y-m-d', mktime(0, 0, 0, (int)$mes + 1, $diasVenc, (int)$ano));
-
-    $conds = $pdo->query("SELECT id, mensalidade FROM aq_condominios WHERE mensalidade > 0")->fetchAll();
-    $criadas = 0; $ignoradas = 0;
-    $ins = $pdo->prepare("INSERT IGNORE INTO fin_cobrancas (condominio_id,competencia,valor,vencimento,status) VALUES (?,?,?,?,'pendente')");
-    foreach ($conds as $c) {
-        $ins->execute([$c['id'], $competencia, $c['mensalidade'], $vencDate]);
-        $ins->rowCount() > 0 ? $criadas++ : $ignoradas++;
-    }
-    json_out(['criadas' => $criadas, 'ignoradas' => $ignoradas, 'vencimento' => $vencDate]);
+    $diasVenc = max(1, min(28, (int)($input['dias_vencimento'] ?? 10)));
+    // Condomínio com contrato cancelado não é cobrado depois do último mês do contrato.
+    json_out(FinEmpresa::gerarCobrancas($pdo, $competencia, $diasVenc));
 }
 
 if ($action === 'fin_registrar_pagamento') {
@@ -187,7 +183,9 @@ if ($action === 'fin_historico_condominio') {
 // ─────────────────────────────────────────────────────────────────────────────
 
 if ($action === 'fin_custos_listar') {
-    $condId    = isset($input['condominio_id']) ? (int)$input['condominio_id'] : null;
+    $condFiltro = (string)($input['condominio_id'] ?? '');
+    $somenteEmpresa = $condFiltro === 'empresa';
+    $condId    = $somenteEmpresa ? null : ((int)$condFiltro ?: null);
     $servicoId = isset($input['servico_id'])    ? (int)$input['servico_id']    : null;
     $periodo   = $input['periodo'] ?? date('Y-m');
 
@@ -196,7 +194,7 @@ if ($action === 'fin_custos_listar') {
         // Busca custos vinculados a uma OS específica (ignora período)
         $sql = "SELECT fc.*, c.nome AS condominio_nome, NULL AS servico_desc
                 FROM fin_custos fc
-                JOIN aq_condominios c ON c.id = fc.condominio_id
+                LEFT JOIN aq_condominios c ON c.id = fc.condominio_id
                 WHERE fc.servico_id = ?";
         $params[] = $servicoId;
     } else {
@@ -204,11 +202,12 @@ if ($action === 'fin_custos_listar') {
         $sql = "SELECT fc.*, c.nome AS condominio_nome,
                        fs.descricao AS servico_desc
                 FROM fin_custos fc
-                JOIN aq_condominios c ON c.id = fc.condominio_id
+                LEFT JOIN aq_condominios c ON c.id = fc.condominio_id
                 LEFT JOIN fin_servicos fs ON fs.id = fc.servico_id
                 WHERE DATE_FORMAT(fc.data,'%Y-%m') = ?";
         $params[] = $periodo;
         if ($condId) { $sql .= ' AND fc.condominio_id = ?'; $params[] = $condId; }
+        if ($somenteEmpresa) { $sql .= ' AND fc.condominio_id IS NULL'; }
     }
     $sql .= ' ORDER BY fc.data DESC, c.nome ASC';
 
@@ -219,7 +218,7 @@ if ($action === 'fin_custos_listar') {
 
 if ($action === 'fin_custo_salvar') {
     $id        = (int)($input['id'] ?? 0);
-    $condId    = (int)($input['condominio_id'] ?? 0);
+    $condId    = (int)($input['condominio_id'] ?? 0) ?: null; // sem condomínio = custo da empresa
     $servicoId = isset($input['servico_id']) && $input['servico_id'] !== '' ? (int)$input['servico_id'] : null;
     $data      = trim($input['data'] ?? '');
     $categoria = $input['categoria'] ?? 'outros';
@@ -233,10 +232,11 @@ if ($action === 'fin_custo_salvar') {
     $valorPago = isset($input['valor_pago']) && $input['valor_pago'] !== '' ? (float)$input['valor_pago'] : null;
     $forma     = trim($input['forma_pagamento'] ?? '');
 
-    if (!$condId || !$data || !$descricao || $valor <= 0) json_out(['error' => 'Campos obrigatórios: condomínio, data, descrição e valor'], 422);
+    if (!$data || !$descricao || $valor <= 0) json_out(['error' => 'Campos obrigatórios: data, descrição e valor'], 422);
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $data)) json_out(['error' => 'Data inválida'], 422);
     $pagoEmVal = ($pagoEm && preg_match('/^\d{4}-\d{2}-\d{2}$/', $pagoEm)) ? $pagoEm : null;
-    if (!in_array($categoria, ['manutencao','pecas','energia','transporte','mao_obra','outros'], true)) $categoria = 'outros';
+    if ($statusPag === 'pago' && $pagoEmVal === null) $pagoEmVal = date('Y-m-d'); // sem data o pagamento não entra no caixa
+    if (!isset(FinEmpresa::CATEGORIAS_CUSTO[$categoria])) $categoria = 'outros';
     if (!in_array($statusPag, ['pendente','pago','cancelado'], true)) $statusPag = 'pendente';
 
     $isNovo = !$id;
@@ -251,7 +251,7 @@ if ($action === 'fin_custo_salvar') {
 
     $condNome = $pdo->prepare("SELECT nome FROM aq_condominios WHERE id=?");
     $condNome->execute([$condId]);
-    $nomeC = $condNome->fetchColumn() ?: '#' . $condId;
+    $nomeC = $condId ? ($condNome->fetchColumn() ?: '#' . $condId) : 'AquaIoT (empresa)';
 
     audit_log($user, $isNovo ? 'fin_custo_criado' : 'fin_custo_atualizado', 'custo', (string)$id,
         $nomeC . ' — ' . $descricao,
@@ -277,7 +277,7 @@ if ($action === 'fin_custo_pagar') {
 if ($action === 'fin_custo_excluir') {
     $id = (int)($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'ID inválido'], 422);
-    $row = $pdo->prepare("SELECT fc.descricao, c.nome FROM fin_custos fc JOIN aq_condominios c ON c.id=fc.condominio_id WHERE fc.id=?");
+    $row = $pdo->prepare("SELECT fc.descricao, COALESCE(c.nome, 'AquaIoT (empresa)') AS nome FROM fin_custos fc LEFT JOIN aq_condominios c ON c.id=fc.condominio_id WHERE fc.id=?");
     $row->execute([$id]);
     $r = $row->fetch();
     $pdo->prepare("DELETE FROM fin_custos WHERE id=?")->execute([$id]);
@@ -430,7 +430,7 @@ if ($action === 'fin_lucratividade') {
                SUM(valor)                                                              AS total_custos,
                COUNT(*)                                                                AS qt_custos
         FROM fin_custos cu
-        WHERE $filtroCust AND status_pagamento != 'cancelado'
+        WHERE $filtroCust AND status_pagamento != 'cancelado' AND condominio_id IS NOT NULL
         GROUP BY condominio_id
     ");
     $stCust->execute([$periodo]);

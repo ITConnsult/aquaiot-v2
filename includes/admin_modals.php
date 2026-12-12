@@ -2185,7 +2185,7 @@
       <input type="hidden" id="finCustoId">
       <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
         <div class="form-group" style="grid-column:1/-1">
-          <label>Condomínio <span style="color:var(--red)">*</span></label>
+          <label>Condomínio <span style="font-size:.7rem;color:var(--txt3)">(deixe "AquaIoT" para custo da empresa)</span></label>
           <select id="finCustoCondominio" onchange="finCustoCarregarOS()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
             <option value="">— Selecione —</option>
           </select>
@@ -2197,11 +2197,24 @@
         <div class="form-group">
           <label>Categoria</label>
           <select id="finCustoCategoria" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
-            <option value="manutencao">Manutenção</option>
-            <option value="pecas">Peças</option>
-            <option value="energia">Energia</option>
-            <option value="transporte">Transporte</option>
-            <option value="mao_obra">Mão de obra</option>
+            <optgroup label="Empresa">
+              <option value="pro_labore">Pró-labore</option>
+              <option value="contabilidade">Contabilidade</option>
+              <option value="tecnologia">Tecnologia e hospedagem</option>
+              <option value="impostos">Impostos (DAS/INSS)</option>
+              <option value="bancario">Banco e tarifas</option>
+              <option value="telefonia">Telefone e internet</option>
+              <option value="marketing">Marketing</option>
+              <option value="equipamentos">Compra de equipamentos</option>
+              <option value="administrativo">Administrativo</option>
+            </optgroup>
+            <optgroup label="Operação (condomínios)">
+              <option value="manutencao">Manutenção</option>
+              <option value="pecas">Peças</option>
+              <option value="energia">Energia</option>
+              <option value="transporte">Transporte</option>
+              <option value="mao_obra">Mão de obra</option>
+            </optgroup>
             <option value="outros" selected>Outros</option>
           </select>
         </div>
@@ -2259,6 +2272,117 @@
       <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
         <button class="btn btn-outline" onclick="fecharFinCusto()">Cancelar</button>
         <button class="btn btn-primary" onclick="salvarFinCusto()">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: 💰 Nova receita ─────────────────────────────── -->
+<div id="modalFeReceita" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:560px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:92vh">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <span style="font-weight:700;font-size:.9rem" id="feRecTitulo">💰 Nova receita</span>
+      <button onclick="feFechar('modalFeReceita')" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem;overflow-y:auto;flex:1">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
+        <input type="hidden" id="feRecId">
+        <div class="form-group"><label>Data (competência) <span style="color:var(--red)">*</span></label><input type="date" id="feRecData"></div>
+        <div class="form-group"><label>Tipo</label><select id="feRecCategoria" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Descrição <span style="color:var(--red)">*</span></label><input type="text" id="feRecDesc" maxlength="300" placeholder="Ex: Síndico — dezembro"></div>
+        <div class="form-group"><label>Cliente</label><input type="text" id="feRecCliente" maxlength="150" placeholder="Nome do cliente"></div>
+        <div class="form-group"><label>Condomínio (opcional)</label><select id="feRecCond" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
+        <div class="form-group"><label>Valor (R$) <span style="color:var(--red)">*</span></label><input type="number" id="feRecValor" step="0.01" min="0.01"></div>
+        <div class="form-group"><label>Nota fiscal</label><input type="text" id="feRecNF" maxlength="100"></div>
+        <div class="form-group"><label>Situação</label><select id="feRecStatus" onchange="feRecTogglePag()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"><option value="pendente">A receber</option><option value="recebido">Recebido</option><option value="cancelado">Cancelado</option></select></div>
+        <div class="form-group" id="fgFeRecEm"><label>Recebido em</label><input type="date" id="feRecRecebidoEm"></div>
+        <div class="form-group" id="fgFeRecValor"><label>Valor recebido (R$)</label><input type="number" id="feRecValorRecebido" step="0.01" min="0" placeholder="Vazio = valor cheio"></div>
+        <div class="form-group" id="fgFeRecForma"><label>Forma</label><select id="feRecForma" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"><option value="">— Selecione —</option><option>PIX</option><option>Boleto</option><option>Transferência</option><option>Dinheiro</option><option>Cartão de Crédito</option><option>Débito Automático</option></select></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Observação</label><textarea id="feRecObs" rows="2" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
+        <button class="btn btn-outline" onclick="feFechar('modalFeReceita')">Cancelar</button>
+        <button class="btn btn-primary" onclick="feSalvarReceita()">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: 🔁 Novo recorrente ─────────────────────────────── -->
+<div id="modalFeRecorrente" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:560px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:92vh">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <span style="font-weight:700;font-size:.9rem" id="feRecorTitulo">🔁 Novo recorrente</span>
+      <button onclick="feFechar('modalFeRecorrente')" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem;overflow-y:auto;flex:1">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
+        <input type="hidden" id="feRecorId">
+        <div class="form-group"><label>É um</label><select id="feRecorTipo" onchange="feRecorTipoChange()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"><option value="custo">Custo</option><option value="receita">Receita</option></select></div>
+        <div class="form-group"><label>Categoria</label><select id="feRecorCategoria" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Descrição <span style="color:var(--red)">*</span></label><input type="text" id="feRecorDesc" maxlength="300" placeholder="Ex: Contabilidade ContaÁgil"></div>
+        <div class="form-group"><label>Valor mensal (R$) <span style="color:var(--red)">*</span></label><input type="number" id="feRecorValor" step="0.01" min="0.01"></div>
+        <div class="form-group"><label>Dia do vencimento</label><input type="number" id="feRecorDia" min="1" max="31" value="10"></div>
+        <div class="form-group" id="fgFeRecorFornec"><label>Fornecedor</label><input type="text" id="feRecorFornec" maxlength="200"></div>
+        <div class="form-group" id="fgFeRecorCliente" style="display:none"><label>Cliente</label><input type="text" id="feRecorCliente" maxlength="150"></div>
+        <div class="form-group"><label>Condomínio (opcional)</label><select id="feRecorCond" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
+        <div class="form-group"><label>A partir de</label><input type="month" id="feRecorInicio"></div>
+        <div class="form-group"><label>Até (opcional)</label><input type="month" id="feRecorFim"></div>
+        <div class="form-group" style="display:flex;align-items:center;gap:.5rem"><input type="checkbox" id="feRecorAtivo" checked style="width:auto"><label for="feRecorAtivo" style="margin:0">Ativo</label></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Observação</label><textarea id="feRecorObs" rows="2" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
+        <button class="btn btn-outline" onclick="feFechar('modalFeRecorrente')">Cancelar</button>
+        <button class="btn btn-primary" onclick="feSalvarRecorrente()">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: 🏦 Lançamento de caixa ─────────────────────────────── -->
+<div id="modalFeCaixa" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:500px;margin:1rem;overflow:hidden;display:flex;flex-direction:column;max-height:92vh">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center;flex-shrink:0">
+      <span style="font-weight:700;font-size:.9rem" id="feCxTitulo">🏦 Lançamento de caixa</span>
+      <button onclick="feFechar('modalFeCaixa')" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem;overflow-y:auto;flex:1">
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
+        <input type="hidden" id="feCxId">
+        <div class="form-group"><label>Data <span style="color:var(--red)">*</span></label><input type="date" id="feCxData"></div>
+        <div class="form-group"><label>Tipo de lançamento</label><select id="feCxCategoria" onchange="feCxCategoriaChange()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
+        <div class="form-group"><label>Entrada ou saída</label><select id="feCxTipo" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"><option value="entrada">Entrada</option><option value="saida">Saída</option></select></div>
+        <div class="form-group"><label>Valor (R$) <span style="color:var(--red)">*</span></label><input type="number" id="feCxValor" step="0.01" min="0.01"></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Descrição</label><input type="text" id="feCxDesc" maxlength="300" placeholder="Ex: Aporte do sócio para cobrir o mês"></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Observação</label><textarea id="feCxObs" rows="2" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical" placeholder="Ex: Pix da conta pessoal, comprovante enviado à contabilidade"></textarea></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
+        <button class="btn btn-outline" onclick="feFechar('modalFeCaixa')">Cancelar</button>
+        <button class="btn btn-primary" onclick="feSalvarCaixa()">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── MODAL: Cancelar contrato ─────────────────────────────── -->
+<div id="modalCancelarContrato" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center" onclick="if(event.target===this)this.style.display='none'">
+  <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:480px;margin:1rem;overflow:hidden">
+    <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center">
+      <span style="font-weight:700;font-size:.9rem">🚫 Cancelar contrato</span>
+      <button onclick="document.getElementById('modalCancelarContrato').style.display='none'" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
+    </div>
+    <div style="padding:1.2rem 1.4rem">
+      <input type="hidden" id="cancContratoId">
+      <div style="font-weight:600;margin-bottom:.4rem" id="cancContratoNome"></div>
+      <div style="font-size:.75rem;color:var(--txt3);margin-bottom:.9rem">O cadastro, os equipamentos e o histórico continuam. Só param as cobranças depois do último mês cobrado.</div>
+      <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
+        <div class="form-group"><label>Data do cancelamento</label><input type="date" id="cancContratoData"></div>
+        <div class="form-group"><label>Último mês cobrado</label><input type="month" id="cancContratoUltima"></div>
+        <div class="form-group" style="grid-column:1/-1"><label>Motivo (opcional)</label><textarea id="cancContratoMotivo" rows="2" maxlength="500" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea></div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
+        <button class="btn btn-outline" onclick="document.getElementById('modalCancelarContrato').style.display='none'">Voltar</button>
+        <button class="btn btn-primary" style="background:var(--red);border-color:var(--red)" onclick="confirmarCancelarContrato()">Cancelar contrato</button>
       </div>
     </div>
   </div>

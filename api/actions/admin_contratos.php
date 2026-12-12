@@ -12,6 +12,8 @@
 // ── LISTAR ────────────────────────────────────────────────────────────────────
 if ($action === 'admin_cond_listar') {
     require_admin();
+    require_once dirname(__DIR__, 2) . '/lib/Financeiro/FinEmpresa.php';
+    FinEmpresa::schemaContratos(db());
 
     $stmt = db()->query(
         'SELECT c.*,
@@ -167,6 +169,50 @@ if ($action === 'admin_cond_excluir') {
 
     audit_log($user, 'admin_cond_excluir', 'condominio', (string)$id, $cond['nome'], []);
     json_out(['ok' => true]);
+}
+
+// ── CANCELAR / REATIVAR CONTRATO ──────────────────────────────────────────────
+// O cadastro e o histórico continuam; só param as cobranças depois do último mês do contrato.
+if ($action === 'admin_cond_cancelar' || $action === 'admin_cond_reativar') {
+    require_admin_painel_full();
+    require_not_demo();
+    require_once dirname(__DIR__, 2) . '/lib/Financeiro/FinEmpresa.php';
+    $user = session_cliente();
+    $pdo = db();
+    FinEmpresa::schemaContratos($pdo);
+
+    $id = intval($input['id'] ?? 0);
+    $st = $pdo->prepare('SELECT nome FROM aq_condominios WHERE id = ?');
+    $st->execute([$id]);
+    $nome = $st->fetchColumn();
+    if ($nome === false) json_out(['error' => 'Condomínio não encontrado'], 404);
+
+    if ($action === 'admin_cond_reativar') {
+        $pdo->prepare('UPDATE aq_condominios SET contrato_cancelado_em = NULL, contrato_ultima_competencia = NULL, contrato_cancel_motivo = NULL WHERE id = ?')
+            ->execute([$id]);
+        audit_log($user, 'admin_cond_reativar', 'condominio', (string)$id, (string)$nome, []);
+        json_out(['ok' => true]);
+    }
+
+    $data = (string)($input['data'] ?? '');
+    $ultima = (string)($input['ultima_competencia'] ?? '');
+    $motivo = mb_substr(trim((string)($input['motivo'] ?? '')), 0, 500);
+    if (!FinEmpresa::dataValida($data)) json_out(['error' => 'Informe a data do cancelamento.'], 422);
+    if (!FinEmpresa::competenciaValida($ultima)) json_out(['error' => 'Informe o último mês cobrado.'], 422);
+
+    $pdo->beginTransaction();
+    $pdo->prepare('UPDATE aq_condominios SET contrato_cancelado_em = ?, contrato_ultima_competencia = ?, contrato_cancel_motivo = ? WHERE id = ?')
+        ->execute([$data, $ultima, $motivo ?: null, $id]);
+    // Cobranças em aberto de meses depois do contrato deixam de valer (as pagas ficam como estão).
+    $up = $pdo->prepare("UPDATE fin_cobrancas SET status = 'cancelado', observacao = CONCAT(COALESCE(observacao, ''), IF(observacao IS NULL OR observacao = '', '', ' | '), 'Contrato cancelado')
+        WHERE condominio_id = ? AND competencia > ? AND status IN ('pendente', 'atrasado')");
+    $up->execute([$id, $ultima]);
+    $canceladas = $up->rowCount();
+    $pdo->commit();
+
+    audit_log($user, 'admin_cond_cancelar', 'condominio', (string)$id, (string)$nome,
+        ['data' => $data, 'ultima_competencia' => $ultima, 'motivo' => $motivo, 'cobrancas_canceladas' => $canceladas]);
+    json_out(['ok' => true, 'cobrancas_canceladas' => $canceladas]);
 }
 
 // ── SALVAR SISTEMAS DO CONDOMÍNIO ─────────────────────────────────────────────

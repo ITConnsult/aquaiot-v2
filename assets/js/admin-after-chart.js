@@ -4,6 +4,7 @@ let condAtual = []; // sistemas já vinculados ao condomínio editado
 async function loadContratos() {
   const d = await api('admin_cond_listar');
   const lista = d.condominios || [];
+  _condLista = Object.fromEntries(lista.map(c => [c.id, c]));
   document.getElementById('badgeContratos').textContent = lista.length + ' condomínio' + (lista.length !== 1 ? 's' : '');
   document.getElementById('sbBadgeContratos').textContent = lista.length;
 
@@ -30,7 +31,7 @@ async function loadContratos() {
       const unidLabel = c.num_unidades > 0 ? `<span style="font-size:.67rem;color:var(--txt3)">(${c.num_unidades} un.)</span>` : '';
       return `<tr>
       <td>
-        <div class="user-name">${esc(c.nome)}</div>
+        <div class="user-name">${esc(c.nome)}${c.contrato_ultima_competencia ? ` <span class="status-chip" style="font-size:.6rem;background:rgba(255,80,80,.12);color:var(--red);border:1px solid rgba(255,80,80,.3)" title="${esc(c.contrato_cancel_motivo || '')}">Cancelado · cobrado até ${condFmtComp(c.contrato_ultima_competencia)}</span>` : ''}</div>
         <div class="user-email">${esc(c.localizacao || '—')}</div>
       </td>
       <td><span class="status-chip ${c.tipo === 'comodato' ? 'sc-active' : 'sc-admin'}" style="font-size:.65rem">${c.tipo === 'comodato' ? '&#x1F4CB; Comodato' : '&#x1F6D2; Compra'}</span></td>
@@ -48,6 +49,9 @@ async function loadContratos() {
         <button class="action-btn" title="Equipamentos" onclick="openCondSistemas(${c.id},'${esc(c.nome)}')"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="3" width="12" height="9" rx="1.5"/><path d="M5 14h6M8 12v2"/></svg></button>
         ${c.contrato_path ? `<a class="action-btn" href="api/?action=admin_cond_contrato_download&id=${c.id}" target="_blank" title="Ver Contrato"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 3h10v10H3zM5 6h6M5 8.5h4M5 11h3"/></svg></a>` : ''}
         <button class="action-btn" title="Relatório de Documentação" onclick="abrirRelatorioContrato(${c.id})">📋</button>
+        ${c.contrato_ultima_competencia
+          ? `<button class="action-btn" title="Reativar contrato" onclick="reativarContrato(${c.id})">↩</button>`
+          : `<button class="action-btn" title="Cancelar contrato" onclick="abrirCancelarContrato(${c.id})">🚫</button>`}
         <button class="action-btn danger" title="Excluir" onclick="excluirCond(${c.id},'${esc(c.nome)}')"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h10M5 4V2h6v2M6 7v5M10 7v5"/><rect x="4" y="4" width="8" height="10" rx="1"/></svg></button>
       </td>
     </tr>`;}).join('') +
@@ -242,6 +246,49 @@ function aplicarReajuste(acumuladoPct, label, key) {
   setTimeout(() => { campo.style.boxShadow = ''; }, 1400);
 
   toast(`Reajuste ${label} aplicado: R$ ${atual.toFixed(2).replace('.',',')} → R$ ${novo.toFixed(2).replace('.',',')}`, 'ok');
+}
+
+function condFmtComp(c) {
+  const [y, m] = String(c || '').split('-');
+  return m ? `${m}/${y}` : '—';
+}
+
+let _condLista = {};
+function abrirCancelarContrato(id) {
+  const c = _condLista[id];
+  if (!c) return;
+  const hoje = new Date();
+  document.getElementById('cancContratoId').value = id;
+  document.getElementById('cancContratoNome').textContent = c.nome;
+  document.getElementById('cancContratoData').value = hoje.toISOString().slice(0, 10);
+  document.getElementById('cancContratoUltima').value = hoje.toISOString().slice(0, 7);
+  document.getElementById('cancContratoMotivo').value = '';
+  document.getElementById('modalCancelarContrato').style.display = 'flex';
+}
+
+async function confirmarCancelarContrato() {
+  const id = +document.getElementById('cancContratoId').value;
+  const p = {
+    id,
+    data: document.getElementById('cancContratoData').value,
+    ultima_competencia: document.getElementById('cancContratoUltima').value,
+    motivo: document.getElementById('cancContratoMotivo').value.trim(),
+  };
+  if (!p.data || !p.ultima_competencia) { toast('Informe a data e o último mês cobrado.', 'err'); return; }
+  if (!confirm(`Cancelar o contrato de "${_condLista[id]?.nome}"?\n\nA última mensalidade cobrada será a de ${condFmtComp(p.ultima_competencia)}. Cobranças em aberto de meses seguintes serão canceladas.`)) return;
+  const r = await post('admin_cond_cancelar', p);
+  if (r.ok) {
+    document.getElementById('modalCancelarContrato').style.display = 'none';
+    toast('Contrato cancelado' + (r.cobrancas_canceladas ? ` · ${r.cobrancas_canceladas} cobrança(s) em aberto cancelada(s)` : ''), 'ok');
+    loadContratos();
+  } else toast(r.error || 'Erro ao cancelar', 'err');
+}
+
+async function reativarContrato(id) {
+  if (!confirm(`Reativar o contrato de "${_condLista[id]?.nome}"? As cobranças voltam a ser geradas nos próximos meses.`)) return;
+  const r = await post('admin_cond_reativar', { id });
+  if (r.ok) { toast('Contrato reativado', 'ok'); loadContratos(); }
+  else toast(r.error || 'Erro ao reativar', 'err');
 }
 
 async function excluirCond(id, nome) {

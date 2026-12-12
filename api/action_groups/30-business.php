@@ -10,6 +10,13 @@ return [
         'fin_servico_excluir', 'fin_condominios_listar', 'fin_sistemas_listar', 'fin_lucratividade',
         'fin_servicos_abertos', 'fin_gateway_status', 'fin_gateway_asaas_criar',
     ],
+    'fin_empresa' => [
+        'fe_meta', 'fe_aliquota_salvar',
+        'fe_receitas_listar', 'fe_receita_salvar', 'fe_receita_excluir',
+        'fe_recorrentes_listar', 'fe_recorrente_salvar', 'fe_recorrente_excluir', 'fe_recorrentes_gerar',
+        'fe_caixa_listar', 'fe_caixa_get', 'fe_caixa_salvar', 'fe_caixa_excluir',
+        'fe_resumo',
+    ],
     'orcamento' => [
         'orc_produtos_listar', 'orc_produto_salvar', 'orc_produto_excluir',
         'orc_servicos_listar', 'orc_servico_salvar', 'orc_servico_excluir',

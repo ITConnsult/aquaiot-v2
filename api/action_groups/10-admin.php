@@ -27,7 +27,7 @@ return [
     ],
     'admin_contratos' => [
         'admin_condominios_overview', 'admin_ficha_get', 'admin_cond_listar', 'admin_cond_get',
-        'admin_cond_salvar', 'admin_cond_excluir', 'admin_cond_sistemas_salvar',
+        'admin_cond_salvar', 'admin_cond_excluir', 'admin_cond_cancelar', 'admin_cond_reativar', 'admin_cond_sistemas_salvar',
         'admin_cond_contrato_download', 'admin_cond_igpm', 'admin_cond_stats',
         'admin_planos_listar', 'admin_plano_salvar', 'admin_plano_excluir',
         'admin_resp_listar', 'admin_resp_salvar', 'admin_resp_excluir',

@@ -415,7 +415,7 @@ $action_file = $API_ACTION_TO_FILE[$action] ?? null;
 $API_ADMIN_ONLY_FILES = [
     'admin_clientes', 'admin_sistemas', 'admin_config', 'admin_contratos',
     'admin_seguranca', 'admin_auditoria', 'manutencoes', 'financeiro',
-    'admin_parceiros',
+    'admin_parceiros', 'fin_empresa',
 ];
 if ($action_file !== null && in_array($action_file, $API_ADMIN_ONLY_FILES, true)) {
     require_admin();

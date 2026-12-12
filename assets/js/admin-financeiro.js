@@ -14,7 +14,12 @@ const FIN_STATUS_LABEL = {
   em_andamento:'<span style="color:var(--yellow)">● Em andamento</span>',
   concluido:   '<span style="color:var(--green)">● Concluído</span>',
 };
-const FIN_CAT_LABEL  = { manutencao:'Manutenção', pecas:'Peças', energia:'Energia', transporte:'Transporte', mao_obra:'Mão de obra', outros:'Outros' };
+const FIN_CAT_LABEL  = {
+  manutencao:'Manutenção', pecas:'Peças', energia:'Energia', transporte:'Transporte', mao_obra:'Mão de obra',
+  pro_labore:'Pró-labore', contabilidade:'Contabilidade', tecnologia:'Tecnologia e hospedagem', impostos:'Impostos (DAS/INSS)',
+  bancario:'Banco e tarifas', telefonia:'Telefone e internet', marketing:'Marketing', equipamentos:'Compra de equipamentos',
+  administrativo:'Administrativo', outros:'Outros',
+};
 const FIN_TIPO_LABEL = { preventiva:'Preventiva', corretiva:'Corretiva', instalacao:'Instalação', calibracao:'Calibração', vistoria:'Vistoria', outros:'Outros' };
 
 function finFmtComp(c) {
@@ -39,8 +44,10 @@ function btnTooltip(label) {
 let _finSubAtual = 'cobrancas';
 function switchFinSub(sub) {
   _finSubAtual = sub;
-  const subIds = { cobrancas:'finSubCob', custos:'finSubCust', servicos:'finSubServ', lucratividade:'finSubLucr' };
-  const btnIds = { cobrancas:'finSubBtnCob', custos:'finSubBtnCust', servicos:'finSubBtnServ', lucratividade:'finSubBtnLucr' };
+  const subIds = { cobrancas:'finSubCob', custos:'finSubCust', servicos:'finSubServ', lucratividade:'finSubLucr',
+                   receitas:'finSubRec', recorrentes:'finSubRecor', caixa:'finSubCaixa', resumo:'finSubResumo' };
+  const btnIds = { cobrancas:'finSubBtnCob', custos:'finSubBtnCust', servicos:'finSubBtnServ', lucratividade:'finSubBtnLucr',
+                   receitas:'finSubBtnRec', recorrentes:'finSubBtnRecor', caixa:'finSubBtnCaixa', resumo:'finSubBtnResumo' };
   Object.entries(subIds).forEach(([k,v]) => {
     document.getElementById(v).style.display = k === sub ? '' : 'none';
     const btn = document.getElementById(btnIds[k]);
@@ -49,6 +56,10 @@ function switchFinSub(sub) {
   if (sub === 'cobrancas')     loadFinCobrancas();
   if (sub === 'custos')        loadFinCustos();
   if (sub === 'servicos')      loadFinServicos();
+  if (sub === 'receitas')      feLoadReceitas();
+  if (sub === 'recorrentes')   feLoadRecorrentes();
+  if (sub === 'caixa')         feLoadCaixa();
+  if (sub === 'resumo')        feLoadResumo();
   // lucratividade carrega apenas ao clicar em Calcular
 }
 
@@ -72,6 +83,7 @@ async function loadFinanceiro() {
   if (_finSubAtual === 'cobrancas') loadFinCobrancas();
   else if (_finSubAtual === 'custos') loadFinCustos();
   else if (_finSubAtual === 'servicos') loadFinServicos();
+  else if (['receitas','recorrentes','caixa','resumo'].includes(_finSubAtual)) switchFinSub(_finSubAtual);
 }
 
 // Inicializa inputs de período
@@ -112,6 +124,13 @@ async function loadFinCobrancas() {
   const comp = document.getElementById('finCompetencia').value || new Date().toISOString().slice(0,7);
   await loadFinDash();
   if (seq !== _finCobSeq) return; // chamada mais recente já foi disparada — descarta esta
+  const regra = document.getElementById('finCobRegra');
+  if (regra && /^\d{4}-\d{2}$/.test(comp)) {
+    const [y, m] = comp.split('-').map(Number);
+    const prox = new Date(y, m, 1); // mês seguinte ao de uso
+    const mm = String(prox.getMonth() + 1).padStart(2, '0'), yy = prox.getFullYear();
+    regra.textContent = `Uso de ${finFmtComp(comp)} → cobrança emitida em 01/${mm}/${yy}, vencimento 10/${mm}/${yy}`;
+  }
   const d = await api('fin_cobrancas_listar&competencia=' + comp);
   if (seq !== _finCobSeq) return; // descarta se outra chamada chegou enquanto aguardava
   const el = document.getElementById('finTabela');
@@ -151,7 +170,7 @@ async function loadFinCobrancas() {
 
 async function finGerarMes() {
   const comp = document.getElementById('finCompetencia').value; if (!comp) return;
-  if (!confirm(`Gerar cobranças para ${finFmtComp(comp)}?\nCondomínios sem cobrança neste mês serão incluídos.`)) return;
+  if (!confirm(`Gerar as cobranças do uso de ${finFmtComp(comp)} (vencimento dia 10 do mês seguinte)?\nCondomínios sem cobrança neste mês serão incluídos. Isso já acontece sozinho todo dia 1º.`)) return;
   const btn = document.getElementById('btnFinGerar');
   btn.disabled = true; btn.textContent = 'Gerando…';
   const r = await post('fin_gerar_mes', { competencia: comp });
@@ -258,9 +277,10 @@ async function finCarregarCondominios() {
   if (!d || d.error) return;
   _finCondominios = d.condominios || [];
   const opts = _finCondominios.map(c => `<option value="${c.id}">${escHtml(c.nome)}</option>`).join('');
-  document.getElementById('finCustoCondominio').innerHTML = '<option value="">— Selecione —</option>' + opts;
+  document.getElementById('finCustoCondominio').innerHTML = '<option value="">AquaIoT (empresa)</option>' + opts;
   document.getElementById('finServCondominio').innerHTML  = '<option value="">— Selecione —</option>' + opts;
-  document.getElementById('finCustCondFiltro').innerHTML  = '<option value="">Todos os condomínios</option>' + opts;
+  document.getElementById('finCustCondFiltro').innerHTML  = '<option value="">Todos (empresa e condomínios)</option><option value="empresa">Só custos da empresa</option>' + opts;
+  ['feRecCond','feRecorCond'].forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = '<option value="">— Nenhum —</option>' + opts; });
   document.getElementById('finServCondFiltro').innerHTML  = '<option value="">Todos os condomínios</option>' + opts;
 }
 
@@ -284,7 +304,7 @@ async function loadFinCustos() {
     const dadosJson = escHtml(JSON.stringify(c));
     return `<tr>
       <td style="font-size:.75rem;color:var(--txt3)">${c.data?new Date(c.data+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td><span style="font-weight:600;font-size:.82rem">${escHtml(c.condominio_nome)}</span></td>
+      <td><span style="font-weight:600;font-size:.82rem">${c.condominio_id ? escHtml(c.condominio_nome) : '<span style="color:var(--cyan)">AquaIoT (empresa)</span>'}</span></td>
       <td><span style="font-size:.72rem;background:rgba(255,255,255,.07);padding:.1rem .4rem;border-radius:.3rem">${FIN_CAT_LABEL[c.categoria]||c.categoria}</span></td>
       <td style="font-size:.82rem">${escHtml(c.descricao)}</td>
       <td style="text-align:right;font-weight:600">${finFmt(c.valor)}</td>
@@ -302,7 +322,7 @@ async function loadFinCustos() {
   }).join('');
   el.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
     <thead><tr style="color:var(--txt3);border-bottom:1px solid rgba(255,255,255,.08)">
-      <th style="padding:.5rem .5rem;font-weight:500">Data</th><th style="padding:.5rem .5rem;font-weight:500">Condomínio</th>
+      <th style="padding:.5rem .5rem;font-weight:500">Data</th><th style="padding:.5rem .5rem;font-weight:500">De quem</th>
       <th style="padding:.5rem .5rem;font-weight:500">Categoria</th><th style="padding:.5rem .5rem;font-weight:500">Descrição</th>
       <th style="text-align:right;padding:.5rem .5rem;font-weight:500">Valor</th><th style="padding:.5rem .5rem;font-weight:500">Fornecedor</th>
       <th style="padding:.5rem .5rem;font-weight:500">St. Pag.</th><th style="padding:.5rem .5rem;font-weight:500">Pago em</th>
@@ -423,7 +443,6 @@ async function salvarFinCusto() {
     forma_pagamento: document.getElementById('finCustoForma').value,
     observacao: document.getElementById('finCustoObs').value.trim(),
   };
-  if (!payload.condominio_id) { toast('Selecione o condomínio.', 'error'); return; }
   if (!payload.data)          { toast('Informe a data.', 'error'); return; }
   if (!payload.descricao)     { toast('Informe a descrição.', 'error'); return; }
   if (!payload.valor || +payload.valor <= 0) { toast('Informe o valor.', 'error'); return; }
@@ -777,7 +796,7 @@ async function loadFinLucratividade() {
 })();
 
 // ── Fecha modais ao clicar fora ──────────────────────────────────────────
-['modalFinPag','modalFinHist','modalFinCusto','modalFinServico'].forEach(id => {
+['modalFinPag','modalFinHist','modalFinCusto','modalFinServico','modalFeReceita','modalFeRecorrente','modalFeCaixa'].forEach(id => {
   const el = document.getElementById(id);
   if (el) el.addEventListener('click', function(e) { if (e.target === this) this.style.display = 'none'; });
 });

@@ -226,7 +226,7 @@
               <div class="kpi-card green" style="height:100%;box-sizing:border-box">
                 <div class="kpi-label">Receita do Mês</div>
                 <div class="kpi-val green" id="finVgReceita" style="font-size:1.05rem">—</div>
-                <div class="kpi-delta">Cobranças pagas (competência)</div>
+                <div class="kpi-delta">Entradas pagas no mês</div>
                 <div class="kpi-sub" id="finVgReceitaSub">—</div>
               </div>
             </div>

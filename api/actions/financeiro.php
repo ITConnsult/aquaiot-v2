@@ -15,55 +15,65 @@ if (str_starts_with((string) $action, 'fin_custo') || $action === 'fin_lucrativi
 
 // ── fin_dashboard ─────────────────────────────────────────────────────────────
 if ($action === 'fin_dashboard') {
+    // Visão do mês corrente pelo DINHEIRO (data de pagamento/recebimento), não pela competência:
+    // a mensalidade de novembro é paga em 10/12, então entra no "Recebido" de dezembro.
     $mesAtual = date('Y-m');
+    $de = $mesAtual . '-01';
+    $ate = date('Y-m-t');
+    $hoje = date('Y-m-d');
 
-    $row = $pdo->query("SELECT COUNT(*) AS total_conds, SUM(mensalidade) AS receita_esperada FROM aq_condominios")->fetch();
+    $recMens = 0.0; $recOutras = 0.0; $pagos = 0.0;
+    foreach (FinEmpresa::movimentos($pdo, $de, $ate) as $m) {
+        if ($m['origem'] === 'mensalidade') { $recMens += $m['valor']; }
+        elseif ($m['origem'] === 'os' || $m['origem'] === 'receita') { $recOutras += $m['valor']; }
+        elseif ($m['origem'] === 'custo') { $pagos += $m['valor']; }
+    }
 
-    $cobMes = $pdo->prepare("
+    $cob = $pdo->prepare("
         SELECT
             SUM(CASE WHEN status IN ('pendente','atrasado') THEN valor ELSE 0 END) AS a_receber,
-            SUM(CASE WHEN status = 'pago' THEN COALESCE(valor_pago, valor) ELSE 0 END) AS recebido,
-            SUM(CASE WHEN status = 'atrasado' THEN valor ELSE 0 END) AS atrasado,
-            COUNT(CASE WHEN status IN ('pendente','atrasado') THEN 1 END) AS qt_pendente,
-            COUNT(CASE WHEN status = 'pago' THEN 1 END) AS qt_pago,
-            COUNT(CASE WHEN status = 'atrasado' THEN 1 END) AS qt_atrasado
-        FROM fin_cobrancas WHERE competencia = ?
+            SUM(CASE WHEN status = 'atrasado' OR (status = 'pendente' AND vencimento < ?) THEN valor ELSE 0 END) AS atrasado,
+            COUNT(CASE WHEN status = 'atrasado' OR (status = 'pendente' AND vencimento < ?) THEN 1 END) AS qt_atrasado,
+            COUNT(CASE WHEN status = 'pendente' AND vencimento BETWEEN ? AND ? THEN 1 END) AS qt_vencendo,
+            MIN(CASE WHEN status IN ('pendente','atrasado') THEN vencimento END) AS prox_venc
+        FROM fin_cobrancas
     ");
-    $cobMes->execute([$mesAtual]);
-    $kpi = $cobMes->fetch();
+    $semana = date('Y-m-d', strtotime('+7 days'));
+    $cob->execute([$hoje, $hoje, $hoje, $semana]);
+    $kc = $cob->fetch(PDO::FETCH_ASSOC);
 
-    $custMes = $pdo->prepare("
-        SELECT
-            SUM(valor) AS total_custos,
-            SUM(CASE WHEN status_pagamento = 'pendente' THEN valor ELSE 0 END) AS custos_pendentes
-        FROM fin_custos WHERE DATE_FORMAT(data,'%Y-%m') = ?
+    $rp = $pdo->query("SELECT COALESCE(SUM(valor),0) FROM fin_receitas WHERE status = 'pendente'")->fetchColumn();
+
+    $cust = $pdo->prepare("
+        SELECT COALESCE(SUM(valor),0) AS total,
+               COALESCE(SUM(CASE WHEN status_pagamento = 'pendente' THEN valor ELSE 0 END),0) AS pendentes,
+               COUNT(CASE WHEN status_pagamento = 'pendente' THEN 1 END) AS qt_pendentes
+        FROM fin_custos WHERE data BETWEEN ? AND ?
     ");
-    $custMes->execute([$mesAtual]);
-    $kpiCust = $custMes->fetch();
+    $cust->execute([$de, $ate]);
+    $kcu = $cust->fetch(PDO::FETCH_ASSOC);
 
-    $servMes = $pdo->prepare("
-        SELECT
-            COUNT(*) AS total_servicos,
-            COUNT(CASE WHEN status IN ('agendado','em_andamento') THEN 1 END) AS servicos_abertos
-        FROM fin_servicos WHERE DATE_FORMAT(data_abertura,'%Y-%m') = ?
-    ");
-    $servMes->execute([$mesAtual]);
-    $kpiServ = $servMes->fetch();
+    $os = (int) $pdo->query("SELECT COUNT(*) FROM fin_servicos WHERE status IN ('agendado','em_andamento')")->fetchColumn();
 
+    $recebido = round($recMens + $recOutras, 2);
     json_out([
-        'total_conds'      => (int)$row['total_conds'],
-        'receita_esperada' => (float)($row['receita_esperada'] ?? 0),
-        'mes_atual'        => $mesAtual,
-        'a_receber'        => (float)($kpi['a_receber'] ?? 0),
-        'recebido'         => (float)($kpi['recebido'] ?? 0),
-        'atrasado'         => (float)($kpi['atrasado'] ?? 0),
-        'qt_pendente'      => (int)($kpi['qt_pendente'] ?? 0),
-        'qt_pago'          => (int)($kpi['qt_pago'] ?? 0),
-        'qt_atrasado'      => (int)($kpi['qt_atrasado'] ?? 0),
-        'total_custos'     => (float)($kpiCust['total_custos'] ?? 0),
-        'custos_pendentes' => (float)($kpiCust['custos_pendentes'] ?? 0),
-        'total_servicos'   => (int)($kpiServ['total_servicos'] ?? 0),
-        'servicos_abertos' => (int)($kpiServ['servicos_abertos'] ?? 0),
+        'mes_atual'          => $mesAtual,
+        'recebido'           => $recebido,
+        'recebido_mensal'    => round($recMens, 2),
+        'recebido_outras'    => round($recOutras, 2),
+        'a_receber'          => round((float) ($kc['a_receber'] ?? 0) + (float) $rp, 2),
+        'a_receber_cob'      => round((float) ($kc['a_receber'] ?? 0), 2),
+        'a_receber_outras'   => round((float) $rp, 2),
+        'prox_vencimento'    => $kc['prox_venc'] ?? null,
+        'atrasado'           => round((float) ($kc['atrasado'] ?? 0), 2),
+        'qt_atrasado'        => (int) ($kc['qt_atrasado'] ?? 0),
+        'qt_pendente'        => (int) ($kc['qt_vencendo'] ?? 0), // badge: vencendo em até 7 dias
+        'total_custos'       => round((float) $kcu['total'], 2),
+        'custos_pendentes'   => round((float) $kcu['pendentes'], 2),
+        'qt_custos_pend'     => (int) $kcu['qt_pendentes'],
+        'custos_pagos'       => round($pagos, 2),
+        'saldo_mes'          => round($recebido - $pagos, 2),
+        'servicos_abertos'   => $os,
     ]);
 }
 
@@ -239,13 +249,15 @@ if ($action === 'fin_custo_salvar') {
     if (!isset(FinEmpresa::CATEGORIAS_CUSTO[$categoria])) $categoria = 'outros';
     if (!in_array($statusPag, ['pendente','pago','cancelado'], true)) $statusPag = 'pendente';
 
+    $rateio = FinEmpresa::rateio($input['rateio'] ?? null, $condId);
+
     $isNovo = !$id;
     if ($id) {
-        $pdo->prepare("UPDATE fin_custos SET condominio_id=?,servico_id=?,data=?,categoria=?,descricao=?,valor=?,fornecedor=?,nota_fiscal=?,status_pagamento=?,pago_em=?,valor_pago=?,forma_pagamento=?,observacao=? WHERE id=?")
-            ->execute([$condId,$servicoId,$data,$categoria,$descricao,$valor,$fornec?:null,$nf?:null,$statusPag,$pagoEmVal,$valorPago,$forma?:null,$obs?:null,$id]);
+        $pdo->prepare("UPDATE fin_custos SET condominio_id=?,servico_id=?,data=?,categoria=?,descricao=?,valor=?,fornecedor=?,nota_fiscal=?,status_pagamento=?,pago_em=?,valor_pago=?,forma_pagamento=?,observacao=?,rateio=? WHERE id=?")
+            ->execute([$condId,$servicoId,$data,$categoria,$descricao,$valor,$fornec?:null,$nf?:null,$statusPag,$pagoEmVal,$valorPago,$forma?:null,$obs?:null,$rateio,$id]);
     } else {
-        $pdo->prepare("INSERT INTO fin_custos (condominio_id,servico_id,data,categoria,descricao,valor,fornecedor,nota_fiscal,status_pagamento,pago_em,valor_pago,forma_pagamento,observacao) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")
-            ->execute([$condId,$servicoId,$data,$categoria,$descricao,$valor,$fornec?:null,$nf?:null,$statusPag,$pagoEmVal,$valorPago,$forma?:null,$obs?:null]);
+        $pdo->prepare("INSERT INTO fin_custos (condominio_id,servico_id,data,categoria,descricao,valor,fornecedor,nota_fiscal,status_pagamento,pago_em,valor_pago,forma_pagamento,observacao,rateio) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+            ->execute([$condId,$servicoId,$data,$categoria,$descricao,$valor,$fornec?:null,$nf?:null,$statusPag,$pagoEmVal,$valorPago,$forma?:null,$obs?:null,$rateio]);
         $id = (int)$pdo->lastInsertId();
     }
 
@@ -450,27 +462,70 @@ if ($action === 'fin_lucratividade') {
     $servMap = [];
     foreach ($stServ->fetchAll() as $r) $servMap[$r['condominio_id']] = $r;
 
-    // Todos os condomínios com atividade no período
-    $ids = array_unique(array_merge(array_keys($cobMap), array_keys($custMap), array_keys($servMap)));
-    if (empty($ids)) json_out(['lucratividade' => [], 'periodo' => $periodo, 'tipo' => $tipo]);
+    // Custos da empresa marcados para rateio: divididos igualmente entre os condomínios cobrados no mês do custo
+    $stRat = $pdo->prepare("
+        SELECT cu.valor, cu.rateio, DATE_FORMAT(cu.data,'%Y-%m') AS mes
+        FROM fin_custos cu
+        WHERE $filtroCust AND cu.status_pagamento != 'cancelado' AND cu.condominio_id IS NULL AND cu.rateio IS NOT NULL
+    ");
+    $stRat->execute([$periodo]);
+    $custosRat = $stRat->fetchAll(PDO::FETCH_ASSOC);
+    $condsPorMes = [];
+    $stCondMes = $pdo->prepare("SELECT DISTINCT condominio_id FROM fin_cobrancas WHERE competencia = ? AND status <> 'cancelado'");
+    foreach (array_unique(array_column($custosRat, 'mes')) as $mes) {
+        $stCondMes->execute([$mes]);
+        $condsPorMes[$mes] = array_map('intval', $stCondMes->fetchAll(PDO::FETCH_COLUMN));
+    }
+    $rateio = FinEmpresa::distribuirRateio($custosRat, $condsPorMes);
+    $ratMap = $rateio['por_condominio'];
 
-    $placeholders = implode(',', array_fill(0, count($ids), '?'));
-    $condRows = $pdo->prepare("SELECT id, nome, mensalidade FROM aq_condominios WHERE id IN ($placeholders) ORDER BY nome ASC");
-    $condRows->execute($ids);
+    // Parte da empresa: outras receitas e custos gerais (não rateados) do período
+    $filtroRec = $tipo === 'ano' ? "DATE_FORMAT(r.data,'%Y') = ?" : "DATE_FORMAT(r.data,'%Y-%m') = ?";
+    $stRec = $pdo->prepare("SELECT
+            COALESCE(SUM(CASE WHEN status = 'recebido' THEN COALESCE(valor_recebido, valor) ELSE 0 END),0) AS recebido,
+            COALESCE(SUM(CASE WHEN status = 'pendente' THEN valor ELSE 0 END),0) AS a_receber
+        FROM fin_receitas r WHERE $filtroRec AND status <> 'cancelado'");
+    $stRec->execute([$periodo]);
+    $rec = $stRec->fetch(PDO::FETCH_ASSOC);
+    $stGer = $pdo->prepare("SELECT COALESCE(SUM(valor),0) FROM fin_custos cu
+        WHERE $filtroCust AND status_pagamento != 'cancelado' AND condominio_id IS NULL AND rateio IS NULL");
+    $stGer->execute([$periodo]);
+    $custosGerais = round((float) $stGer->fetchColumn() + $rateio['sem_destino'], 2);
+    $empresa = [
+        'receitas'      => round((float) $rec['recebido'], 2),
+        'a_receber'     => round((float) $rec['a_receber'], 2),
+        'custos_gerais' => $custosGerais,
+        'resultado'     => round((float) $rec['recebido'] + (float) $rec['a_receber'] - $custosGerais, 2),
+    ];
+
+    // Todos os condomínios com atividade no período
+    $ids = array_unique(array_merge(array_keys($cobMap), array_keys($custMap), array_keys($servMap), array_keys($ratMap)));
 
     $resultado = [];
-    $totais = ['cobrado'=>0,'recebido'=>0,'a_receber'=>0,'custos'=>0,'lucro_bruto'=>0];
+    $totais = ['cobrado'=>0,'recebido'=>0,'a_receber'=>0,'custos'=>0,'custos_rateados'=>0,'lucro_bruto'=>0];
 
-    foreach ($condRows->fetchAll() as $c) {
+    if ($ids) {
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $condRows = $pdo->prepare("SELECT id, nome, mensalidade FROM aq_condominios WHERE id IN ($placeholders) ORDER BY nome ASC");
+        $condRows->execute(array_values($ids));
+        $condList = $condRows->fetchAll();
+    } else {
+        $condList = [];
+    }
+
+    foreach ($condList as $c) {
         $cid      = $c['id'];
         $cobrado  = (float)($cobMap[$cid]['cobrado']   ?? 0);
         $recebido = (float)($cobMap[$cid]['recebido']  ?? 0);
         $aReceber = (float)($cobMap[$cid]['a_receber'] ?? 0);
-        $custos   = (float)($custMap[$cid]['total_custos'] ?? 0);
+        $diretos  = (float)($custMap[$cid]['total_custos'] ?? 0);
+        $rateados = (float)($ratMap[(int) $cid] ?? 0);
+        $custos   = round($diretos + $rateados, 2);
         $qtCust   = (int)  ($custMap[$cid]['qt_custos']    ?? 0);
         $qtServ   = (int)  ($servMap[$cid]['qt_servicos']  ?? 0);
-        $lucroBruto = $recebido - $custos;
-        $margem     = $recebido > 0 ? round($lucroBruto / $recebido * 100, 1) : null;
+        // Regime de competência: receita faturada do mês de uso contra os custos do mesmo mês
+        $lucroBruto = round($cobrado - $custos, 2);
+        $margem     = $cobrado > 0 ? round($lucroBruto / $cobrado * 100, 1) : null;
 
         $resultado[] = [
             'condominio_id'   => $cid,
@@ -479,6 +534,8 @@ if ($action === 'fin_lucratividade') {
             'cobrado'         => $cobrado,
             'recebido'        => $recebido,
             'a_receber'       => $aReceber,
+            'custos_diretos'  => $diretos,
+            'custos_rateados' => $rateados,
             'total_custos'    => $custos,
             'qt_custos'       => $qtCust,
             'qt_servicos'     => $qtServ,
@@ -486,18 +543,25 @@ if ($action === 'fin_lucratividade') {
             'margem'          => $margem,
         ];
 
-        $totais['cobrado']     += $cobrado;
-        $totais['recebido']    += $recebido;
-        $totais['a_receber']   += $aReceber;
-        $totais['custos']      += $custos;
-        $totais['lucro_bruto'] += $lucroBruto;
+        $totais['cobrado']         += $cobrado;
+        $totais['recebido']        += $recebido;
+        $totais['a_receber']       += $aReceber;
+        $totais['custos']          += $custos;
+        $totais['custos_rateados'] += $rateados;
+        $totais['lucro_bruto']     += $lucroBruto;
     }
+    $totais = array_map(static fn ($v) => round($v, 2), $totais);
 
-    $totais['margem'] = $totais['recebido'] > 0
-        ? round($totais['lucro_bruto'] / $totais['recebido'] * 100, 1)
+    $totais['margem'] = $totais['cobrado'] > 0
+        ? round($totais['lucro_bruto'] / $totais['cobrado'] * 100, 1)
         : null;
 
-    json_out(['lucratividade' => $resultado, 'totais' => $totais, 'periodo' => $periodo, 'tipo' => $tipo]);
+    $entradas = $totais['cobrado'] + $empresa['receitas'] + $empresa['a_receber'];
+    $geral = round($totais['lucro_bruto'] + $empresa['resultado'], 2);
+    $empresa['resultado_geral'] = $geral;
+    $empresa['margem_geral'] = $entradas > 0 ? round($geral / $entradas * 100, 1) : null;
+
+    json_out(['lucratividade' => $resultado, 'totais' => $totais, 'empresa' => $empresa, 'periodo' => $periodo, 'tipo' => $tipo]);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

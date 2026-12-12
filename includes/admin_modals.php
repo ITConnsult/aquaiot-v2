@@ -1405,7 +1405,7 @@
       <span style="font-size:.72rem;color:var(--txt3);margin-left:.6rem">Device ID (MAC):</span>
       <code id="mcxDeviceId" style="font-size:.72rem;color:var(--cyan);background:rgba(0,180,255,.08);border:1px solid rgba(0,180,255,.15);border-radius:5px;padding:.15rem .45rem">—</code>
       <span style="font-size:.72rem;color:var(--txt3);margin-left:.6rem">Valor lido atual:</span>
-      <code id="mcxValorAtual" style="font-size:.72rem;color:var(--yellow);background:rgba(255,200,0,.08);border:1px solid rgba(255,200,0,.2);border-radius:5px;padding:.15rem .45rem">—</code>
+      <code id="mcxValorAtual" style="font-size:.72rem;color:var(--amber);background:rgba(255,200,0,.08);border:1px solid rgba(255,200,0,.2);border-radius:5px;padding:.15rem .45rem">—</code>
       <button onclick="refreshMcxValorAtual()" title="Atualizar leitura" style="background:none;border:none;cursor:pointer;color:var(--txt3);font-size:.85rem;padding:0 .2rem;line-height:1" id="btnRefreshAi01">↺</button>
     </div>
 
@@ -1585,7 +1585,7 @@
           <span style="font-size:.7rem;color:var(--txt3);margin-left:.3rem">MAC:</span>
           <code id="scDeviceId" style="font-size:.7rem;color:var(--cyan);background:rgba(0,180,255,.08);border:1px solid rgba(0,180,255,.15);border-radius:4px;padding:.1rem .4rem">—</code>
           <span style="font-size:.7rem;color:var(--txt3);margin-left:.3rem">Lido:</span>
-          <code id="sc_mcxValorAtual" style="font-size:.7rem;color:var(--yellow);background:rgba(255,200,0,.08);border:1px solid rgba(255,200,0,.2);border-radius:4px;padding:.1rem .4rem">—</code>
+          <code id="sc_mcxValorAtual" style="font-size:.7rem;color:var(--amber);background:rgba(255,200,0,.08);border:1px solid rgba(255,200,0,.2);border-radius:4px;padding:.1rem .4rem">—</code>
           <button onclick="scRefreshMcxValor()" id="scBtnRefreshAi01" title="Atualizar leitura" style="background:none;border:none;cursor:pointer;color:var(--txt3);font-size:.9rem;padding:0 .2rem;line-height:1">↺</button>
         </div>
       </div>
@@ -2190,6 +2190,10 @@
             <option value="">— Selecione —</option>
           </select>
         </div>
+        <div class="form-group" id="fgFinCustoRateio" style="grid-column:1/-1">
+          <label style="display:flex;align-items:center;gap:.5rem;margin:0"><input type="checkbox" id="finCustoRateio" style="width:auto" onchange="finRateioToggle('finCustoRateio','finCustoRateioConds')"> Ratear entre condomínios</label>
+          <div id="finCustoRateioConds" style="display:none;margin-top:.4rem"></div>
+        </div>
         <div class="form-group">
           <label>Data <span style="color:var(--red)">*</span></label>
           <input type="date" id="finCustoData">
@@ -2325,10 +2329,15 @@
         <div class="form-group"><label>Dia do vencimento</label><input type="number" id="feRecorDia" min="1" max="31" value="10"></div>
         <div class="form-group" id="fgFeRecorFornec"><label>Fornecedor</label><input type="text" id="feRecorFornec" maxlength="200"></div>
         <div class="form-group" id="fgFeRecorCliente" style="display:none"><label>Cliente</label><input type="text" id="feRecorCliente" maxlength="150"></div>
-        <div class="form-group"><label>Condomínio (opcional)</label><select id="feRecorCond" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
+        <div class="form-group"><label>Condomínio (opcional)</label><select id="feRecorCond" onchange="feRecorRateioToggle()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
         <div class="form-group"><label>A partir de</label><input type="month" id="feRecorInicio"></div>
         <div class="form-group"><label>Até (opcional)</label><input type="month" id="feRecorFim"></div>
         <div class="form-group" style="display:flex;align-items:center;gap:.5rem"><input type="checkbox" id="feRecorAtivo" checked style="width:auto"><label for="feRecorAtivo" style="margin:0">Ativo</label></div>
+        <div class="form-group" id="fgFeRecorRateio" style="grid-column:1/-1">
+          <label style="display:flex;align-items:center;gap:.5rem;margin:0"><input type="checkbox" id="feRecorRateio" style="width:auto" onchange="finRateioToggle('feRecorRateio','feRecorRateioConds')"> Ratear entre condomínios (custo por condomínio na Lucratividade)</label>
+          <div id="feRecorRateioConds" style="display:none;margin-top:.4rem"></div>
+        </div>
+        <div class="form-group" style="grid-column:1/-1;display:flex;align-items:center;gap:.5rem"><input type="checkbox" id="feRecorFds" checked style="width:auto"><label for="feRecorFds" style="margin:0">Se o dia cair no sábado ou domingo, antecipar para a sexta-feira</label></div>
         <div class="form-group" style="grid-column:1/-1"><label>Observação</label><textarea id="feRecorObs" rows="2" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">

@@ -6,27 +6,37 @@
         </div>
       </div>
 
-      <!-- KPI Cards -->
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:.9rem;margin-bottom:1.2rem">
+      <!-- KPI Cards (mês corrente, pelo dinheiro que entrou/saiu) -->
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.9rem;margin-bottom:1.2rem">
         <div class="kpi-card green">
-          <div class="kpi-label">Recebido (mês)</div>
+          <div class="kpi-label">Recebido no mês</div>
           <div class="kpi-val green sm" id="finKpiRecebido">—</div>
+          <div class="kpi-sub" id="finKpiRecebidoSub"></div>
         </div>
         <div class="kpi-card blue">
           <div class="kpi-label">A receber</div>
           <div class="kpi-val blue sm" id="finKpiAreceber">—</div>
+          <div class="kpi-sub" id="finKpiAreceberSub"></div>
         </div>
         <div class="kpi-card red">
           <div class="kpi-label">Em atraso</div>
           <div class="kpi-val red sm" id="finKpiAtrasado">—</div>
+          <div class="kpi-sub" id="finKpiAtrasadoSub"></div>
         </div>
         <div class="kpi-card amber">
-          <div class="kpi-label">Custos (mês)</div>
+          <div class="kpi-label">Custos do mês</div>
           <div class="kpi-val amber sm" id="finKpiCustos">—</div>
+          <div class="kpi-sub" id="finKpiCustosSub"></div>
+        </div>
+        <div class="kpi-card cyan">
+          <div class="kpi-label">Saldo do mês</div>
+          <div class="kpi-val sm" id="finKpiSaldo">—</div>
+          <div class="kpi-sub">Recebido − custos pagos</div>
         </div>
         <div class="kpi-card purple">
           <div class="kpi-label">OS abertas</div>
-          <div class="kpi-val purple" id="finKpiServicos">—</div>
+          <div class="kpi-val purple sm" id="finKpiServicos">—</div>
+          <div class="kpi-sub">Agendadas ou em andamento</div>
         </div>
       </div>
 

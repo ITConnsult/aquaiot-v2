@@ -46,7 +46,7 @@ async function feLoadReceitas() {
   _feReceitas = {};
   if (!d.receitas.length) { el.innerHTML = feVazio('💰', 'Nenhuma receita neste mês'); return; }
   let total = 0, recebido = 0;
-  const st = { pendente: '<span style="color:var(--yellow)">● A receber</span>', recebido: '<span style="color:var(--green)">● Recebido</span>', cancelado: '<span style="color:var(--txt3)">● Cancelado</span>' };
+  const st = { pendente: '<span style="color:var(--amber)">● A receber</span>', recebido: '<span style="color:var(--green)">● Recebido</span>', cancelado: '<span style="color:var(--txt3)">● Cancelado</span>' };
   const rows = d.receitas.map(r => {
     _feReceitas[r.id] = r;
     if (r.status !== 'cancelado') total += +r.valor;
@@ -144,7 +144,7 @@ async function feLoadRecorrentes() {
       <td style="padding:.45rem .5rem">${escHtml(r.descricao)}</td>
       <td style="padding:.45rem .5rem;font-size:.78rem">${escHtml(r.tipo === 'custo' ? (r.fornecedor || r.condominio_nome || '—') : (r.cliente || r.condominio_nome || '—'))}</td>
       <td style="padding:.45rem .5rem;text-align:right;font-weight:600">${finFmt(r.valor)}</td>
-      <td style="padding:.45rem .5rem;text-align:center">${r.dia}</td>
+      <td style="padding:.45rem .5rem;text-align:center" title="${+(r.antecipa_fds ?? 1) ? 'Fim de semana: antecipa para sexta' : ''}">${r.dia}${+(r.antecipa_fds ?? 1) ? '<span style="color:var(--txt3)">*</span>' : ''}</td>
       <td style="padding:.45rem .5rem;font-size:.75rem">${finFmtComp(r.inicio)}${r.fim ? ' a ' + finFmtComp(r.fim) : ' em diante'}${+r.ativo ? '' : ' · inativo'}</td>
       <td style="padding:.45rem .5rem"><div style="display:flex;gap:.3rem;justify-content:flex-end">
         <button class="btn btn-outline" style="${_feBtn}" onclick="feAbrirRecorrente(${r.id})">Editar</button>
@@ -167,6 +167,13 @@ function feRecorTipoChange(categoria) {
   feSet('feRecorCategoria', categoria || 'outros');
   document.getElementById('fgFeRecorFornec').style.display = custo ? '' : 'none';
   document.getElementById('fgFeRecorCliente').style.display = custo ? 'none' : '';
+  feRecorRateioToggle();
+}
+
+function feRecorRateioToggle() {
+  const ok = feVal('feRecorTipo') === 'custo' && !feVal('feRecorCond');
+  document.getElementById('fgFeRecorRateio').style.display = ok ? '' : 'none';
+  if (!ok) { document.getElementById('feRecorRateio').checked = false; finRateioToggle('feRecorRateio', 'feRecorRateioConds'); }
 }
 
 async function feAbrirRecorrente(id) {
@@ -183,9 +190,12 @@ async function feAbrirRecorrente(id) {
   feSet('feRecorFornec', r?.fornecedor);
   feSet('feRecorCliente', r?.cliente);
   feSet('feRecorCond', r?.condominio_id || '');
+  finRateioMontar('feRecorRateio', 'feRecorRateioConds', 'feRecorCond', r?.rateio || null);
+  feRecorRateioToggle();
   feSet('feRecorInicio', r?.inicio || feMes());
   feSet('feRecorFim', r?.fim || '');
   document.getElementById('feRecorAtivo').checked = r ? !!+r.ativo : true;
+  document.getElementById('feRecorFds').checked = r ? +(r.antecipa_fds ?? 1) === 1 : true;
   feSet('feRecorObs', r?.observacao);
   feAbrirModal('modalFeRecorrente');
 }
@@ -195,7 +205,9 @@ async function feSalvarRecorrente() {
     id: +feVal('feRecorId'), tipo: feVal('feRecorTipo'), categoria: feVal('feRecorCategoria'), descricao: feVal('feRecorDesc').trim(),
     valor: feVal('feRecorValor'), dia: feVal('feRecorDia'), fornecedor: feVal('feRecorFornec').trim(), cliente: feVal('feRecorCliente').trim(),
     condominio_id: feVal('feRecorCond'), inicio: feVal('feRecorInicio'), fim: feVal('feRecorFim'),
-    ativo: document.getElementById('feRecorAtivo').checked ? 1 : 0, observacao: feVal('feRecorObs').trim(),
+    ativo: document.getElementById('feRecorAtivo').checked ? 1 : 0, antecipa_fds: document.getElementById('feRecorFds').checked ? 1 : 0,
+    rateio: finRateioValor('feRecorRateio', 'feRecorRateioConds'),
+    observacao: feVal('feRecorObs').trim(),
   };
   if (!p.descricao || !(+p.valor > 0) || !p.inicio) { toast('Informe descrição, valor e o mês de início.', 'error'); return; }
   const r = await post('fe_recorrente_salvar', p);
@@ -231,7 +243,7 @@ async function feLoadCaixa() {
   if (!d || d.error) { el.innerHTML = feVazio('⚠️', escHtml(d?.error || 'Erro ao carregar')); return; }
   document.getElementById('feCaixaKpis').innerHTML = feKpi('Saldo anterior', d.saldo_anterior, 'blue') + feKpi('Entradas', d.entradas, 'green')
     + feKpi('Saídas', d.saidas, 'red') + feKpi('Saldo final', d.saldo_final, d.saldo_final >= 0 ? 'green' : 'red');
-  const aviso = d.tem_saldo_inicial ? '' : `<div style="padding:.7rem .8rem;margin-bottom:.6rem;border:1px solid rgba(255,200,0,.3);border-radius:.5rem;font-size:.78rem;color:var(--yellow)">
+  const aviso = d.tem_saldo_inicial ? '' : `<div style="padding:.7rem .8rem;margin-bottom:.6rem;border:1px solid rgba(255,200,0,.3);border-radius:.5rem;font-size:.78rem;color:var(--amber)">
     Lance o <b>saldo inicial</b> da conta da empresa (botão "Lançamento de caixa" → Saldo inicial). O caixa passa a contar a partir dele e o saldo bate com o banco.</div>`;
   if (!d.movimentos.length) { el.innerHTML = aviso + feVazio('🏦', 'Nenhuma entrada ou saída neste mês'); return; }
   const rows = d.movimentos.map(m => `<tr style="border-bottom:1px solid rgba(255,255,255,.05)">

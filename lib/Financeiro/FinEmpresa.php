@@ -146,6 +146,21 @@ final class FinEmpresa
             valor VARCHAR(255) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
+        $temFds = $pdo->query("SHOW COLUMNS FROM fin_recorrentes LIKE 'antecipa_fds'")->fetch();
+        if (! $temFds) {
+            $pdo->exec('ALTER TABLE fin_recorrentes ADD COLUMN antecipa_fds TINYINT(1) NOT NULL DEFAULT 1');
+        }
+        // Rateio: custo da empresa dividido entre condomínios (NULL = custo geral; 'todos' = igual entre os cobrados no mês;
+        // ou 'ids:1,2,5' = igual entre esses condomínios, se cobrados no mês)
+        foreach (['fin_custos', 'fin_recorrentes'] as $t) {
+            $col = $pdo->query("SHOW COLUMNS FROM {$t} LIKE 'rateio'")->fetch(PDO::FETCH_ASSOC);
+            if (! $col) {
+                $pdo->exec("ALTER TABLE {$t} ADD COLUMN rateio VARCHAR(255) NULL DEFAULT NULL");
+            } elseif (stripos((string) $col['Type'], 'varchar(255)') === false) {
+                $pdo->exec("ALTER TABLE {$t} MODIFY COLUMN rateio VARCHAR(255) NULL DEFAULT NULL");
+            }
+        }
+
         self::$schemaOk = true;
     }
 
@@ -221,7 +236,7 @@ final class FinEmpresa
     {
         self::schema($pdo);
         $insCusto = $pdo->prepare("INSERT IGNORE INTO fin_custos (condominio_id, data, categoria, descricao, valor, fornecedor,
-            status_pagamento, recorrente_id, competencia, observacao) VALUES (?,?,?,?,?,?,'pendente',?,?,?)");
+            status_pagamento, recorrente_id, competencia, observacao, rateio) VALUES (?,?,?,?,?,?,'pendente',?,?,?,?)");
         $insReceita = $pdo->prepare("INSERT IGNORE INTO fin_receitas (data, categoria, cliente, condominio_id, descricao, valor,
             status, recorrente_id, competencia, observacao) VALUES (?,?,?,?,?,?,'pendente',?,?,?)");
         $criados = 0;
@@ -231,9 +246,12 @@ final class FinEmpresa
                 continue;
             }
             $data = self::dataNoMes($comp, (int) $r['dia']);
+            if ((int) ($r['antecipa_fds'] ?? 1) === 1) {
+                $data = self::diaUtilAnterior($data);
+            }
             if ($r['tipo'] === 'custo') {
                 $insCusto->execute([$r['condominio_id'], $data, $r['categoria'], $r['descricao'], $r['valor'], $r['fornecedor'],
-                    $r['id'], $comp, $r['observacao']]);
+                    $r['id'], $comp, $r['observacao'], self::rateio($r['rateio'] ?? null, $r['condominio_id'])]);
                 $insCusto->rowCount() > 0 ? $criados++ : $existentes++;
             } else {
                 $insReceita->execute([$data, $r['categoria'], $r['cliente'], $r['condominio_id'], $r['descricao'], $r['valor'],
@@ -243,6 +261,72 @@ final class FinEmpresa
         }
 
         return ['criados' => $criados, 'existentes' => $existentes];
+    }
+
+    /**
+     * Normaliza o rateio: só custo da empresa (sem condomínio) pode ser rateado.
+     * Aceita 'todos', 'ids:1,2' ou uma lista de ids; devolve 'todos', 'ids:…' (ordenado) ou null.
+     */
+    public static function rateio(mixed $valor, mixed $condominioId): ?string
+    {
+        if ((int) $condominioId !== 0) {
+            return null;
+        }
+        if ($valor === 'todos') {
+            return 'todos';
+        }
+        $ids = self::rateioIds(is_array($valor) ? 'ids:' . implode(',', $valor) : (string) $valor);
+        if ($ids === null) {
+            return null;
+        }
+
+        return $ids === [] ? null : 'ids:' . implode(',', $ids);
+    }
+
+    /** Ids de um rateio 'ids:…' (ordenados, sem repetição); null se não for desse tipo. */
+    public static function rateioIds(?string $rateio): ?array
+    {
+        if ($rateio === null || ! str_starts_with($rateio, 'ids:')) {
+            return null;
+        }
+        $ids = array_values(array_unique(array_filter(array_map('intval', explode(',', substr($rateio, 4))), static fn (int $i): bool => $i > 0)));
+        sort($ids);
+
+        return array_slice($ids, 0, 40);
+    }
+
+    /**
+     * Divide cada custo rateado igualmente entre os condomínios cobrados no mês do custo
+     * (todos, ou só os escolhidos no rateio 'ids:…').
+     *
+     * @param list<array{valor:float|string,mes:string,rateio?:?string}> $custos
+     * @param array<string,list<int>> $condsPorMes mês => ids de condomínio cobrados
+     * @return array{por_condominio:array<int,float>,sem_destino:float}
+     */
+    public static function distribuirRateio(array $custos, array $condsPorMes): array
+    {
+        $por = [];
+        $sem = 0.0;
+        foreach ($custos as $c) {
+            $ids = array_values(array_unique(array_map('intval', $condsPorMes[$c['mes']] ?? [])));
+            $escolhidos = self::rateioIds($c['rateio'] ?? null);
+            if ($escolhidos !== null) {
+                $ids = array_values(array_intersect($ids, $escolhidos));
+            }
+            $v = (float) $c['valor'];
+            if ($ids === []) {
+                $sem += $v;
+                continue;
+            }
+            sort($ids);
+            $parte = floor($v / count($ids) * 100) / 100;
+            $resto = round($v - $parte * count($ids), 2); // centavos que sobram vão para o primeiro
+            foreach ($ids as $i => $id) {
+                $por[$id] = round(($por[$id] ?? 0) + $parte + ($i === 0 ? $resto : 0), 2);
+            }
+        }
+
+        return ['por_condominio' => $por, 'sem_destino' => round($sem, 2)];
     }
 
     public static function competenciaValida(string $c): bool
@@ -260,6 +344,18 @@ final class FinEmpresa
     }
 
     /** Data do lançamento recorrente no mês: o dia escolhido, limitado ao último dia do mês. */
+    /** Sábado ou domingo → sexta-feira anterior (feriados não são considerados). */
+    public static function diaUtilAnterior(string $data): string
+    {
+        $ts = strtotime($data . ' 12:00');
+        $dow = (int) date('N', $ts); // 6 = sábado, 7 = domingo
+        if ($dow >= 6) {
+            $ts = strtotime('-' . ($dow - 5) . ' days', $ts);
+        }
+
+        return date('Y-m-d', $ts);
+    }
+
     public static function dataNoMes(string $competencia, int $dia): string
     {
         [$ano, $mes] = array_map('intval', explode('-', $competencia));

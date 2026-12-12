@@ -1355,7 +1355,7 @@ function renderHAlertKpis(d) {
   };
   const kpis = [
     { label:'Total', val: d.total, color:'var(--cyan)' },
-    { label:'Não visualizados', val: d.nao_vis, color: d.nao_vis > 0 ? 'var(--yellow)' : 'var(--txt3)' },
+    { label:'Não visualizados', val: d.nao_vis, color: d.nao_vis > 0 ? 'var(--amber)' : 'var(--txt3)' },
     { label:'Tipo mais frequente', val: topTipoLbl(d.top_tipo), color:'var(--txt)' },
     { label:'Sistema mais crítico', val: d.top_sis || '—', color:'var(--txt)', small: true },
   ];
@@ -1432,7 +1432,7 @@ function renderHAlertTable(rows) {
           <td style="padding:.45rem .6rem">${_hAlertTipoBadge(r.tipo)}</td>
           <td style="padding:.45rem .6rem;text-align:right;font-weight:600;color:var(--txt)">${_hAlertValorFmt(r.tipo, r.valor)}</td>
           <td style="padding:.45rem .6rem;text-align:center;color:var(--txt3)">${r.notificados||0}</td>
-          <td style="padding:.45rem .6rem;color:var(--txt3);font-size:.75rem;white-space:nowrap">${r.visualizado_em ? fmt(r.visualizado_em) : '<span style="color:var(--yellow);font-size:.7rem">⚠ Pendente — clique p/ marcar</span>'}</td>
+          <td style="padding:.45rem .6rem;color:var(--txt3);font-size:.75rem;white-space:nowrap">${r.visualizado_em ? fmt(r.visualizado_em) : '<span style="color:var(--amber);font-size:.7rem">⚠ Pendente — clique p/ marcar</span>'}</td>
           <td style="padding:.45rem .6rem;text-align:center">${r.chamado_id ? `<span style="font-size:.72rem;color:var(--cyan)">#${r.chamado_id}</span>` : '<span style="color:var(--txt3)">—</span>'}</td>
         </tr>`).join('')}
       </tbody>

@@ -157,14 +157,16 @@ if ($action === 'fe_recorrente_salvar') {
     $campos = [
         $tipo, $categoria, $descricao, $v, $dia, $texto('cliente', 150) ?: null, $texto('fornecedor', 200) ?: null,
         (int) ($input['condominio_id'] ?? 0) ?: null, $inicio, $fim ?: null, ! empty($input['ativo']) ? 1 : 0,
+        ! array_key_exists('antecipa_fds', $input) || ! empty($input['antecipa_fds']) ? 1 : 0,
         $texto('observacao', 2000) ?: null,
+        $tipo === 'custo' ? FinEmpresa::rateio($input['rateio'] ?? null, $input['condominio_id'] ?? 0) : null,
     ];
     if ($id > 0) {
         $pdo->prepare('UPDATE fin_recorrentes SET tipo=?, categoria=?, descricao=?, valor=?, dia=?, cliente=?, fornecedor=?,
-            condominio_id=?, inicio=?, fim=?, ativo=?, observacao=? WHERE id=?')->execute([...$campos, $id]);
+            condominio_id=?, inicio=?, fim=?, ativo=?, antecipa_fds=?, observacao=?, rateio=? WHERE id=?')->execute([...$campos, $id]);
     } else {
         $pdo->prepare('INSERT INTO fin_recorrentes (tipo, categoria, descricao, valor, dia, cliente, fornecedor, condominio_id,
-            inicio, fim, ativo, observacao) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')->execute($campos);
+            inicio, fim, ativo, antecipa_fds, observacao, rateio) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)')->execute($campos);
         $id = (int) $pdo->lastInsertId();
     }
     audit_log($user, 'fin_recorrente_salvo', 'recorrente', (string) $id, $descricao, ['tipo' => $tipo, 'valor' => $v]);

@@ -2627,12 +2627,12 @@ async function loadVgExtraCards() {
       } else {
         s('finVgAtrasadoQt', 'Cobranças vencidas');
       }
-      const mesLbl = dash.mes_atual || '—';
-      s('finVgReceitaSub', `Competência ${mesLbl} · ${dash.qt_pago ?? 0} paga(s) · esperado ${fmt(dash.receita_esperada)} · ${dash.total_conds ?? 0} cond.`);
-      s('finVgAreceberSub', `${dash.qt_pendente ?? 0} cobrança(s) pendente(s) ou em aberto`);
-      s('finVgAtrasadoSub', `${dash.qt_atrasado ?? 0} título(s) em atraso · valor acumulado acima`);
-      s('finVgCustosSub', `Pendente ${fmt(dash.custos_pendentes)} · O.S. mês: ${dash.total_servicos ?? 0} total`);
-      s('finVgServicosSub', `${dash.servicos_abertos ?? 0} em agendado/em_andamento · ${dash.total_servicos ?? 0} linhas no mês`);
+      const dmy = d => d ? new Date(d+'T12:00').toLocaleDateString('pt-BR') : '—';
+      s('finVgReceitaSub', `Entrou no mês · mensalidades ${fmt(dash.recebido_mensal)} · outras ${fmt(dash.recebido_outras)}`);
+      s('finVgAreceberSub', `Em aberto · próximo vencimento ${dmy(dash.prox_vencimento)}`);
+      s('finVgAtrasadoSub', `${dash.qt_atrasado ?? 0} título(s) vencido(s)`);
+      s('finVgCustosSub', `Pago ${fmt(dash.custos_pagos)} · pendente ${fmt(dash.custos_pendentes)}`);
+      s('finVgServicosSub', `${dash.servicos_abertos ?? 0} agendada(s) ou em andamento`);
     }
   } catch(e) { /* silencioso */ }
 

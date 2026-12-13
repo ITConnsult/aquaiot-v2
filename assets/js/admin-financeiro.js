@@ -40,6 +40,39 @@ function btnTooltip(label) {
   return ` data-tip="${escHtml(label)}"`;
 }
 
+// ── Componentes visuais do financeiro (classes em admin-financeiro.css) ──
+const FIN_ST = {
+  pendente: ['Pendente', 'warn'], pago: ['Pago', 'ok'], atrasado: ['Atrasado', 'bad'], isento: ['Cortesia', 'mute'],
+  cancelado: ['Cancelado', 'mute'], agendado: ['Agendado', 'info'], em_andamento: ['Em andamento', 'warn'],
+  concluido: ['Concluído', 'ok'], recebido: ['Recebido', 'ok'],
+};
+function finPill(status, rotulo) {
+  const [l, t] = FIN_ST[status] || [status || '—', ''];
+  return `<span class="fin-pill ${t}">${escHtml(rotulo || l)}</span>`;
+}
+function finDt(d) { return d ? new Date(String(d).slice(0, 10) + 'T12:00').toLocaleDateString('pt-BR') : '—'; }
+/** Botão de linha. `js` precisa ser código simples (ids numéricos), sem aspas duplas. */
+function finBtn(rotulo, js, cls = '', title = '') {
+  return `<button type="button" class="fin-btn ${cls}" onclick="${js}"${title ? ` title="${escHtml(title)}"` : ''}>${rotulo}</button>`;
+}
+function finBtnExcluir(js) { return finBtn('✕', js, 'icon bad', 'Excluir'); }
+function finTabela(cabecalho, linhas, rodape = '') {
+  return `<div class="fin-tw"><table class="fin-table"><thead><tr>${cabecalho}</tr></thead><tbody>${linhas}</tbody>${rodape ? `<tfoot>${rodape}</tfoot>` : ''}</table></div>`;
+}
+function finVazio(icone, titulo, sub = '') {
+  return `<div class="fin-empty"><div class="ico">${icone}</div><div class="tit">${titulo}</div>${sub ? `<div class="sub">${sub}</div>` : ''}</div>`;
+}
+function finCarregando() { return '<div class="fin-empty"><span class="spinner"></span></div>'; }
+/** Avança/volta um input type=month e recarrega. */
+function finNavInput(id, delta, recarregar) {
+  const el = document.getElementById(id);
+  const base = el.value || new Date().toISOString().slice(0, 7);
+  const [a, m] = base.split('-').map(Number);
+  const d = new Date(a, m - 1 + delta, 1);
+  el.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  if (typeof recarregar === 'function') recarregar();
+}
+
 // ── Sub-abas ─────────────────────────────────────────────────────────────
 let _finSubAtual = 'cobrancas';
 function switchFinSub(sub) {
@@ -60,7 +93,7 @@ function switchFinSub(sub) {
   if (sub === 'recorrentes')   feLoadRecorrentes();
   if (sub === 'caixa')         feLoadCaixa();
   if (sub === 'resumo')        feLoadResumo();
-  // lucratividade carrega apenas ao clicar em Calcular
+  if (sub === 'lucratividade') loadFinLucratividade();
 }
 
 // ── KPI Dashboard ─────────────────────────────────────────────────────────
@@ -121,6 +154,7 @@ async function loadFinanceiro() {
 // ══════════════════════════════════════════════════════════════════════
 
 let _finCobSeq = 0; // cancela respostas de chamadas anteriores (race condition)
+let _finCobs = {};
 
 async function loadFinCobrancas() {
   const seq = ++_finCobSeq;
@@ -133,43 +167,47 @@ async function loadFinCobrancas() {
     const [y, m] = comp.split('-').map(Number);
     const prox = new Date(y, m, 1); // mês seguinte ao de uso
     const mm = String(prox.getMonth() + 1).padStart(2, '0'), yy = prox.getFullYear();
-    regra.textContent = `Uso de ${finFmtComp(comp)} → cobrança emitida em 01/${mm}/${yy}, vencimento 10/${mm}/${yy}`;
+    regra.innerHTML = `Uso de <b>${finFmtComp(comp)}</b> → cobrança emitida em <b>01/${mm}/${yy}</b> com vencimento em <b>10/${mm}/${yy}</b>. As cobranças são geradas sozinhas todo dia 1º.`;
   }
+  const el = document.getElementById('finTabela');
+  el.innerHTML = finCarregando();
   const d = await api('fin_cobrancas_listar&competencia=' + comp);
   if (seq !== _finCobSeq) return; // descarta se outra chamada chegou enquanto aguardava
-  const el = document.getElementById('finTabela');
-  if (!d || d.error) { el.innerHTML = '<div class="empty-state"><div class="empty-text">Erro ao carregar cobranças</div></div>'; return; }
+  if (!d || d.error) { el.innerHTML = finVazio('⚠️', 'Erro ao carregar cobranças'); return; }
+  _finCobs = {};
   if (!d.cobrancas || d.cobrancas.length === 0) {
-    el.innerHTML = `<div class="empty-state"><div class="empty-icon">💳</div><div class="empty-text">Nenhuma cobrança em ${finFmtComp(comp)}</div><div class="empty-sub">Clique em "Gerar mês" para criar as cobranças automaticamente</div></div>`;
+    el.innerHTML = finVazio('💳', `Nenhuma cobrança do uso de ${finFmtComp(comp)}`, 'Elas são geradas sozinhas no dia 1º do mês seguinte. Para adiantar, clique em "Gerar mês".');
     return;
   }
-  const rows = d.cobrancas.map(c => `
-    <tr>
-      <td><span style="font-weight:600">${escHtml(c.condominio_nome)}</span>${c.reajuste_indice?`<span style="font-size:.68rem;color:var(--txt3);margin-left:.4rem">${escHtml(c.reajuste_indice)}</span>`:''}</td>
-      <td style="text-align:right">${finFmt(c.valor)}</td>
-      <td>${c.vencimento?new Date(c.vencimento+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td>${FIN_STATUS_LABEL[c.status]||c.status}</td>
-      <td>${c.pago_em?new Date(c.pago_em+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td style="text-align:right">${c.valor_pago!=null?finFmt(c.valor_pago):'—'}</td>
-      <td>${escHtml(c.forma_pagamento||'—')}</td>
-      <td><div style="display:flex;gap:.3rem;justify-content:flex-end;flex-wrap:wrap">
-        ${c.status==='pendente'||c.status==='atrasado'?`<button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.68rem" onclick="abrirFinPag(${c.id},'${escHtml(c.condominio_nome)}','${c.competencia}',${c.valor})">Pagar</button>`:''}
-        ${c.status==='pago'||c.status==='cancelado'?`<button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.68rem;color:var(--txt3)" onclick="finReabrir(${c.id})">Reabrir</button>`:''}
-        ${c.status!=='cancelado'&&c.status!=='pago'?`<button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.68rem;color:var(--red)" onclick="finCancelar(${c.id})">Cancelar</button>`:''}
-        <button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.68rem;color:var(--cyan)" onclick="finHistorico(${c.condominio_id},'${escHtml(c.condominio_nome)}')">Hist.</button>
-      </div></td>
-    </tr>`).join('');
-  el.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-    <thead><tr style="color:var(--txt3);border-bottom:1px solid rgba(255,255,255,.08)">
-      <th style="text-align:left;padding:.5rem .6rem;font-weight:500">Condomínio</th>
-      <th style="text-align:right;padding:.5rem .6rem;font-weight:500">Valor</th>
-      <th style="padding:.5rem .6rem;font-weight:500">Vencimento</th>
-      <th style="padding:.5rem .6rem;font-weight:500">Status</th>
-      <th style="padding:.5rem .6rem;font-weight:500">Pago em</th>
-      <th style="text-align:right;padding:.5rem .6rem;font-weight:500">Valor pago</th>
-      <th style="padding:.5rem .6rem;font-weight:500">Forma</th>
-      <th style="text-align:right;padding:.5rem .6rem;font-weight:500">Ações</th>
-    </tr></thead><tbody>${rows}</tbody></table></div>`;
+  let total = 0, recebido = 0, aberto = 0;
+  const rows = d.cobrancas.map(c => {
+    _finCobs[c.id] = c;
+    const aberta = c.status === 'pendente' || c.status === 'atrasado';
+    if (c.status !== 'cancelado' && c.status !== 'isento') total += +c.valor;
+    if (c.status === 'pago') recebido += +(c.valor_pago ?? c.valor);
+    if (aberta) aberto += +c.valor;
+    const pagoDet = c.status === 'pago'
+      ? [finDt(c.pago_em), c.forma_pagamento ? escHtml(c.forma_pagamento) : '', (c.valor_pago != null && +c.valor_pago !== +c.valor) ? finFmt(c.valor_pago) : ''].filter(Boolean).join(' · ')
+      : (c.observacao && (c.status === 'isento' || c.status === 'cancelado') ? escHtml(c.observacao.slice(0, 60)) : '');
+    const acoes = [
+      aberta ? finBtn('Receber', `abrirFinPag(${c.id})`, 'ok') : '',
+      (c.status === 'pago' || c.status === 'cancelado' || c.status === 'isento') ? finBtn('Reabrir', `finReabrir(${c.id})`) : '',
+      finBtn('Histórico', `finHistorico(${c.condominio_id})`),
+      aberta ? finBtn('⊘', `finCancelar(${c.id})`, 'icon bad', 'Cancelar cobrança') : '',
+    ].join('');
+    return `<tr>
+      <td><span class="fin-b">${escHtml(c.condominio_nome)}</span><span class="fin-det">Contrato ${finFmt(c.valor_contrato || c.valor)}${c.reajuste_indice ? ' · reajuste ' + escHtml(String(c.reajuste_indice).toUpperCase()) : ''}</span></td>
+      <td class="fin-num fin-b">${finFmt(c.valor)}</td>
+      <td class="fin-dt">${finDt(c.vencimento)}</td>
+      <td class="fin-nw">${finPill(c.status)}${pagoDet ? `<span class="fin-det">${pagoDet}</span>` : ''}</td>
+      <td><div class="fin-acts">${acoes}</div></td>
+    </tr>`;
+  }).join('');
+  el.innerHTML = finTabela(
+    '<th>Condomínio</th><th class="fin-r">Valor</th><th>Vencimento</th><th>Situação</th><th class="fin-r">Ações</th>',
+    rows,
+    `<tr><td>Total (${d.cobrancas.length})</td><td class="fin-num">${finFmt(total)}</td><td colspan="3"><span class="fin-pos">recebido ${finFmt(recebido)}</span>${aberto > 0 ? ` · <span style="color:var(--amber)">em aberto ${finFmt(aberto)}</span>` : ''}</td></tr>`
+  );
 }
 
 async function finGerarMes() {
@@ -206,13 +244,14 @@ async function finAtualizarAtraso() {
   else toast(r.error||'Erro.', 'error');
 }
 
-function abrirFinPag(id, nome, comp, valor) {
+function abrirFinPag(id) {
+  const c = _finCobs[id]; if (!c) return;
   document.getElementById('finPagId').value = id;
   document.getElementById('finPagData').value = new Date().toISOString().slice(0,10);
   document.getElementById('finPagValor').value = '';
   document.getElementById('finPagForma').value = '';
   document.getElementById('finPagObs').value = '';
-  document.getElementById('finPagDesc').textContent = `${nome} — ${finFmtComp(comp)} — ${finFmt(valor)}`;
+  document.getElementById('finPagDesc').textContent = `${c.condominio_nome} — uso de ${finFmtComp(c.competencia)} — ${finFmt(c.valor)}`;
   document.getElementById('modalFinPag').style.display = 'flex';
 }
 function fecharFinPag() { document.getElementById('modalFinPag').style.display = 'none'; }
@@ -243,28 +282,23 @@ async function finReabrir(id) {
   else toast(r.error||'Erro.', 'error');
 }
 
-async function finHistorico(condId, nome) {
-  document.getElementById('finHistTitulo').textContent = 'Histórico — ' + nome;
-  document.getElementById('finHistBody').innerHTML = '<span class="spinner"></span>';
+async function finHistorico(condId) {
+  const c = Object.values(_finCobs).find(x => +x.condominio_id === +condId);
+  document.getElementById('finHistTitulo').textContent = 'Histórico — ' + (c ? c.condominio_nome : 'condomínio');
+  const body = document.getElementById('finHistBody');
+  body.innerHTML = finCarregando();
   document.getElementById('modalFinHist').style.display = 'flex';
   const d = await post('fin_historico_condominio', { condominio_id: condId });
-  if (!d || d.error) { document.getElementById('finHistBody').innerHTML = '<div class="empty-state"><div class="empty-text">Erro</div></div>'; return; }
-  const rows = (d.historico||[]).map(h => `
-    <tr style="border-bottom:1px solid rgba(255,255,255,.06)">
-      <td style="padding:.35rem .5rem">${finFmtComp(h.competencia)}</td>
-      <td style="padding:.35rem .5rem;text-align:right">${finFmt(h.valor)}</td>
-      <td style="padding:.35rem .5rem">${FIN_STATUS_LABEL[h.status]||h.status}</td>
-      <td style="padding:.35rem .5rem">${h.pago_em?new Date(h.pago_em+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td style="padding:.35rem .5rem;text-align:right">${h.valor_pago!=null?finFmt(h.valor_pago):'—'}</td>
-      <td style="padding:.35rem .5rem">${escHtml(h.forma_pagamento||'—')}</td>
+  if (!d || d.error) { body.innerHTML = finVazio('⚠️', 'Erro ao carregar'); return; }
+  const rows = (d.historico || []).map(h => `<tr>
+      <td class="fin-nw">${finFmtComp(h.competencia)}</td>
+      <td class="fin-num">${finFmt(h.valor)}</td>
+      <td class="fin-dt">${finDt(h.vencimento)}</td>
+      <td class="fin-nw">${finPill(h.status)}${h.status === 'pago' ? `<span class="fin-det">${[finDt(h.pago_em), h.forma_pagamento ? escHtml(h.forma_pagamento) : ''].filter(Boolean).join(' · ')}</span>` : ''}</td>
     </tr>`).join('');
-  document.getElementById('finHistBody').innerHTML = rows
-    ? `<table style="width:100%;border-collapse:collapse"><thead><tr style="color:var(--txt3);font-size:.75rem">
-        <th style="text-align:left;padding:.3rem .5rem;font-weight:500">Mês</th><th style="text-align:right;padding:.3rem .5rem;font-weight:500">Valor</th>
-        <th style="text-align:left;padding:.3rem .5rem;font-weight:500">Status</th><th style="text-align:left;padding:.3rem .5rem;font-weight:500">Pago em</th>
-        <th style="text-align:right;padding:.3rem .5rem;font-weight:500">Valor pago</th><th style="text-align:left;padding:.3rem .5rem;font-weight:500">Forma</th>
-      </tr></thead><tbody>${rows}</tbody></table>`
-    : '<div class="empty-state"><div class="empty-text">Nenhum histórico</div></div>';
+  body.innerHTML = rows
+    ? `<div class="fin-card" style="margin:0">${finTabela('<th>Mês de uso</th><th class="fin-r">Valor</th><th>Vencimento</th><th>Situação</th>', rows)}</div>`
+    : finVazio('💳', 'Nenhuma cobrança registrada');
 }
 
 // ══════════════════════════════════════════════════════════════════════
@@ -288,67 +322,58 @@ async function finCarregarCondominios() {
   document.getElementById('finServCondFiltro').innerHTML  = '<option value="">Todos os condomínios</option>' + opts;
 }
 
+let _finCustos = {};
+
+/** Linha da tabela de custos (usada na lista do mês e nos custos de uma OS). */
+function finCustoLinha(c) {
+  _finCustos[c.id] = c;
+  const pend   = c.status_pagamento === 'pendente';
+  const quem   = c.condominio_id ? escHtml(c.condominio_nome || '') : (c.rateio ? 'AquaIoT · ' + finRateioHtml(c.rateio) : 'AquaIoT (empresa)');
+  const extras = [quem, c.fornecedor ? escHtml(c.fornecedor) : '', c.nota_fiscal ? 'NF ' + escHtml(c.nota_fiscal) : ''].filter(Boolean).join(' · ');
+  const pagoDet = !pend && c.status_pagamento === 'pago'
+    ? [finDt(c.pago_em), c.forma_pagamento ? escHtml(c.forma_pagamento) : '', (c.valor_pago != null && +c.valor_pago !== +c.valor) ? finFmt(c.valor_pago) : ''].filter(Boolean).join(' · ')
+    : '';
+  return `<tr>
+    <td class="fin-dt">${finDt(c.data)}</td>
+    <td class="fin-wdesc"><span class="fin-b">${escHtml(c.descricao)}</span><span class="fin-det${c.condominio_id ? '' : ' cyan'}">${extras}</span></td>
+    <td><span class="fin-chip">${escHtml(FIN_CAT_LABEL[c.categoria] || c.categoria)}</span></td>
+    <td class="fin-num fin-b">${finFmt(c.valor)}</td>
+    <td class="fin-nw">${pend ? finPill('pendente', 'A pagar') : finPill(c.status_pagamento)}${pagoDet ? `<span class="fin-det">${pagoDet}</span>` : ''}</td>
+    <td><div class="fin-acts">
+      ${pend ? finBtn('Pagar', `abrirFinCustoPagar(${c.id},${+c.valor})`, 'ok') : ''}
+      ${finBtn('Editar', `abrirFinCustoId(${c.id})`)}
+      ${finBtnExcluir(`finCustoExcluir(${c.id})`)}
+    </div></td>
+  </tr>`;
+}
+function finCustoTabela(custos) {
+  const total    = custos.reduce((s, c) => s + +c.valor, 0);
+  const pendente = custos.filter(c => c.status_pagamento === 'pendente').reduce((s, c) => s + +c.valor, 0);
+  return finTabela(
+    '<th>Data</th><th>Descrição</th><th>Categoria</th><th class="fin-r">Valor</th><th>Situação</th><th class="fin-r">Ações</th>',
+    custos.map(finCustoLinha).join(''),
+    `<tr><td colspan="3">Total (${custos.length} lançamento${custos.length === 1 ? '' : 's'})</td><td class="fin-num">${finFmt(total)}</td>
+      <td colspan="2">${pendente > 0 ? `<span style="color:var(--amber)">a pagar ${finFmt(pendente)}</span>` : '<span class="fin-pos">tudo pago</span>'}</td></tr>`
+  );
+}
+function abrirFinCustoId(id) { if (_finCustos[id]) abrirFinCustoComDados(_finCustos[id]); }
+
 async function loadFinCustos() {
   const seq    = ++_finCustSeq;
   const periodo = document.getElementById('finCustPeriodo').value || new Date().toISOString().slice(0,7);
   const condId  = document.getElementById('finCustCondFiltro').value;
+  const el = document.getElementById('finTabelaCust');
+  el.innerHTML = finCarregando();
   await finCarregarCondominios();
   if (seq !== _finCustSeq) return;
   let qs = 'fin_custos_listar&periodo=' + periodo;
   if (condId) qs += '&condominio_id=' + condId;
   const d = await api(qs);
   if (seq !== _finCustSeq) return;
-  const el = document.getElementById('finTabelaCust');
-  if (!d || d.error) { el.innerHTML = '<div class="empty-state"><div class="empty-text">Erro ao carregar custos</div></div>'; return; }
-  if (!d.custos || d.custos.length === 0) {
-    el.innerHTML = '<div class="empty-state"><div class="empty-icon">📉</div><div class="empty-text">Nenhum custo registrado neste período</div></div>'; return;
-  }
-  const total    = d.custos.reduce((s,c) => s + +c.valor, 0);
-  const pendente = d.custos.filter(c => c.status_pagamento === 'pendente').reduce((s,c) => s + +c.valor, 0);
-  const dmy = v => v ? new Date(v+'T12:00').toLocaleDateString('pt-BR') : '—';
-  const td  = 'padding:.6rem .6rem;vertical-align:middle;border-bottom:1px solid rgba(255,255,255,.05)';
-  const nw  = td + ';white-space:nowrap';
-  const btn = 'padding:.25rem .55rem;font-size:.7rem;white-space:nowrap';
-  const rows = d.custos.map(c => {
-    const dadosJson = escHtml(JSON.stringify(c));
-    const pend   = c.status_pagamento === 'pendente';
-    const quem   = c.condominio_id ? escHtml(c.condominio_nome) : (c.rateio ? 'AquaIoT · ' + escHtml(finRateioDescricao(c.rateio)) : 'AquaIoT (empresa)');
-    const extras = [quem, c.fornecedor ? escHtml(c.fornecedor) : '', c.nota_fiscal ? 'NF ' + escHtml(c.nota_fiscal) : ''].filter(Boolean).join(' · ');
-    let situacao;
-    if (pend) {
-      situacao = `<span style="color:var(--amber);font-weight:600">● A pagar</span>`;
-    } else {
-      const det = [dmy(c.pago_em), c.forma_pagamento ? escHtml(c.forma_pagamento) : '',
-        (c.valor_pago != null && +c.valor_pago !== +c.valor) ? finFmt(c.valor_pago) : ''].filter(Boolean).join(' · ');
-      situacao = `<span style="color:var(--green);font-weight:600">● Pago</span><div style="font-size:.7rem;color:var(--txt3);margin-top:.1rem">${det}</div>`;
-    }
-    return `<tr>
-      <td style="${nw};font-size:.78rem;color:var(--txt2)">${dmy(c.data)}</td>
-      <td style="${td};min-width:200px">
-        <div style="font-weight:600;font-size:.84rem">${escHtml(c.descricao)}</div>
-        <div style="font-size:.7rem;color:${c.condominio_id ? 'var(--txt3)' : 'var(--cyan)'};margin-top:.1rem">${extras}</div>
-      </td>
-      <td style="${nw}"><span style="font-size:.72rem;background:rgba(255,255,255,.07);padding:.15rem .45rem;border-radius:.3rem">${FIN_CAT_LABEL[c.categoria]||escHtml(c.categoria)}</span></td>
-      <td style="${nw};text-align:right;font-weight:600">${finFmt(c.valor)}</td>
-      <td style="${nw}">${situacao}</td>
-      <td style="${nw};text-align:right">
-        ${pend ? `<button class="btn btn-outline" style="${btn};color:var(--green)" onclick="abrirFinCustoPagar(${c.id},${c.valor})">Pagar</button>` : ''}
-        <button class="btn btn-outline" style="${btn}" onclick='abrirFinCustoComDados(${dadosJson})'>Editar</button>
-        <button class="btn btn-outline" style="${btn};color:var(--red)" title="Excluir" onclick="finCustoExcluir(${c.id})">✕</button>
-      </td>
-    </tr>`;
-  }).join('');
-  const th = 'padding:.55rem .6rem;font-weight:500;white-space:nowrap;text-align:left';
-  el.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-    <thead><tr style="color:var(--txt3);border-bottom:1px solid rgba(255,255,255,.08)">
-      <th style="${th}">Data</th><th style="${th}">Descrição</th><th style="${th}">Categoria</th>
-      <th style="${th};text-align:right">Valor</th><th style="${th}">Situação</th><th style="${th};text-align:right">Ações</th>
-    </tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr style="font-weight:600">
-      <td colspan="3" style="padding:.6rem;color:var(--txt3)">Total (${d.custos.length} lançamento${d.custos.length===1?'':'s'})</td>
-      <td style="padding:.6rem;text-align:right;white-space:nowrap">${finFmt(total)}</td>
-      <td colspan="2" style="padding:.6rem;font-size:.75rem;color:var(--amber);white-space:nowrap">${pendente > 0 ? 'a pagar ' + finFmt(pendente) : ''}</td>
-    </tr></tfoot></table></div>`;
+  if (!d || d.error) { el.innerHTML = finVazio('⚠️', 'Erro ao carregar custos'); return; }
+  _finCustos = {};
+  if (!d.custos || d.custos.length === 0) { el.innerHTML = finVazio('📉', 'Nenhum custo neste mês'); return; }
+  el.innerHTML = finCustoTabela(d.custos);
 }
 
 function finCustoReset() {
@@ -378,25 +403,34 @@ function finRateioMontar(chkId, boxId, selectCondId, valor) {
   const box = document.getElementById(boxId);
   const marcados = String(valor || '').startsWith('ids:') ? String(valor).slice(4).split(',') : [];
   const conds = [...document.getElementById(selectCondId).options].filter(o => o.value);
-  box.innerHTML = `<div style="font-size:.7rem;color:var(--txt3);margin-bottom:.3rem">Divide o valor igualmente entre os condomínios marcados que foram cobrados no mês. Sem nenhum marcado, divide entre todos os cobrados.</div>
-    <div style="display:flex;flex-wrap:wrap;gap:.3rem .9rem">${conds.map(o => `<label style="display:flex;align-items:center;gap:.35rem;margin:0;font-size:.78rem;font-weight:400"><input type="checkbox" value="${escHtml(o.value)}" style="width:auto" ${marcados.includes(o.value) ? 'checked' : ''}>${escHtml(o.textContent)}</label>`).join('')}</div>`;
+  box.innerHTML = `<div class="fin-det">Sem nenhum marcado, divide entre todos os condomínios cobrados no mês.</div>
+    <div class="lista">${conds.map(o => `<label class="fin-check"><input type="checkbox" value="${escHtml(o.value)}" ${marcados.includes(o.value) ? 'checked' : ''}><span>${escHtml(o.textContent)}</span></label>`).join('')}</div>`;
   document.getElementById(chkId).checked = !!valor;
   finRateioToggle(chkId, boxId);
 }
 function finRateioToggle(chkId, boxId) {
-  document.getElementById(boxId).style.display = document.getElementById(chkId).checked ? '' : 'none';
+  document.getElementById(boxId).style.display = document.getElementById(chkId).checked ? 'block' : 'none';
 }
 function finRateioValor(chkId, boxId) {
   if (!document.getElementById(chkId).checked) return '';
   const ids = [...document.querySelectorAll('#' + boxId + ' input:checked')].map(i => i.value);
   return ids.length ? 'ids:' + ids.join(',') : 'todos';
 }
+function finRateioNomes(rateio) {
+  const sel = document.getElementById('finCustoCondominio');
+  return String(rateio).slice(4).split(',').map(id => { const o = sel && [...sel.options].find(x => x.value === id); return o ? o.textContent : '#' + id; });
+}
 function finRateioDescricao(rateio) {
   if (!rateio) return '';
   if (rateio === 'todos') return 'rateado entre todos os condomínios';
-  const sel = document.getElementById('finCustoCondominio');
-  const nomes = String(rateio).slice(4).split(',').map(id => { const o = sel && [...sel.options].find(x => x.value === id); return o ? o.textContent : '#' + id; });
-  return 'rateado: ' + nomes.join(', ');
+  const n = finRateioNomes(rateio);
+  return n.length === 1 ? 'rateado: ' + n[0] : `rateado entre ${n.length} condomínios`;
+}
+/** Texto do rateio com a lista de nomes no tooltip. */
+function finRateioHtml(rateio) {
+  if (!rateio) return '';
+  const title = rateio === 'todos' ? 'Todos os condomínios cobrados no mês' : finRateioNomes(rateio).join(', ');
+  return `<span title="${escHtml(title)}" style="cursor:help;border-bottom:1px dotted currentColor">${escHtml(finRateioDescricao(rateio))}</span>`;
 }
 
 function finCustoRateioToggle() {
@@ -529,49 +563,43 @@ async function loadFinServicos() {
   const d = await api(qs);
   if (seq !== _finServSeq) return;
   const el = document.getElementById('finTabelaServ');
-  if (!d || d.error) { el.innerHTML = '<div class="empty-state"><div class="empty-text">Erro ao carregar serviços</div></div>'; return; }
+  if (!d || d.error) { el.innerHTML = finVazio('⚠️', 'Erro ao carregar as ordens de serviço'); return; }
+  _finServicos = {};
   if (!d.servicos || d.servicos.length === 0) {
-    el.innerHTML = '<div class="empty-state"><div class="empty-icon">🔧</div><div class="empty-text">Nenhuma OS registrada neste período</div></div>'; return;
+    el.innerHTML = finVazio('🔧', 'Nenhuma OS neste mês'); return;
   }
+  let total = 0;
   const rows = d.servicos.map(s => {
-    const dadosJson = escHtml(JSON.stringify(s));
+    _finServicos[s.id] = s;
+    if (s.valor != null && s.status !== 'cancelado') total += +s.valor;
+    const sub = [escHtml(s.condominio_nome), FIN_TIPO_LABEL[s.tipo] || escHtml(s.tipo), s.tecnico ? 'técnico ' + escHtml(s.tecnico) : ''].filter(Boolean).join(' · ');
+    const pag = s.valor == null ? '<span class="fin-mute">sem valor</span>'
+      : finPill(s.status_pagamento, s.status_pagamento === 'pendente' ? 'A receber' : null)
+        + (s.status_pagamento === 'pago' ? `<span class="fin-det">${[finDt(s.pago_em), s.forma_pagamento ? escHtml(s.forma_pagamento) : ''].filter(Boolean).join(' · ')}</span>` : '');
     return `<tr>
-      <td style="font-size:.75rem;color:var(--txt3)">${s.data_abertura?new Date(s.data_abertura+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td><span style="font-weight:600;font-size:.82rem">${escHtml(s.condominio_nome)}</span></td>
-      <td><span style="font-size:.72rem;background:rgba(255,255,255,.07);padding:.1rem .4rem;border-radius:.3rem">${FIN_TIPO_LABEL[s.tipo]||s.tipo}</span></td>
-      <td>${FIN_STATUS_LABEL[s.status]||s.status}</td>
-      <td style="font-size:.82rem;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escHtml(s.descricao)}">${escHtml(s.descricao)}</td>
-      <td style="font-size:.78rem">${escHtml(s.tecnico||'—')}</td>
-      <td style="text-align:right;font-weight:600">${s.valor!=null?finFmt(s.valor):'—'}</td>
-      <td>${FIN_STATUS_LABEL[s.status_pagamento]||s.status_pagamento}</td>
-      <td>${s.pago_em?new Date(s.pago_em+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td style="text-align:right;font-size:.82rem">${s.valor_pago!=null?finFmt(s.valor_pago):'—'}</td>
-      <td style="font-size:.78rem">${escHtml(s.forma_pagamento||'—')}</td>
-      <td style="text-align:center">
-        ${+s.qt_custos > 0
-          ? `<button class="btn btn-outline" style="padding:.2rem .4rem;font-size:.65rem;color:var(--amber)" title="Ver ${s.qt_custos} custo(s) vinculado(s) — ${finFmt(s.total_custos_vinculados)}" onclick="verCustosOS(${s.id},'${escHtml(s.descricao).substring(0,30)}')">💰 ${s.qt_custos}</button>`
-          : '<span style="color:var(--txt3);font-size:.7rem">—</span>'}
-      </td>
-      <td><div style="display:flex;gap:.3rem;justify-content:flex-end;flex-wrap:wrap">
-        <button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.65rem" onclick='abrirFinServicoComDados(${dadosJson})'>Editar</button>
-        ${s.status_pagamento==='pendente'&&s.valor?`<button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.65rem;color:var(--green)" onclick="abrirFinServicoPagar(${s.id},${s.valor})">Pagar</button>`:''}
-        <button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.65rem" onclick="adicionarCustoOS(${s.id},${s.condominio_id})" title="Adicionar custo vinculado a esta OS">＋ Custo</button>
-        <button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.65rem;color:var(--red)" onclick="finServicoExcluir(${s.id})">Excluir</button>
+      <td class="fin-dt">${finDt(s.data_abertura)}</td>
+      <td class="fin-wdesc"><span class="fin-b">${escHtml(s.descricao)}</span><span class="fin-det">${sub}</span></td>
+      <td class="fin-nw">${finPill(s.status)}</td>
+      <td class="fin-num fin-b">${s.valor != null ? finFmt(s.valor) : '<span class="fin-mute">—</span>'}</td>
+      <td class="fin-nw">${pag}</td>
+      <td class="fin-nw">${+s.qt_custos > 0 ? finBtn(`${s.qt_custos} · ${finFmt(s.total_custos_vinculados)}`, `verCustosOSId(${s.id})`, '', 'Ver custos vinculados') : '<span class="fin-mute">—</span>'}</td>
+      <td><div class="fin-acts">
+        ${s.status_pagamento === 'pendente' && s.valor ? finBtn('Receber', `abrirFinServicoPagar(${s.id},${+s.valor})`, 'ok') : ''}
+        ${finBtn('＋ Custo', `adicionarCustoOS(${s.id},${+s.condominio_id})`, '', 'Adicionar custo vinculado a esta OS')}
+        ${finBtn('Editar', `abrirFinServicoId(${s.id})`)}
+        ${finBtnExcluir(`finServicoExcluir(${s.id})`)}
       </div></td>
     </tr>`;
   }).join('');
-  el.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-    <thead><tr style="color:var(--txt3);border-bottom:1px solid rgba(255,255,255,.08)">
-      <th style="padding:.5rem .5rem;font-weight:500">Abertura</th><th style="padding:.5rem .5rem;font-weight:500">Condomínio</th>
-      <th style="padding:.5rem .5rem;font-weight:500">Tipo</th><th style="padding:.5rem .5rem;font-weight:500">Status</th>
-      <th style="padding:.5rem .5rem;font-weight:500">Descrição</th><th style="padding:.5rem .5rem;font-weight:500">Técnico</th>
-      <th style="text-align:right;padding:.5rem .5rem;font-weight:500">Valor</th><th style="padding:.5rem .5rem;font-weight:500">St. Pag.</th>
-      <th style="padding:.5rem .5rem;font-weight:500">Pago em</th><th style="text-align:right;padding:.5rem .5rem;font-weight:500">Valor pago</th>
-      <th style="padding:.5rem .5rem;font-weight:500">Forma</th>
-      <th style="text-align:center;padding:.5rem .5rem;font-weight:500">Custos</th>
-      <th style="text-align:right;padding:.5rem .5rem;font-weight:500">Ações</th>
-    </tr></thead><tbody>${rows}</tbody></table></div>`;
+  el.innerHTML = finTabela(
+    '<th>Abertura</th><th>Ordem de serviço</th><th>Status</th><th class="fin-r">Valor</th><th>Pagamento</th><th>Custos</th><th class="fin-r">Ações</th>',
+    rows,
+    `<tr><td colspan="3">Total (${d.servicos.length} OS)</td><td class="fin-num">${finFmt(total)}</td><td colspan="3"></td></tr>`
+  );
 }
+let _finServicos = {};
+function abrirFinServicoId(id) { if (_finServicos[id]) abrirFinServicoComDados(_finServicos[id]); }
+function verCustosOSId(id) { const s = _finServicos[id]; if (s) verCustosOS(id, String(s.descricao || '').slice(0, 40)); }
 
 function finServicoReset() {
   document.getElementById('finServId').value = 0;
@@ -701,53 +729,17 @@ async function verCustosOS(servicoId, descOS) {
   const seq = ++_finCustSeq;
   switchFinSub('custos');
   const el = document.getElementById('finTabelaCust');
-  el.innerHTML = '<div class="empty" style="padding:2rem 0"><span class="spinner"></span></div>';
+  el.innerHTML = finCarregando();
   const d = await api('fin_custos_listar&servico_id=' + servicoId);
   if (seq !== _finCustSeq) return;
-  if (!d || d.error) { el.innerHTML = '<div class="empty-state"><div class="empty-text">Erro ao carregar</div></div>'; return; }
+  if (!d || d.error) { el.innerHTML = finVazio('⚠️', 'Erro ao carregar'); return; }
   if (!d.custos || d.custos.length === 0) {
-    el.innerHTML = `<div class="empty-state"><div class="empty-icon">📉</div><div class="empty-text">Nenhum custo vinculado a esta OS</div><button class="btn btn-primary" style="margin-top:.8rem" onclick="adicionarCustoOS(${servicoId},0)">＋ Adicionar custo</button></div>`;
+    el.innerHTML = finVazio('📉', 'Nenhum custo vinculado a esta OS', `<button class="btn btn-primary" style="margin-top:.8rem" onclick="adicionarCustoOS(${servicoId},0)">＋ Adicionar custo</button>`);
     return;
   }
-  const total = d.custos.reduce((s,c) => s + +c.valor, 0);
-  const rows = d.custos.map(c => {
-    const dadosJson = escHtml(JSON.stringify(c));
-    return `<tr>
-      <td style="font-size:.75rem;color:var(--txt3)">${c.data?new Date(c.data+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td><span style="font-weight:600;font-size:.82rem">${escHtml(c.condominio_nome)}</span></td>
-      <td><span style="font-size:.72rem;background:rgba(255,255,255,.07);padding:.1rem .4rem;border-radius:.3rem">${FIN_CAT_LABEL[c.categoria]||c.categoria}</span></td>
-      <td style="font-size:.82rem">${escHtml(c.descricao)}</td>
-      <td style="text-align:right;font-weight:600">${finFmt(c.valor)}</td>
-      <td style="font-size:.78rem">${escHtml(c.fornecedor||'—')}</td>
-      <td>${FIN_STATUS_LABEL[c.status_pagamento]||c.status_pagamento}</td>
-      <td>${c.pago_em?new Date(c.pago_em+'T12:00').toLocaleDateString('pt-BR'):'—'}</td>
-      <td style="text-align:right;font-size:.82rem">${c.valor_pago!=null?finFmt(c.valor_pago):'—'}</td>
-      <td style="font-size:.78rem">${escHtml(c.forma_pagamento||'—')}</td>
-      <td><div style="display:flex;gap:.3rem;justify-content:flex-end;flex-wrap:wrap">
-        <button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.65rem" onclick='abrirFinCustoComDados(${dadosJson})'>Editar</button>
-        ${c.status_pagamento==='pendente'?`<button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.65rem;color:var(--green)" onclick="abrirFinCustoPagar(${c.id},${c.valor})">Pagar</button>`:''}
-        <button class="btn btn-outline" style="padding:.2rem .5rem;font-size:.65rem;color:var(--red)" onclick="finCustoExcluir(${c.id})">Excluir</button>
-      </div></td>
-    </tr>`;
-  }).join('');
-  el.innerHTML = `<div style="font-size:.78rem;color:var(--txt3);margin-bottom:.5rem;padding:.3rem .5rem;background:rgba(255,180,0,.08);border-radius:.4rem;border-left:3px solid var(--amber)">
-    Custos vinculados à OS: <strong>${escHtml(descOS)}</strong>
-    <button class="btn btn-outline" style="padding:.1rem .4rem;font-size:.65rem;margin-left:.5rem" onclick="loadFinCustos()">Ver todos</button>
-  </div>
-  <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-    <thead><tr style="color:var(--txt3);border-bottom:1px solid rgba(255,255,255,.08)">
-      <th style="padding:.5rem .5rem;font-weight:500">Data</th><th style="padding:.5rem .5rem;font-weight:500">Condomínio</th>
-      <th style="padding:.5rem .5rem;font-weight:500">Categoria</th><th style="padding:.5rem .5rem;font-weight:500">Descrição</th>
-      <th style="text-align:right;padding:.5rem .5rem;font-weight:500">Valor</th><th style="padding:.5rem .5rem;font-weight:500">Fornecedor</th>
-      <th style="padding:.5rem .5rem;font-weight:500">St. Pag.</th><th style="padding:.5rem .5rem;font-weight:500">Pago em</th>
-      <th style="text-align:right;padding:.5rem .5rem;font-weight:500">Valor pago</th><th style="padding:.5rem .5rem;font-weight:500">Forma</th>
-      <th style="text-align:right;padding:.5rem .5rem;font-weight:500">Ações</th>
-    </tr></thead><tbody>${rows}</tbody>
-    <tfoot><tr style="border-top:1px solid rgba(255,255,255,.1);font-weight:600">
-      <td colspan="4" style="padding:.5rem;color:var(--txt3)">Total (${d.custos.length} custo(s))</td>
-      <td style="text-align:right;padding:.5rem">${finFmt(total)}</td>
-      <td colspan="6"></td>
-    </tr></tfoot></table></div>`;
+  _finCustos = {};
+  el.innerHTML = `<div class="fin-alert" style="margin:.8rem .8rem 0;display:flex;align-items:center;gap:.6rem;flex-wrap:wrap">
+      Custos vinculados à OS: <b>${escHtml(descOS)}</b><span style="flex:1"></span>${finBtn('Ver todos os custos', 'loadFinCustos()')}</div>` + finCustoTabela(d.custos);
 }
 
 async function adicionarCustoOS(servicoId, condId) {
@@ -768,7 +760,7 @@ async function adicionarCustoOS(servicoId, condId) {
 
 function finLucrTipoChange() {
   const tipo = document.getElementById('finLucrTipo').value;
-  document.getElementById('finLucrMes').style.display = tipo === 'mes' ? '' : 'none';
+  document.getElementById('finLucrMesBox').style.display = tipo === 'mes' ? '' : 'none';
   document.getElementById('finLucrAno').style.display = tipo === 'ano' ? '' : 'none';
 }
 
@@ -779,91 +771,61 @@ function finLucrTipoChange() {
   const a = document.getElementById('finLucrAno'); if (a && !a.value) a.value = ano;
 })();
 
+let _finLucrSeq = 0;
 async function loadFinLucratividade() {
+  const seq     = ++_finLucrSeq;
   const tipo    = document.getElementById('finLucrTipo').value;
-  const periodo = tipo === 'ano'
-    ? document.getElementById('finLucrAno').value
-    : document.getElementById('finLucrMes').value;
-  if (!periodo) { toast('Selecione o período.', 'error'); return; }
-
+  const periodo = tipo === 'ano' ? document.getElementById('finLucrAno').value : document.getElementById('finLucrMes').value;
   const el = document.getElementById('finTabelaLucr');
-  el.innerHTML = '<div class="empty" style="padding:2rem 0"><span class="spinner"></span></div>';
+  if (!periodo) { el.innerHTML = finVazio('📊', 'Escolha o período'); return; }
+  el.innerHTML = finCarregando();
 
   const d = await api(`fin_lucratividade&tipo=${tipo}&periodo=${periodo}`);
-  if (!d || d.error) { el.innerHTML = '<div class="empty-state"><div class="empty-text">Erro ao calcular</div></div>'; return; }
+  if (seq !== _finLucrSeq) return;
+  if (!d || d.error) { el.innerHTML = finVazio('⚠️', 'Erro ao calcular'); return; }
   const E = d.empresa || { receitas: 0, a_receber: 0, custos_gerais: 0, resultado: 0, resultado_geral: 0, margem_geral: null };
   if ((!d.lucratividade || d.lucratividade.length === 0) && !E.receitas && !E.custos_gerais) {
-    el.innerHTML = '<div class="empty-state"><div class="empty-icon">📊</div><div class="empty-text">Nenhum dado financeiro neste período</div></div>';
-    return;
+    el.innerHTML = finVazio('📊', 'Nenhum dado financeiro neste período'); return;
   }
 
   const T = d.totais;
-  const corMargem = m => m === null ? 'var(--txt3)' : m >= 50 ? 'var(--green)' : m >= 0 ? 'var(--amber)' : 'var(--red)';
-  const fmtMargem = m => m === null ? '—' : `<span style="color:${corMargem(m)};font-weight:700">${m > 0 ? '+' : ''}${m}%</span>`;
-  const td = 'padding:.55rem .6rem;white-space:nowrap';
-  const nada = '<span style="color:var(--txt3)">—</span>';
-  const cor = v => v >= 0 ? 'var(--green)' : 'var(--red)';
+  const corMargem = m => m === null ? 'fin-mute' : m >= 50 ? 'fin-pos' : m >= 0 ? '' : 'fin-neg';
+  const fmtMargem = m => m === null ? '<span class="fin-mute">—</span>' : `<span class="fin-strong ${corMargem(m)}" ${m >= 0 && m < 50 ? 'style="color:var(--amber)"' : ''}>${m > 0 ? '+' : ''}${m}%</span>`;
+  const nada = '<span class="fin-mute">—</span>';
+  const res  = v => `<span class="fin-strong ${v >= 0 ? 'fin-pos' : 'fin-neg'}">${finFmt(v)}</span>`;
+  const receita = (v, aberto, cortesia) => (v > 0 ? finFmt(v) : nada)
+    + (aberto > 0 ? `<span class="fin-det">a receber ${finFmt(aberto)}</span>` : '')
+    + (cortesia > 0 ? `<span class="fin-det" style="color:var(--amber)">${cortesia} ${cortesia === 1 ? 'mês' : 'meses'} de cortesia</span>` : '');
+  const custo = (total, rat) => (total > 0 ? `<span class="fin-neg">${finFmt(total)}</span>` : nada)
+    + (rat > 0 ? `<span class="fin-det">rateio ${finFmt(rat)}</span>` : '');
 
-  const custoCel = (total, rat) => total > 0
-    ? `<span style="color:var(--red)">${finFmt(total)}</span>${rat > 0 ? `<div style="font-size:.68rem;color:var(--txt3)">rateio ${finFmt(rat)}</div>` : ''}`
-    : nada;
-
-  const receitaCel = (v, aberto) => v > 0
-    ? `<span style="color:var(--green)">${finFmt(v)}</span>${aberto > 0 ? `<div style="font-size:.68rem;color:var(--txt3)">a receber ${finFmt(aberto)}</div>` : ''}`
-    : nada;
-
-  const rows = d.lucratividade.map(r => `
-    <tr style="border-bottom:1px solid rgba(255,255,255,.05)">
-      <td style="${td};font-weight:600;font-size:.82rem">${escHtml(r.condominio_nome)}</td>
-      <td style="${td};text-align:right;color:var(--txt3)">${r.mensalidade?finFmt(r.mensalidade):'—'}</td>
-      <td style="${td};text-align:right">${receitaCel(r.cobrado, r.a_receber)}</td>
-      <td style="${td};text-align:right">${custoCel(r.total_custos, r.custos_rateados)}</td>
-      <td style="${td};text-align:right;font-weight:700;color:${cor(r.lucro_bruto)}">${finFmt(r.lucro_bruto)}</td>
-      <td style="${td};text-align:center">${fmtMargem(r.margem)}</td>
+  const rows = d.lucratividade.map(r => `<tr>
+      <td><span class="fin-b">${escHtml(r.condominio_nome)}</span>${r.mensalidade ? `<span class="fin-det">mensalidade ${finFmt(r.mensalidade)}</span>` : ''}</td>
+      <td class="fin-num">${receita(r.cobrado, r.a_receber, r.qt_cortesia)}</td>
+      <td class="fin-num">${custo(r.total_custos, r.custos_rateados)}</td>
+      <td class="fin-num">${res(r.lucro_bruto)}</td>
+      <td class="fin-c">${fmtMargem(r.margem)}</td>
     </tr>`).join('');
+  const grupo = t => `<tr class="fin-grupo"><td colspan="5">${t}</td></tr>`;
+  const sub = rows ? grupo('Condomínios') + rows + `<tr class="fin-destaque">
+      <td>Subtotal condomínios (${d.lucratividade.length})</td>
+      <td class="fin-num">${receita(T.cobrado, T.a_receber, 0)}</td>
+      <td class="fin-num">${custo(T.custos, T.custos_rateados)}</td>
+      <td class="fin-num">${res(T.lucro_bruto)}</td>
+      <td class="fin-c">${fmtMargem(T.margem)}</td></tr>` : '';
+  const empresa = grupo('Empresa') + `<tr>
+      <td><span class="fin-b" style="color:var(--cyan)">AquaIoT (empresa)</span><span class="fin-det">Outras receitas e custos gerais (não rateados)</span></td>
+      <td class="fin-num">${receita(E.receitas + E.a_receber, E.a_receber, 0)}</td>
+      <td class="fin-num">${custo(E.custos_gerais, 0)}</td>
+      <td class="fin-num">${res(E.resultado)}</td>
+      <td class="fin-c">${nada}</td></tr>`;
 
-  const sec = t => `<tr><td colspan="6" style="padding:.8rem .6rem .35rem;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--txt3)">${t}</td></tr>`;
-  const linhaEmpresa = `
-    <tr style="border-bottom:1px solid rgba(255,255,255,.05)">
-      <td style="${td};font-weight:600;font-size:.82rem;color:var(--cyan)">AquaIoT (empresa)
-        <div style="font-size:.68rem;color:var(--txt3);font-weight:400">Outras receitas e custos gerais (não rateados)</div></td>
-      <td style="${td};text-align:right;color:var(--txt3)">—</td>
-      <td style="${td};text-align:right">${receitaCel(E.receitas + E.a_receber, E.a_receber)}</td>
-      <td style="${td};text-align:right">${custoCel(E.custos_gerais, 0)}</td>
-      <td style="${td};text-align:right;font-weight:700;color:${cor(E.resultado)}">${finFmt(E.resultado)}</td>
-      <td style="${td};text-align:center">—</td>
-    </tr>`;
-
-  const th = 'padding:.5rem .6rem;font-weight:600;white-space:nowrap';
-  el.innerHTML = `
-    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.8rem">
-      <thead><tr style="color:var(--txt3);border-bottom:2px solid rgba(255,255,255,.12);font-size:.72rem;text-transform:uppercase;letter-spacing:.04em">
-        <th style="${th};text-align:left"></th>
-        <th style="${th};text-align:right">Mensalidade</th>
-        <th style="${th};text-align:right">Receita</th>
-        <th style="${th};text-align:right">Custos</th>
-        <th style="${th};text-align:right">Lucro</th>
-        <th style="${th};text-align:center">Margem</th>
-      </tr></thead>
-      <tbody>
-        ${rows ? sec('Condomínios') + rows : ''}
-        ${rows ? `<tr style="background:rgba(255,255,255,.03)">
-          <td style="${td};font-weight:700">Subtotal condomínios (${d.lucratividade.length})</td><td></td>
-          <td style="${td};text-align:right;font-weight:700">${receitaCel(T.cobrado, T.a_receber)}</td>
-          <td style="${td};text-align:right;font-weight:700">${custoCel(T.custos, T.custos_rateados)}</td>
-          <td style="${td};text-align:right;font-weight:700;color:${cor(T.lucro_bruto)}">${finFmt(T.lucro_bruto)}</td>
-          <td style="${td};text-align:center">${fmtMargem(T.margem)}</td></tr>` : ''}
-        ${sec('Empresa')}
-        ${linhaEmpresa}
-      </tbody>
-      <tfoot><tr style="border-top:2px solid rgba(255,255,255,.15);background:rgba(255,255,255,.05)">
-        <td style="${td};font-weight:700" colspan="4">RESULTADO GERAL DA AQUAIOT
-          <div style="font-size:.68rem;color:var(--txt3);font-weight:400">Lucro dos condomínios + resultado da empresa</div></td>
-        <td style="${td};text-align:right;font-weight:800;font-size:.95rem;color:${cor(E.resultado_geral)}">${finFmt(E.resultado_geral)}</td>
-        <td style="${td};text-align:center">${fmtMargem(E.margem_geral)}</td>
-      </tr></tfoot>
-    </table></div>
-    <div style="font-size:.7rem;color:var(--txt3);margin-top:.6rem">Receita = mensalidades do mês de uso (faturadas, pagas ou não) e outras receitas do mês. Custos com "rateio" são custos da empresa divididos igualmente entre os condomínios cobrados no mês. Marque a opção "Ratear entre os condomínios" no custo ou no recorrente.</div>`;
+  el.innerHTML = finTabela(
+    '<th></th><th class="fin-r">Receita</th><th class="fin-r">Custos</th><th class="fin-r">Lucro</th><th class="fin-c">Margem</th>',
+    sub + empresa,
+    `<tr><td colspan="3">RESULTADO GERAL DA AQUAIOT<span class="fin-det">Lucro dos condomínios + resultado da empresa</span></td>
+      <td class="fin-num" style="font-size:1rem">${res(E.resultado_geral)}</td><td class="fin-c">${fmtMargem(E.margem_geral)}</td></tr>`
+  );
 }
 
 // ── Hook no switchTab ────────────────────────────────────────────────────

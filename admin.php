@@ -19,6 +19,7 @@ require_once __DIR__ . '/includes/admin_ui.php';
 <?php if (aq_admin_ui() === 'hidro'): ?>
 <link rel="stylesheet" href="assets/css/admin-hidro.css?v=<?= AQV2_ADMIN_ASSETS_VER ?>">
 <?php endif; ?>
+<link rel="stylesheet" href="assets/css/admin-financeiro.css?v=<?= AQV2_ADMIN_ASSETS_VER ?>">
 <style>
 /* ── Gridstack: visão geral ── */
 #vgGrid .grid-stack-item-content {

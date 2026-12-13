@@ -6,8 +6,8 @@
         </div>
       </div>
 
-      <!-- KPI Cards (mês corrente, pelo dinheiro que entrou/saiu) -->
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.9rem;margin-bottom:1.2rem">
+      <!-- KPIs do mês corrente, pelo dinheiro que entrou/saiu -->
+      <div class="fin-kpis">
         <div class="kpi-card green">
           <div class="kpi-label">Recebido no mês</div>
           <div class="kpi-val green sm" id="finKpiRecebido">—</div>
@@ -40,155 +40,166 @@
         </div>
       </div>
 
-      <!-- Sub-abas -->
-      <div style="display:flex;gap:.3rem;margin-bottom:1rem;border-bottom:1px solid rgba(255,255,255,.08);padding-bottom:.5rem">
-        <button class="cfg-tab-btn active" id="finSubBtnCob"  onclick="switchFinSub('cobrancas')">💳 Cobranças</button>
-        <button class="cfg-tab-btn"        id="finSubBtnCust" onclick="switchFinSub('custos')">📉 Custos</button>
-        <button class="cfg-tab-btn"        id="finSubBtnServ" onclick="switchFinSub('servicos')">🔧 Serviços</button>
-        <button class="cfg-tab-btn"        id="finSubBtnLucr" onclick="switchFinSub('lucratividade')">📊 Lucratividade</button>
-        <button class="cfg-tab-btn"        id="finSubBtnRec"  onclick="switchFinSub('receitas')">💰 Outras receitas</button>
-        <button class="cfg-tab-btn"        id="finSubBtnRecor" onclick="switchFinSub('recorrentes')">🔁 Recorrentes</button>
-        <button class="cfg-tab-btn"        id="finSubBtnCaixa" onclick="switchFinSub('caixa')">🏦 Caixa</button>
+      <!-- Sub-abas: entradas · saídas · análise -->
+      <div class="fin-tabs">
+        <button class="cfg-tab-btn active" id="finSubBtnCob"    onclick="switchFinSub('cobrancas')">💳 Cobranças</button>
+        <button class="cfg-tab-btn"        id="finSubBtnRec"    onclick="switchFinSub('receitas')">💰 Outras receitas</button>
+        <span class="fin-tabs-sep"></span>
+        <button class="cfg-tab-btn"        id="finSubBtnCust"   onclick="switchFinSub('custos')">📉 Custos</button>
+        <button class="cfg-tab-btn"        id="finSubBtnRecor"  onclick="switchFinSub('recorrentes')">🔁 Recorrentes</button>
+        <button class="cfg-tab-btn"        id="finSubBtnServ"   onclick="switchFinSub('servicos')">🔧 Ordens de serviço</button>
+        <span class="fin-tabs-sep"></span>
+        <button class="cfg-tab-btn"        id="finSubBtnCaixa"  onclick="switchFinSub('caixa')">🏦 Caixa</button>
         <button class="cfg-tab-btn"        id="finSubBtnResumo" onclick="switchFinSub('resumo')">📋 Resumo do mês</button>
+        <button class="cfg-tab-btn"        id="finSubBtnLucr"   onclick="switchFinSub('lucratividade')">📊 Lucratividade</button>
       </div>
 
       <!-- Sub: Cobranças -->
       <div id="finSubCob">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <span style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.3rem">
-            Mês de uso:
-            <button type="button" onclick="finNavMes(-1)" style="background:none;border:none;color:var(--txt2);cursor:pointer;font-size:1.1rem;padding:0 .25rem;line-height:1" title="Mês anterior">‹</button>
-            <input type="month" id="finCompetencia" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="loadFinCobrancas()">
-            <button type="button" onclick="finNavMes(1)" style="background:none;border:none;color:var(--txt2);cursor:pointer;font-size:1.1rem;padding:0 .25rem;line-height:1" title="Próximo mês">›</button>
+        <div class="fin-toolbar">
+          <span class="fin-field">Mês de uso
+            <span class="fin-month">
+              <button type="button" onclick="finNavMes(-1)" title="Mês anterior">‹</button>
+              <input type="month" id="finCompetencia" onchange="loadFinCobrancas()">
+              <button type="button" onclick="finNavMes(1)" title="Próximo mês">›</button>
+            </span>
           </span>
-          <button class="btn btn-outline" onclick="finAtualizarAtraso()" style="font-size:.75rem">⏰ Atualizar atrasos</button>
+          <span class="fin-spacer"></span>
+          <button class="btn btn-outline" onclick="finAtualizarAtraso()">⏰ Atualizar atrasos</button>
           <button class="btn btn-primary" onclick="finGerarMes()" id="btnFinGerar">＋ Gerar mês</button>
-          <span id="finCobRegra" style="font-size:.72rem;color:var(--txt3)"></span>
         </div>
-        <div class="panel">
-          <div id="finTabela"><div class="empty" style="padding:2rem 0"><span class="spinner"></span></div></div>
+        <p class="fin-hint" id="finCobRegra"></p>
+        <div class="fin-card"><div id="finTabela"><div class="fin-empty"><span class="spinner"></span></div></div></div>
+      </div>
+
+      <!-- Sub: Outras receitas -->
+      <div id="finSubRec" style="display:none">
+        <div class="fin-toolbar">
+          <span class="fin-field">Mês
+            <span class="fin-month">
+              <button type="button" onclick="finNavInput('feRecPeriodo',-1,feLoadReceitas)" title="Mês anterior">‹</button>
+              <input type="month" id="feRecPeriodo" onchange="feLoadReceitas()">
+              <button type="button" onclick="finNavInput('feRecPeriodo',1,feLoadReceitas)" title="Próximo mês">›</button>
+            </span>
+          </span>
+          <span class="fin-spacer"></span>
+          <button class="btn btn-primary" onclick="feAbrirReceita(null)">＋ Nova receita</button>
         </div>
+        <p class="fin-hint">Receitas fora das mensalidades de condomínio: síndico, hospedagem, suporte, kits, vendas e instalações.</p>
+        <div class="fin-card"><div id="feTabelaRec"><div class="fin-empty"><span class="spinner"></span></div></div></div>
       </div>
 
       <!-- Sub: Custos -->
       <div id="finSubCust" style="display:none">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem">
-            Período:
-            <input type="month" id="finCustPeriodo" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="loadFinCustos()">
-          </label>
-          <select id="finCustCondFiltro" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="loadFinCustos()">
+        <div class="fin-toolbar">
+          <span class="fin-field">Mês
+            <span class="fin-month">
+              <button type="button" onclick="finNavInput('finCustPeriodo',-1,loadFinCustos)" title="Mês anterior">‹</button>
+              <input type="month" id="finCustPeriodo" onchange="loadFinCustos()">
+              <button type="button" onclick="finNavInput('finCustPeriodo',1,loadFinCustos)" title="Próximo mês">›</button>
+            </span>
+          </span>
+          <select id="finCustCondFiltro" onchange="loadFinCustos()">
             <option value="">Todos (empresa e condomínios)</option>
             <option value="empresa">Só custos da empresa</option>
           </select>
+          <span class="fin-spacer"></span>
           <button class="btn btn-primary" onclick="abrirFinCusto(0)">＋ Novo custo</button>
         </div>
-        <div class="panel">
-          <div id="finTabelaCust"><div class="empty" style="padding:2rem 0"><span class="spinner"></span></div></div>
-        </div>
+        <p class="fin-hint">Custos pela data de vencimento. Os recorrentes (servidor, e-mail, Tron…) entram sozinhos todo dia 1º como "a pagar".</p>
+        <div class="fin-card"><div id="finTabelaCust"><div class="fin-empty"><span class="spinner"></span></div></div></div>
       </div>
 
-      <!-- Sub: Serviços -->
+      <!-- Sub: Recorrentes -->
+      <div id="finSubRecor" style="display:none">
+        <div class="fin-toolbar">
+          <button class="btn btn-primary" onclick="feAbrirRecorrente(null)">＋ Novo recorrente</button>
+          <span class="fin-spacer"></span>
+          <span class="fin-field">Gerar lançamentos de <input type="month" id="feRecorComp"></span>
+          <button class="btn btn-outline" onclick="feGerarRecorrentes()">⚙ Gerar mês</button>
+        </div>
+        <p class="fin-hint">Custos e receitas que se repetem todo mês. O sistema gera os lançamentos sozinho no dia 1º; "Gerar mês" serve para adiantar e nunca duplica. <b>*</b> = se o dia cair no fim de semana, antecipa para sexta.</p>
+        <div class="fin-card"><div id="feTabelaRecor"><div class="fin-empty"><span class="spinner"></span></div></div></div>
+      </div>
+
+      <!-- Sub: Ordens de serviço -->
       <div id="finSubServ" style="display:none">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem">
-            Período:
-            <input type="month" id="finServPeriodo" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="loadFinServicos()">
-          </label>
-          <select id="finServCondFiltro" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="loadFinServicos()">
+        <div class="fin-toolbar">
+          <span class="fin-field">Mês
+            <span class="fin-month">
+              <button type="button" onclick="finNavInput('finServPeriodo',-1,loadFinServicos)" title="Mês anterior">‹</button>
+              <input type="month" id="finServPeriodo" onchange="loadFinServicos()">
+              <button type="button" onclick="finNavInput('finServPeriodo',1,loadFinServicos)" title="Próximo mês">›</button>
+            </span>
+          </span>
+          <select id="finServCondFiltro" onchange="loadFinServicos()">
             <option value="">Todos os condomínios</option>
           </select>
-          <select id="finServStatusFiltro" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="loadFinServicos()">
+          <select id="finServStatusFiltro" onchange="loadFinServicos()">
             <option value="">Todos os status</option>
             <option value="agendado">Agendado</option>
             <option value="em_andamento">Em andamento</option>
             <option value="concluido">Concluído</option>
             <option value="cancelado">Cancelado</option>
           </select>
+          <span class="fin-spacer"></span>
           <button class="btn btn-primary" onclick="abrirFinServico(0)">＋ Nova OS</button>
         </div>
-        <div class="panel">
-          <div id="finTabelaServ"><div class="empty" style="padding:2rem 0"><span class="spinner"></span></div></div>
-        </div>
-      </div>
-
-      <!-- Sub: Lucratividade -->
-      <div id="finSubLucr" style="display:none">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem">
-            Tipo:
-            <select id="finLucrTipo" onchange="finLucrTipoChange()" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem">
-              <option value="mes">Mensal</option>
-              <option value="ano">Anual</option>
-            </select>
-          </label>
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem">
-            Período:
-            <input type="month" id="finLucrMes" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem">
-            <input type="number" id="finLucrAno" style="display:none;background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem;width:5rem" min="2020" max="2099">
-          </label>
-          <button class="btn btn-primary" onclick="loadFinLucratividade()">Calcular</button>
-        </div>
-        <div class="panel">
-          <div id="finTabelaLucr"><div class="empty" style="padding:2rem 0"><span class="spinner" style="display:none"></span><span style="color:var(--txt3);font-size:.85rem">Selecione o período e clique em Calcular</span></div></div>
-        </div>
-      </div>
-
-      <!-- Sub: Outras receitas -->
-      <div id="finSubRec" style="display:none">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem">
-            Mês:
-            <input type="month" id="feRecPeriodo" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="feLoadReceitas()">
-          </label>
-          <button class="btn btn-primary" onclick="feAbrirReceita(null)">＋ Nova receita</button>
-        </div>
-        <div style="font-size:.75rem;color:var(--txt3);margin-bottom:.6rem">Receitas fora das mensalidades de condomínio: síndico, hospedagem de sites, kits por cliente, vendas e instalações.</div>
-        <div class="panel"><div id="feTabelaRec"><div class="empty" style="padding:2rem 0"><span class="spinner"></span></div></div></div>
-      </div>
-
-      <!-- Sub: Recorrentes -->
-      <div id="finSubRecor" style="display:none">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <button class="btn btn-primary" onclick="feAbrirRecorrente(null)">＋ Novo recorrente</button>
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem;margin-left:auto">
-            Gerar lançamentos de:
-            <input type="month" id="feRecorComp" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem">
-          </label>
-          <button class="btn btn-outline" onclick="feGerarRecorrentes()">⚙ Gerar mês</button>
-        </div>
-        <div style="font-size:.75rem;color:var(--txt3);margin-bottom:.6rem">Custos e receitas que se repetem todo mês (pró-labore, contabilidade, servidor, síndico, hospedagem…). "Gerar mês" cria os lançamentos do mês como pendentes; pode clicar de novo sem duplicar.</div>
-        <div class="panel"><div id="feTabelaRecor"><div class="empty" style="padding:2rem 0"><span class="spinner"></span></div></div></div>
+        <p class="fin-hint">Serviços avulsos cobrados dos condomínios (manutenção, instalação, vistoria). O valor pago entra no caixa.</p>
+        <div class="fin-card"><div id="finTabelaServ"><div class="fin-empty"><span class="spinner"></span></div></div></div>
       </div>
 
       <!-- Sub: Caixa -->
       <div id="finSubCaixa" style="display:none">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem">
-            Mês:
-            <input type="month" id="feCaixaPeriodo" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="feLoadCaixa()">
-          </label>
+        <div class="fin-toolbar">
+          <span class="fin-field">Mês
+            <span class="fin-month">
+              <button type="button" onclick="finNavInput('feCaixaPeriodo',-1,feLoadCaixa)" title="Mês anterior">‹</button>
+              <input type="month" id="feCaixaPeriodo" onchange="feLoadCaixa()">
+              <button type="button" onclick="finNavInput('feCaixaPeriodo',1,feLoadCaixa)" title="Próximo mês">›</button>
+            </span>
+          </span>
+          <span class="fin-spacer"></span>
           <button class="btn btn-primary" onclick="feAbrirCaixa(null)">＋ Lançamento de caixa</button>
         </div>
-        <div style="font-size:.75rem;color:var(--txt3);margin-bottom:.6rem">Entradas e saídas pela data do pagamento: mensalidades e OS pagas, receitas recebidas, custos pagos e lançamentos de caixa (saldo inicial, aporte ou empréstimo de sócio, distribuição de lucro).</div>
-        <div id="feCaixaKpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.7rem;margin-bottom:.8rem"></div>
-        <div class="panel"><div id="feTabelaCaixa"><div class="empty" style="padding:2rem 0"><span class="spinner"></span></div></div></div>
+        <p class="fin-hint">Tudo o que entrou e saiu da conta, pela data do pagamento. Aportes, empréstimos de sócio, distribuição de lucro e o saldo inicial são lançados aqui.</p>
+        <div id="feCaixaKpis" class="fin-kpis"></div>
+        <div class="fin-card"><div id="feTabelaCaixa"><div class="fin-empty"><span class="spinner"></span></div></div></div>
       </div>
 
       <!-- Sub: Resumo do mês -->
       <div id="finSubResumo" style="display:none">
-        <div style="display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:.8rem">
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem">
-            Mês:
-            <input type="month" id="feResumoPeriodo" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem" onchange="feLoadResumo()">
-          </label>
-          <label style="font-size:.75rem;color:var(--txt3);display:flex;align-items:center;gap:.4rem;margin-left:auto">
-            Alíquota do Simples (%):
-            <input type="number" id="feAliquota" step="0.01" min="0" max="40" style="background:var(--bg2);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.25rem .5rem;border-radius:.4rem;font-size:.78rem;width:5.5rem">
-          </label>
+        <div class="fin-toolbar">
+          <span class="fin-field">Mês
+            <span class="fin-month">
+              <button type="button" onclick="finNavInput('feResumoPeriodo',-1,feLoadResumo)" title="Mês anterior">‹</button>
+              <input type="month" id="feResumoPeriodo" onchange="feLoadResumo()">
+              <button type="button" onclick="finNavInput('feResumoPeriodo',1,feLoadResumo)" title="Próximo mês">›</button>
+            </span>
+          </span>
+          <span class="fin-spacer"></span>
+          <span class="fin-field">Alíquota do Simples (%) <input type="number" id="feAliquota" step="0.01" min="0" max="40"></span>
           <button class="btn btn-outline" onclick="feSalvarAliquota()">Salvar alíquota</button>
         </div>
-        <div id="feResumo"><div class="empty" style="padding:2rem 0"><span class="spinner"></span></div></div>
+        <div id="feResumo"><div class="fin-empty"><span class="spinner"></span></div></div>
+      </div>
+
+      <!-- Sub: Lucratividade -->
+      <div id="finSubLucr" style="display:none">
+        <div class="fin-toolbar">
+          <select id="finLucrTipo" onchange="finLucrTipoChange();loadFinLucratividade()">
+            <option value="mes">Mensal</option>
+            <option value="ano">Anual</option>
+          </select>
+          <span class="fin-month" id="finLucrMesBox">
+            <button type="button" onclick="finNavInput('finLucrMes',-1,loadFinLucratividade)" title="Mês anterior">‹</button>
+            <input type="month" id="finLucrMes" onchange="loadFinLucratividade()">
+            <button type="button" onclick="finNavInput('finLucrMes',1,loadFinLucratividade)" title="Próximo mês">›</button>
+          </span>
+          <input type="number" id="finLucrAno" style="display:none" min="2020" max="2099" onchange="loadFinLucratividade()">
+        </div>
+        <p class="fin-hint">Receita do mês de uso (paga ou não) contra os custos do mesmo mês. Custos da empresa marcados com "ratear" são divididos entre os condomínios.</p>
+        <div class="fin-card"><div id="finTabelaLucr"><div class="fin-empty"><span class="spinner"></span></div></div></div>
       </div>
     </div>
 

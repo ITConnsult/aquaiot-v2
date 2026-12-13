@@ -425,7 +425,8 @@ if ($action === 'fin_lucratividade') {
     // Cobranças por condomínio
     $stCob = $pdo->prepare("
         SELECT condominio_id,
-               SUM(valor)                                                      AS cobrado,
+               SUM(CASE WHEN status NOT IN ('isento','cancelado') THEN valor ELSE 0 END) AS cobrado,
+               COUNT(CASE WHEN status = 'isento' THEN 1 END)                   AS qt_cortesia,
                SUM(CASE WHEN status='pago' THEN COALESCE(valor_pago,valor) ELSE 0 END) AS recebido,
                SUM(CASE WHEN status IN ('pendente','atrasado') THEN valor ELSE 0 END)   AS a_receber
         FROM fin_cobrancas fc
@@ -534,6 +535,7 @@ if ($action === 'fin_lucratividade') {
             'cobrado'         => $cobrado,
             'recebido'        => $recebido,
             'a_receber'       => $aReceber,
+            'qt_cortesia'     => (int)($cobMap[$cid]['qt_cortesia'] ?? 0),
             'custos_diretos'  => $diretos,
             'custos_rateados' => $rateados,
             'total_custos'    => $custos,

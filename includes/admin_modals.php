@@ -2127,11 +2127,11 @@
 <div id="modalFinPag" style="display:none;position:fixed;inset:0;z-index:1001;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);align-items:center;justify-content:center">
   <div style="background:var(--bg2);border:1px solid var(--rim);border-radius:12px;width:100%;max-width:460px;margin:1rem;overflow:hidden">
     <div style="padding:1rem 1.4rem;border-bottom:1px solid var(--rim);display:flex;justify-content:space-between;align-items:center">
-      <span style="font-weight:700;font-size:.9rem">💰 Registrar Pagamento</span>
+      <span style="font-weight:700;font-size:.9rem">💰 Registrar recebimento</span>
       <button onclick="fecharFinPag()" style="background:none;border:none;color:var(--txt3);font-size:1.2rem;cursor:pointer">×</button>
     </div>
     <div style="padding:1.2rem 1.4rem">
-      <div style="font-size:.8rem;color:var(--txt3);margin-bottom:1rem" id="finPagDesc">—</div>
+      <div class="fin-modal-desc" id="finPagDesc">—</div>
       <input type="hidden" id="finPagId">
       <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
         <div class="form-group">
@@ -2140,7 +2140,7 @@
         </div>
         <div class="form-group">
           <label>Valor pago (R$)</label>
-          <input type="number" id="finPagValor" step="0.01" min="0" placeholder="Deixe vazio p/ valor contrato">
+          <input type="number" id="finPagValor" step="0.01" min="0" placeholder="Vazio = valor da cobrança">
         </div>
         <div class="form-group" style="grid-column:1/-1">
           <label>Forma de pagamento</label>
@@ -2157,7 +2157,7 @@
       </div>
       <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">
         <button class="btn btn-outline" onclick="fecharFinPag()">Cancelar</button>
-        <button class="btn btn-primary" onclick="confirmarFinPag()">Confirmar Pagamento</button>
+        <button class="btn btn-primary" onclick="confirmarFinPag()">Confirmar recebimento</button>
       </div>
     </div>
   </div>
@@ -2185,17 +2185,18 @@
       <input type="hidden" id="finCustoId">
       <div class="form-grid" style="grid-template-columns:1fr 1fr;gap:.8rem">
         <div class="form-group" style="grid-column:1/-1">
-          <label>Condomínio <span style="font-size:.7rem;color:var(--txt3)">(deixe "AquaIoT" para custo da empresa)</span></label>
+          <label>De quem é o custo</label>
           <select id="finCustoCondominio" onchange="finCustoCarregarOS()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
             <option value="">— Selecione —</option>
           </select>
         </div>
-        <div class="form-group" id="fgFinCustoRateio" style="grid-column:1/-1">
-          <label style="display:flex;align-items:center;gap:.5rem;margin:0"><input type="checkbox" id="finCustoRateio" style="width:auto" onchange="finRateioToggle('finCustoRateio','finCustoRateioConds')"> Ratear entre condomínios</label>
-          <div id="finCustoRateioConds" style="display:none;margin-top:.4rem"></div>
+        <div class="fin-opcoes" id="fgFinCustoRateio">
+          <label class="fin-check"><input type="checkbox" id="finCustoRateio" onchange="finRateioToggle('finCustoRateio','finCustoRateioConds')">
+            <span>Ratear entre condomínios<small>Divide o custo igualmente entre os condomínios escolhidos (ex.: Tron API) para aparecer na Lucratividade de cada um.</small></span></label>
+          <div class="fin-rateio" id="finCustoRateioConds"></div>
         </div>
         <div class="form-group">
-          <label>Data <span style="color:var(--red)">*</span></label>
+          <label>Vencimento <span style="color:var(--red)">*</span></label>
           <input type="date" id="finCustoData">
         </div>
         <div class="form-group">
@@ -2239,15 +2240,16 @@
           <input type="text" id="finCustoNF" placeholder="Número NF ou referência">
         </div>
         <div class="form-group" style="grid-column:1/-1">
-          <label>Vincular a OS <span style="font-size:.7rem;color:var(--txt3)">(opcional — carregado após selecionar condomínio)</span></label>
+          <label>Vincular a uma OS <span style="font-weight:400;color:var(--txt2)">(opcional, só para custo de condomínio)</span></label>
           <select id="finCustoServico" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
             <option value="">— Nenhuma OS —</option>
           </select>
         </div>
+        <div class="fin-secao">Pagamento</div>
         <div class="form-group">
-          <label>Status pagamento</label>
+          <label>Situação</label>
           <select id="finCustoStatusPag" onchange="finCustoTogglePag()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%">
-            <option value="pendente">Pendente</option>
+            <option value="pendente">A pagar</option>
             <option value="pago">Pago</option>
             <option value="cancelado">Cancelado</option>
           </select>
@@ -2298,6 +2300,7 @@
         <div class="form-group"><label>Condomínio (opcional)</label><select id="feRecCond" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
         <div class="form-group"><label>Valor (R$) <span style="color:var(--red)">*</span></label><input type="number" id="feRecValor" step="0.01" min="0.01"></div>
         <div class="form-group"><label>Nota fiscal</label><input type="text" id="feRecNF" maxlength="100"></div>
+        <div class="fin-secao">Recebimento</div>
         <div class="form-group"><label>Situação</label><select id="feRecStatus" onchange="feRecTogglePag()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"><option value="pendente">A receber</option><option value="recebido">Recebido</option><option value="cancelado">Cancelado</option></select></div>
         <div class="form-group" id="fgFeRecEm"><label>Recebido em</label><input type="date" id="feRecRecebidoEm"></div>
         <div class="form-group" id="fgFeRecValor"><label>Valor recebido (R$)</label><input type="number" id="feRecValorRecebido" step="0.01" min="0" placeholder="Vazio = valor cheio"></div>
@@ -2330,14 +2333,17 @@
         <div class="form-group" id="fgFeRecorFornec"><label>Fornecedor</label><input type="text" id="feRecorFornec" maxlength="200"></div>
         <div class="form-group" id="fgFeRecorCliente" style="display:none"><label>Cliente</label><input type="text" id="feRecorCliente" maxlength="150"></div>
         <div class="form-group"><label>Condomínio (opcional)</label><select id="feRecorCond" onchange="feRecorRateioToggle()" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%"></select></div>
+        <div class="fin-secao">Vigência</div>
         <div class="form-group"><label>A partir de</label><input type="month" id="feRecorInicio"></div>
         <div class="form-group"><label>Até (opcional)</label><input type="month" id="feRecorFim"></div>
-        <div class="form-group" style="display:flex;align-items:center;gap:.5rem"><input type="checkbox" id="feRecorAtivo" checked style="width:auto"><label for="feRecorAtivo" style="margin:0">Ativo</label></div>
-        <div class="form-group" id="fgFeRecorRateio" style="grid-column:1/-1">
-          <label style="display:flex;align-items:center;gap:.5rem;margin:0"><input type="checkbox" id="feRecorRateio" style="width:auto" onchange="finRateioToggle('feRecorRateio','feRecorRateioConds')"> Ratear entre condomínios (custo por condomínio na Lucratividade)</label>
-          <div id="feRecorRateioConds" style="display:none;margin-top:.4rem"></div>
+        <div class="fin-opcoes">
+          <label class="fin-check"><input type="checkbox" id="feRecorAtivo" checked><span>Ativo<small>Desmarque para parar de gerar sem apagar o histórico.</small></span></label>
+          <label class="fin-check"><input type="checkbox" id="feRecorFds" checked><span>Fim de semana antecipa para sexta<small>Se o dia cair no sábado ou domingo, o lançamento vai para a sexta-feira anterior.</small></span></label>
+          <div id="fgFeRecorRateio">
+            <label class="fin-check"><input type="checkbox" id="feRecorRateio" onchange="finRateioToggle('feRecorRateio','feRecorRateioConds')"><span>Ratear entre condomínios<small>Divide o custo entre os condomínios escolhidos na Lucratividade.</small></span></label>
+            <div class="fin-rateio" id="feRecorRateioConds"></div>
+          </div>
         </div>
-        <div class="form-group" style="grid-column:1/-1;display:flex;align-items:center;gap:.5rem"><input type="checkbox" id="feRecorFds" checked style="width:auto"><label for="feRecorFds" style="margin:0">Se o dia cair no sábado ou domingo, antecipar para a sexta-feira</label></div>
         <div class="form-group" style="grid-column:1/-1"><label>Observação</label><textarea id="feRecorObs" rows="2" style="background:var(--bg3);border:1px solid rgba(255,255,255,.1);color:var(--txt1);padding:.4rem .6rem;border-radius:.4rem;width:100%;resize:vertical"></textarea></div>
       </div>
       <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1.2rem">

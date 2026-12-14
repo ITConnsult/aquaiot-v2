@@ -61,7 +61,7 @@ $dataAssembleiaPref = !empty($prop['data_assembleia']) ? (string) $prop['data_as
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proposta <?= htmlspecialchars($prop['numero']) ?> — AquaIOT</title>
-<link rel="icon" href="/image/logo.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/aquaiot-v2/icons/icon-32.png?v=6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>

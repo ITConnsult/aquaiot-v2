@@ -72,7 +72,7 @@ function fmtData(string $d): string {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orçamento <?= $orc ? htmlspecialchars($orc['numero']) : '' ?> — AquaIOT</title>
-<link rel="icon" href="/image/logo.png">
+<link rel="icon" type="image/png" sizes="32x32" href="/aquaiot-v2/icons/icon-32.png?v=6">
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {

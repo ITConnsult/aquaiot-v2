@@ -4,12 +4,12 @@
  * e tratamento de cliques nas notificações.
  */
 
-const CACHE_NAME  = 'aquaiot-v4';
+const CACHE_NAME  = 'aquaiot-v5';
 // Apenas recursos estáticos garantidamente acessíveis sem autenticação
 const CACHE_URLS  = [
   '/aquaiot-v2/js/app.js',
-  '/aquaiot-v2/icons/icon-192.png?v=5',
-  '/aquaiot-v2/icons/icon-512.png?v=5',
+  '/aquaiot-v2/icons/icon-192.png?v=6',
+  '/aquaiot-v2/icons/icon-512.png?v=6',
 ];
 
 // ── Instalação — pré-cache dos recursos principais ──────────────────────────

@@ -22,8 +22,8 @@ session_write_close(); // libera o lock de sessão antes de renderizar o HTML
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AquaIOT">
-<link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-192.png?v=5">
-<link id="wlFavicon" rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=5">
+<link rel="apple-touch-icon" href="/aquaiot-v2/icons/icon-180.png?v=6">
+<link id="wlFavicon" rel="icon" type="image/png" sizes="192x192" href="/aquaiot-v2/icons/icon-192.png?v=6">
 <script>
 /** Leitura da Monitron recente? data_update vem como "dd/mm/aaaa hh:mm:ss" (horário de Brasília). */
 function aqLeituraRecente(dataUpdate, maxMin) {

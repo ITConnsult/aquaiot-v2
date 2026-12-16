@@ -172,6 +172,10 @@ if ($action === 'admin_editar_cliente') {
     if ($admin    !== null) { $sets[] = 'admin = ?';    $vals[] = $admin; }
     if ($vendedor !== null) { $sets[] = 'vendedor = ?'; $vals[] = $vendedor; }
     if ($senha) {
+        require_once __DIR__ . '/../../lib/ContaAquaIot.php';
+        if (ContaAquaIot::vinculada(db(), (int) $id)) {
+            json_out(['error' => 'Este cliente usa a Conta AquaIoT: a senha é trocada no Hidro (ou pelo "Esqueci minha senha" no login).'], 409);
+        }
         if (strlen($senha) < 8) json_out(['error' => 'Senha deve ter ao menos 8 caracteres'], 400);
         $sets[] = 'senha_hash = ?';
         $vals[] = password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]);

@@ -118,13 +118,71 @@ final class ContaAquaIot
             unset($_SESSION['aq_admin_tabs']);
         }
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-        $_SESSION['aq_2fa_ok']  = $doisFatoresOk || !empty($user['totp_ativo']);
+        // Conta AquaIoT: o 2FA que vale é o do Hidro (o do portal ficou só como cópia antiga).
+        $_SESSION['aq_2fa_ok']  = $doisFatoresOk || (!empty($user['totp_ativo']) && !self::vinculada(db(), (int) $user['id']));
     }
 
     /** Página inicial de cada tipo de conta (igual ao login.php). */
     public static function destino(array $user): string
     {
         return !empty($user['admin']) ? 'admin.php' : (!empty($user['vendedor']) ? 'vendedor.php' : 'dashboard.php');
+    }
+
+    // ── Contas do portal que já são Conta AquaIoT: a senha (e o 2FA) valem só no Hidro ───────────
+
+    /** Coluna aq_clientes.conta_aquaiot (1 = conta ligada a uma Conta AquaIoT). */
+    public static function ensureColuna(PDO $pdo): void
+    {
+        static $ok = false;
+        if ($ok) {
+            return;
+        }
+        $n = (int) $pdo->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+            AND TABLE_NAME = 'aq_clientes' AND COLUMN_NAME = 'conta_aquaiot'")->fetchColumn();
+        if ($n === 0) {
+            $pdo->exec('ALTER TABLE aq_clientes ADD COLUMN conta_aquaiot TINYINT(1) NOT NULL DEFAULT 0');
+        }
+        $ok = true;
+    }
+
+    public static function marcar(PDO $pdo, int $clienteId): void
+    {
+        self::ensureColuna($pdo);
+        $pdo->prepare('UPDATE aq_clientes SET conta_aquaiot = 1 WHERE id = ? AND conta_aquaiot = 0')->execute([$clienteId]);
+    }
+
+    public static function vinculada(PDO $pdo, int $clienteId): bool
+    {
+        self::ensureColuna($pdo);
+        $st = $pdo->prepare('SELECT conta_aquaiot FROM aq_clientes WHERE id = ?');
+        $st->execute([$clienteId]);
+
+        return (int) $st->fetchColumn() === 1;
+    }
+
+    public static function vinculadaEmail(PDO $pdo, string $email): bool
+    {
+        self::ensureColuna($pdo);
+        $st = $pdo->prepare('SELECT conta_aquaiot FROM aq_clientes WHERE email = ?');
+        $st->execute([strtolower(trim($email))]);
+
+        return (int) $st->fetchColumn() === 1;
+    }
+
+    /** Onde a pessoa troca senha, 2FA e passkey (Perfil do Hidro; quem só usa o portal também abre). */
+    public static function perfilUrl(): string
+    {
+        return rtrim((string) ($_ENV['HIDRO_URL'] ?? 'https://hidro-v3.aquaiot.com.br'), '/') . '/admin/profile';
+    }
+
+    /** Resposta padrão para ações de senha/2FA de uma conta ligada (o front mostra a mensagem e o link). */
+    public static function recusarNoPortal(string $oque): void
+    {
+        json_out([
+            'error'          => $oque . ' da sua Conta AquaIoT é feita no Perfil do Hidro: ' . self::perfilUrl(),
+            'conta_aquaiot'  => true,
+            'url'            => self::perfilUrl(),
+        ], 409);
     }
 
     /** Endereço deste portal (onde fica sso.php). */
@@ -229,6 +287,7 @@ final class ContaAquaIot
             return ['ok' => true, 'redirect' => (string) $t['json']['url']];
         }
 
+        self::marcar($pdo, (int) $user['id']);
         self::abrirSessao($user, $email, $mfa);
         $_SESSION['aq_conta'] = ['user_id' => (int) $conta['user_id'], 'hidro' => $hidro, 'mfa' => $mfa];
         audit_log(['id' => (int) $user['id'], 'nome' => (string) $user['nome']], 'login_success', 'cliente', (string) $user['id'], (string) $user['nome'], ['via' => 'Conta AquaIoT (' . $via . ')', 'hidro_user_id' => (int) $conta['user_id']]);

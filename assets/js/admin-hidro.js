@@ -219,6 +219,21 @@
     if (!box) return;
     var st = await api('2fa_status');
     if (st.error) { box.innerHTML = ''; return; }
+    if (st.conta_aquaiot) {
+      // Conta AquaIoT: senha, 2FA e passkey ficam no Perfil do Hidro.
+      box.innerHTML = (exigindo2fa ?
+        '<div class="h-alerta" role="alert">' + ico('alerta2', 'h-tb-ico') +
+          '<div><strong>Ative a verificação em duas etapas</strong><span>Seu perfil de administrador exige o 2FA. Ative no Perfil da sua Conta AquaIoT e entre de novo.</span></div></div>' : '') +
+        '<h2 class="h-mfa-tit">Senha e verificação em duas etapas</h2>' +
+        '<p class="h-mfa-sub">Sua conta é uma Conta AquaIoT: a senha, o 2FA e a passkey valem para o portal e para o Hidro, e são alterados num lugar só.</p>' +
+        '<div class="h-mfa-card">' +
+          '<div class="h-mfa-ico">' + ico('celular2', 'h-tb-ico') + '</div>' +
+          '<div class="h-mfa-txt"><div class="h-mfa-nome">Conta AquaIoT</div>' +
+            '<div class="h-mfa-desc">Abra o Perfil para trocar a senha, ativar o 2FA ou cadastrar uma passkey.</div></div>' +
+          '<div class="h-mfa-acoes"><a class="btn btn-primary" href="' + esc(st.url) + '" target="_blank" rel="noopener">Abrir Perfil</a></div>' +
+        '</div>';
+      return;
+    }
     box.innerHTML = (exigindo2fa ?
       '<div class="h-alerta" role="alert">' + ico('alerta2', 'h-tb-ico') +
         '<div><strong>Ative a verificação em duas etapas</strong><span>Seu perfil de administrador exige o 2FA. Configure o aplicativo autenticador abaixo para liberar o painel.</span></div></div>' : '') +

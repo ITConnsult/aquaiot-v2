@@ -56,8 +56,16 @@ if ($action === 'login') {
         if ($cod === 'TWO_FACTOR_REQUIRED') {
             json_out(['ok' => false, 'need_2fa' => true, 'via' => 'conta']);
         }
-        if (in_array($cod, ['TWO_FACTOR_INVALID', 'TOO_MANY_ATTEMPTS', 'ACCOUNT_DISABLED'], true)) {
+        if (in_array($cod, ['TWO_FACTOR_INVALID', 'TOO_MANY_ATTEMPTS', 'ACCOUNT_DISABLED', 'NO_ACCESS'], true)) {
             json_out(['error' => ContaAquaIot::erroMensagem($r, 'Não foi possível entrar.')], $r['status']);
+        }
+        // E-mail de uma Conta AquaIoT: só vale a senha da Conta (a senha antiga do portal não entra mais).
+        if ($r !== null && !empty($r['json']['conta'])) {
+            json_out(['error' => 'Email ou senha incorretos'], 401);
+        }
+        // Hidro fora do ar: conta já ligada não cai na senha antiga.
+        if ($r === null && ContaAquaIot::vinculadaEmail(db(), $email)) {
+            json_out(['error' => 'Login indisponível no momento. Tente de novo em alguns minutos.'], 503);
         }
     }
 
@@ -176,9 +184,13 @@ if (in_array($action, ['2fa_status', '2fa_iniciar', '2fa_confirmar', '2fa_recupe
 
     if ($action === '2fa_status') {
         session_write_close();
+        if (ContaAquaIot::vinculada($pdo, $id)) {
+            json_out(['ok' => true, 'conta_aquaiot' => true, 'url' => ContaAquaIot::perfilUrl()]);
+        }
         json_out(['ok' => true, 'ativo' => $ativo, 'recuperacao_restantes' => TwoFactor::restantes($u['totp_recuperacao'])]);
     }
     require_not_demo();
+    if (ContaAquaIot::vinculada($pdo, $id)) ContaAquaIot::recusarNoPortal('A verificação em duas etapas');
 
     if ($action === '2fa_iniciar') {
         if ($ativo) json_out(['error' => 'O 2FA já está ativo'], 409);
@@ -361,6 +373,9 @@ if ($action === 'meu_perfil_salvar') {
     $email = array_key_exists('email', $input) ? strtolower(trim((string) $input['email'])) : strtolower((string) $row['email']);
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 180) json_out(['error' => 'E-mail inválido'], 400);
     if ($email !== strtolower((string) $row['email'])) {
+        if (ContaAquaIot::vinculada($pdo, $id)) {
+            json_out(['error' => 'O e-mail é o login da sua Conta AquaIoT e vale também no Hidro. Para trocar, fale com a AquaIoT.'], 409);
+        }
         // Trocar o e-mail (que é o login) pede a senha atual.
         if (!password_verify((string) ($input['senha_atual'] ?? ''), $row['senha_hash'])) {
             json_out(['error' => 'Para trocar o e-mail, informe sua senha atual'], 401);
@@ -382,9 +397,10 @@ if ($action === 'cliente_trocar_senha') {
     require_not_demo();
     $atual = $input['senha_atual'] ?? '';
     $nova  = $input['senha_nova']  ?? '';
+    $pdo  = db();
+    if (ContaAquaIot::vinculada($pdo, (int) $user['id'])) ContaAquaIot::recusarNoPortal('A troca de senha');
     if (strlen($nova) < 8) json_out(['error' => 'A nova senha deve ter no mínimo 8 caracteres'], 400);
 
-    $pdo  = db();
     $stmt = $pdo->prepare('SELECT senha_hash FROM aq_clientes WHERE id = ? AND ativo = 1');
     $stmt->execute([$user['id']]);
     $row = $stmt->fetch();
@@ -411,6 +427,16 @@ if ($action === 'esqueci_senha') {
     rl_check($ip_key, 3, 3600, get_real_ip());
 
     $pdo  = db();
+    // Conta AquaIoT: quem manda o link é o Hidro (a senha é a de lá). Resposta igual para todos.
+    if (ContaAquaIot::configurado()) {
+        $r = ContaAquaIot::hidro('/esqueci-senha', ['email' => $email]);
+        if (($r !== null && !empty($r['json']['conta'])) || ($r === null && ContaAquaIot::vinculadaEmail($pdo, $email))) {
+            $pdo->prepare('DELETE r FROM aq_reset_senha r JOIN aq_clientes c ON c.id = r.cliente_id WHERE c.email = ? AND r.usado = 0')
+                ->execute([$email]);
+            json_out(['ok' => true]);
+        }
+    }
+
     $stmt = $pdo->prepare('SELECT id, nome FROM aq_clientes WHERE email = ? AND ativo = 1');
     $stmt->execute([$email]);
     $user = $stmt->fetch();
@@ -483,6 +509,10 @@ if ($action === 'redefinir_senha') {
 
     if (!$row) {
         json_out(['error' => 'Link inválido ou expirado. Solicite um novo.'], 400);
+    }
+    if (ContaAquaIot::vinculada($pdo, (int) $row['cliente_id'])) {
+        $pdo->prepare('UPDATE aq_reset_senha SET usado = 1 WHERE token = ?')->execute([$token]);
+        json_out(['error' => 'Este link não vale mais: sua conta agora é Conta AquaIoT. Peça um novo em "Esqueci minha senha".'], 400);
     }
 
     $pdo->prepare('UPDATE aq_clientes SET senha_hash = ? WHERE id = ?')

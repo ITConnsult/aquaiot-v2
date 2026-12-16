@@ -45,8 +45,11 @@ if (!$user || !(int) $user['ativo']) {
 $email = strtolower(trim((string) $user['email']));
 $auditoria = ['via' => 'Conta AquaIoT (Hidro)', 'hidro_user_id' => $passe['hidro_user_id'], 'mfa' => $passe['mfa']];
 
-// 2FA do portal ativo e o Hidro não teve segundo fator: o código do portal ainda é exigido.
-if (!empty($user['totp_ativo']) && !$passe['mfa']) {
+// Passe emitido pelo Hidro = conta ligada a uma Conta AquaIoT (senha e 2FA passam a valer só no Hidro).
+ContaAquaIot::marcar($pdo, (int) $user['id']);
+
+// Conta antiga (não ligada) com 2FA do portal e sem segundo fator no Hidro: o código do portal ainda é exigido.
+if (!empty($user['totp_ativo']) && !$passe['mfa'] && !ContaAquaIot::vinculada($pdo, (int) $user['id'])) {
     session_regenerate_id(true);
     foreach (array_keys($_SESSION) as $k) {
         unset($_SESSION[$k]);

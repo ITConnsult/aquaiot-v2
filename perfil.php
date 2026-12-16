@@ -7,7 +7,10 @@ if(empty($_SESSION['aq_id'])){ header('Location: login.php'); exit; }
 $uNome    = htmlspecialchars($_SESSION['aq_nome'] ?? 'Usuário');
 $uInitial = strtoupper(mb_substr($uNome, 0, 1));
 $isAdmin  = !empty($_SESSION['aq_admin']);
+$uId      = (int) $_SESSION['aq_id'];
 session_write_close();
+require_once __DIR__ . '/lib/ContaAquaIot.php';
+$contaAquaiot = ContaAquaIot::vinculada(db(), $uId); // senha e 2FA ficam no Perfil do Hidro
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -186,6 +189,12 @@ input.inp::placeholder{color:var(--muted)}
       <span class="hdr-title">Alterar Senha</span>
     </div>
     <div class="card-body">
+<?php if ($contaAquaiot): ?>
+      <p style="margin:0 0 1rem;line-height:1.5">Sua conta é uma <strong>Conta AquaIoT</strong>: a mesma senha vale para o portal e para os hidrômetros (Hidro). A troca de senha, a verificação em duas etapas e a passkey ficam no Perfil da conta.</p>
+      <a class="btn-submit" style="display:inline-block;text-decoration:none;text-align:center" href="<?= htmlspecialchars(ContaAquaIot::perfilUrl()) ?>" target="_blank" rel="noopener">&#128274; Abrir Perfil da Conta AquaIoT</a>
+    </div>
+  </div>
+<?php else: ?>
       <div class="alert ok" id="msgOk"></div>
       <div class="alert err" id="msgErr"></div>
 
@@ -207,6 +216,7 @@ input.inp::placeholder{color:var(--muted)}
       </button>
     </div>
   </div>
+<?php endif; ?>
 
   <!-- WHATSAPP (alertas operacionais — Z-API) -->
   <div class="card" id="cardWhatsApp" style="display:none">

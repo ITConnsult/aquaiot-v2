@@ -2,31 +2,23 @@
 
 require_once __DIR__ . '/../../lib/AdminPainelAcl.php';
 require_once __DIR__ . '/../../lib/TwoFactor.php';
+require_once __DIR__ . '/../../lib/ContaAquaIot.php';
 
 /** Completa o login (sessão, CSRF, auditoria) depois da senha — e do 2FA, se ativo. */
 function aq_login_concluir(array $user, string $email): void
 {
-    db()->prepare('UPDATE aq_clientes SET ultimo_login = NOW() WHERE id = ?')->execute([$user['id']]);
-
-    session_regenerate_id(true); // previne session fixation
-    unset($_SESSION['aq_2fa_id'], $_SESSION['aq_2fa_ate'], $_SESSION['aq_2fa_email']);
-    $_SESSION['aq_id']       = $user['id'];
-    $_SESSION['aq_nome']     = $user['nome'];
-    $_SESSION['aq_admin']    = (bool)$user['admin'];
-    $_SESSION['aq_vendedor'] = (bool)$user['vendedor'];
-    $_SESSION['aq_demo']     = ($email === 'demo@demo.com');
-    if (!empty($user['admin'])) {
-        $rawTabs = array_key_exists('admin_painel_tabs', $user) ? $user['admin_painel_tabs'] : null;
-        $_SESSION['aq_admin_tabs'] = aquaiot_admin_painel_tabs_normalize($rawTabs, true);
-    } else {
-        unset($_SESSION['aq_admin_tabs']);
-    }
-    // Gera novo CSRF token na sessão após login
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-    $_SESSION['aq_2fa_ok']  = !empty($user['totp_ativo']);
+    ContaAquaIot::abrirSessao($user, $email, false);
 
     audit_log(['id' => $user['id'], 'nome' => $user['nome']], 'login_success', 'cliente', (string)$user['id'], $user['nome']);
     json_out(['ok' => true, 'nome' => $user['nome'], 'admin' => (bool)$user['admin'], 'vendedor' => (bool)$user['vendedor'], 'demo' => $_SESSION['aq_demo'], 'csrf' => $_SESSION['csrf_token']]);
+}
+
+/** Resposta do login pela Conta AquaIoT (o status HTTP vem à parte). */
+function aq_conta_responder(array $out): void
+{
+    $http = (int) ($out['_http'] ?? 200);
+    unset($out['_http']);
+    json_out($out, $http);
 }
 
 /** Colunas lidas no login (inclui as do 2FA e das abas do painel, se existirem). */
@@ -51,6 +43,23 @@ if ($action === 'login') {
     $real_ip = get_real_ip();
     $ip_key  = 'ip_' . md5($real_ip);
     rl_check($ip_key, 10, 900, $real_ip);
+
+    // Login único: confere primeiro na Conta AquaIoT (Hidro). Se o e-mail/senha não forem de uma
+    // Conta AquaIoT (ou o Hidro estiver fora do ar), segue o login antigo do portal abaixo.
+    if (ContaAquaIot::configurado()) {
+        $r = ContaAquaIot::hidro('/login', ['email' => $email, 'password' => $senha, 'code' => (string) ($input['codigo'] ?? ''), 'ip' => $real_ip]);
+        $cod = $r !== null ? ContaAquaIot::erroCodigo($r) : '';
+        if ($r !== null && $r['status'] === 200 && is_array($r['json']['conta'] ?? null)) {
+            rl_clear($ip_key);
+            aq_conta_responder(ContaAquaIot::concluir(db(), $r['json']['conta'], 'senha'));
+        }
+        if ($cod === 'TWO_FACTOR_REQUIRED') {
+            json_out(['ok' => false, 'need_2fa' => true, 'via' => 'conta']);
+        }
+        if (in_array($cod, ['TWO_FACTOR_INVALID', 'TOO_MANY_ATTEMPTS', 'ACCOUNT_DISABLED'], true)) {
+            json_out(['error' => ContaAquaIot::erroMensagem($r, 'Não foi possível entrar.')], $r['status']);
+        }
+    }
 
     $pdo  = db();
     $cols = aq_login_colunas($pdo);
@@ -79,6 +88,45 @@ if ($action === 'login') {
     }
 
     aq_login_concluir($user, $email);
+}
+
+// Conta AquaIoT: login com passkey (o desafio e a conferência ficam no Hidro; o portal só repassa).
+if ($action === 'conta_passkey_opcoes') {
+    if (!ContaAquaIot::configurado()) json_out(['error' => 'Passkey indisponível'], 404);
+    rl_check('pk_' . md5(get_real_ip()), 30, 900, get_real_ip());
+    $r = ContaAquaIot::hidro('/passkey/options');
+    if ($r === null || $r['status'] !== 200 || empty($r['json']['id'])) json_out(['error' => 'Passkey indisponível no momento. Entre com e-mail e senha.'], 502);
+    $_SESSION['aq_conta_passkey'] = (string) $r['json']['id'];
+    json_out(['ok' => true, 'options' => $r['json']['options']]);
+}
+
+if ($action === 'conta_passkey_login') {
+    $id = (string) ($_SESSION['aq_conta_passkey'] ?? '');
+    unset($_SESSION['aq_conta_passkey']);
+    $resposta = $input['resposta'] ?? null; // JSON da resposta do navegador, repassado intacto
+    if ($id === '' || !is_string($resposta) || strlen($resposta) > 20000 || !is_array(json_decode($resposta, true))) {
+        json_out(['error' => 'A verificação expirou. Tente de novo.'], 400);
+    }
+    $r = ContaAquaIot::hidro('/passkey/verify', [
+        'id'       => $id,
+        'response' => $resposta,
+        'ip'       => get_real_ip(),
+    ]);
+    if ($r === null) json_out(['error' => 'Passkey indisponível no momento. Entre com e-mail e senha.'], 502);
+    if ($r['status'] !== 200 || !is_array($r['json']['conta'] ?? null)) {
+        json_out(['error' => ContaAquaIot::erroMensagem($r, 'Passkey não reconhecida. Entre com e-mail e senha.')], 401);
+    }
+    aq_conta_responder(ContaAquaIot::concluir(db(), $r['json']['conta'], 'passkey'));
+}
+
+// Conta AquaIoT: quem usa os dois escolheu "Hidrômetros" (passe de entrada no Hidro).
+if ($action === 'conta_ir_hidro') {
+    $conta = $_SESSION['aq_conta'] ?? null;
+    if (empty($_SESSION['aq_id']) || !is_array($conta) || empty($conta['hidro'])) json_out(['error' => 'Sem acesso ao Hidro'], 403);
+    session_write_close();
+    $t = ContaAquaIot::hidro('/hidro-ticket', ['user_id' => (int) $conta['user_id'], 'mfa' => (bool) $conta['mfa']]);
+    if ($t === null || $t['status'] !== 201 || empty($t['json']['url'])) json_out(['error' => 'Não foi possível abrir o Hidro agora. Tente de novo.'], 502);
+    json_out(['ok' => true, 'url' => (string) $t['json']['url']]);
 }
 
 // Login, passo 2: código do aplicativo autenticador (ou de recuperação).

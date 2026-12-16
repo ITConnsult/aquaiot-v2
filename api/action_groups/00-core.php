@@ -7,6 +7,7 @@ return [
         'cliente_whatsapp_get', 'cliente_whatsapp_save',
         'cliente_branding',
         'esqueci_senha', 'verificar_token_reset', 'redefinir_senha',
+        'conta_passkey_opcoes', 'conta_passkey_login', 'conta_ir_hidro',
     ],
     'client' => [
         'status', 'dashboard', 'consumo', 'consumo_mcx', 'eventos', 'sistema_config',

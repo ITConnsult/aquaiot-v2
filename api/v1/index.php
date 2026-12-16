@@ -28,6 +28,7 @@ require_once dirname(__DIR__, 2) . '/lib/Partner/PartnerApiLog.php';
 require_once dirname(__DIR__, 2) . '/lib/Partner/PartnerTelemetry.php';
 require_once dirname(__DIR__, 2) . '/lib/Partner/PartnerWebhook.php';
 require_once dirname(__DIR__, 2) . '/lib/Partner/PartnerCors.php';
+require_once dirname(__DIR__, 2) . '/lib/ContaAquaIot.php';
 
 header('Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS');
 header('Access-Control-Allow-Headers: Authorization, X-API-Key, Content-Type');
@@ -167,7 +168,8 @@ try {
             PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 401, (int) round((microtime(true) - $t0) * 1000), 'INVALID_CREDENTIALS');
             PartnerHttp::error('INVALID_CREDENTIALS', 'E-mail ou senha incorretos', 401);
         }
-        $st = db()->prepare('SELECT id, nome, email, senha_hash, admin, ativo FROM aq_clientes WHERE email = ? LIMIT 1');
+        TwoFactor::ensureSchema(db());
+        $st = db()->prepare('SELECT id, nome, email, senha_hash, admin, ativo, totp_ativo FROM aq_clientes WHERE email = ? LIMIT 1');
         $st->execute([$email]);
         $cli = $st->fetch(PDO::FETCH_ASSOC);
         if (!$cli || !password_verify($senha, (string) $cli['senha_hash'])) {
@@ -177,6 +179,22 @@ try {
         if (!(int) $cli['ativo']) {
             PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 403, (int) round((microtime(true) - $t0) * 1000), 'ACCOUNT_DISABLED');
             PartnerHttp::error('ACCOUNT_DISABLED', 'Conta desativada. Entre em contato com a AquaIOT.', 403);
+        }
+        // 2FA ativo no portal: o app também precisa do código (do autenticador ou de recuperação).
+        if (!empty($cli['totp_ativo'])) {
+            $codigo = trim((string) ($inputBody['code'] ?? ''));
+            if ($codigo === '') {
+                PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 401, (int) round((microtime(true) - $t0) * 1000), 'TWO_FACTOR_REQUIRED');
+                PartnerHttp::error('TWO_FACTOR_REQUIRED', 'Digite o código de 6 dígitos do seu app autenticador.', 401);
+            }
+            $r2fa = TwoFactor::conferirUsuario(db(), (int) $cli['id'], $codigo);
+            if (!$r2fa['ok']) {
+                if (function_exists('audit_log')) {
+                    audit_log(['id' => (int) $cli['id'], 'nome' => (string) $cli['nome']], 'login_2fa_falhou', 'cliente', (string) $cli['id'], (string) $cli['nome'], ['via' => 'app AquaIoT (Hidro-v3)']);
+                }
+                PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 401, (int) round((microtime(true) - $t0) * 1000), 'TWO_FACTOR_INVALID');
+                PartnerHttp::error('TWO_FACTOR_INVALID', 'Código inválido ou já usado. Espere o próximo código do autenticador e tente de novo.', 401);
+            }
         }
         db()->prepare('UPDATE aq_clientes SET ultimo_login = NOW() WHERE id = ?')->execute([(int) $cli['id']]);
         if (function_exists('audit_log')) {
@@ -202,6 +220,39 @@ try {
         }
         PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, '/accounts/{id}', null, $acao, 200, (int) round((microtime(true) - $t0) * 1000));
         PartnerHttp::ok(['account' => partner_v1_account_payload($cli, $parceiro)]);
+    }
+
+    // /sso/tickets — Conta AquaIoT: passe de uso único para abrir o portal já logado (pedido pelo Hidro,
+    // servidor a servidor, depois que a pessoa entrou lá). Confere conta, e-mail e situação aqui de novo.
+    if ($path === '/sso/tickets') {
+        if ($method !== 'POST') {
+            PartnerHttp::error('METHOD_NOT_ALLOWED', 'Use POST', 405);
+        }
+        $acao = 'sso_ticket';
+        PartnerScope::assertAction($parceiro, $acao);
+        PartnerRateLimit::check($parceiro, $apiKey);
+        $clienteId = (int) ($inputBody['cliente_id'] ?? 0);
+        $email = strtolower(trim((string) ($inputBody['email'] ?? '')));
+        $hidroUserId = isset($inputBody['hidro_user_id']) ? (int) $inputBody['hidro_user_id'] : null;
+        $mfa = ($inputBody['mfa'] ?? false) === true;
+        $st = db()->prepare('SELECT id, nome, email, ativo FROM aq_clientes WHERE id = ? LIMIT 1');
+        $st->execute([$clienteId]);
+        $cli = $st->fetch(PDO::FETCH_ASSOC);
+        $falha = null;
+        if (!$cli) {
+            $falha = ['NOT_FOUND', 'Conta não encontrada', 404];
+        } elseif ($email === '' || strtolower(trim((string) $cli['email'])) !== $email) {
+            $falha = ['EMAIL_MISMATCH', 'O e-mail não confere com a conta', 409];
+        } elseif (!(int) $cli['ativo']) {
+            $falha = ['ACCOUNT_DISABLED', 'Conta desativada. Entre em contato com a AquaIOT.', 403];
+        }
+        if ($falha !== null) {
+            PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, $falha[2], (int) round((microtime(true) - $t0) * 1000), $falha[0]);
+            PartnerHttp::error($falha[0], $falha[1], $falha[2]);
+        }
+        $url = ContaAquaIot::emitir(db(), (int) $cli['id'], $hidroUserId, $mfa);
+        PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 201, (int) round((microtime(true) - $t0) * 1000));
+        PartnerHttp::ok(['url' => $url, 'expira_em_segundos' => ContaAquaIot::TTL], 201);
     }
 
     // /systems

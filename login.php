@@ -1,7 +1,14 @@
 <?php
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes/asset_version.php';
+require_once __DIR__ . '/lib/ContaAquaIot.php';
 $wlSlug = isset($_GET['p']) ? preg_replace('/[^a-z0-9_-]/i', '', (string) $_GET['p']) : '';
+// Conta AquaIoT (login único com o Hidro): retorno de sso.php.
+$etapaInicial = (($_GET['etapa'] ?? '') === '2fa') ? '2fa' : '';
+$ssoMsg = [
+    'expirado'   => 'O acesso pela Conta AquaIoT expirou ou já foi usado. Entre de novo.',
+    'desativada' => 'Conta desativada. Entre em contato com a AquaIOT.',
+][(string) ($_GET['sso'] ?? '')] ?? '';
 ?>
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -64,6 +71,18 @@ input::placeholder{color:var(--txt3)}
 }
 .btn-login:hover{opacity:.9;transform:translateY(-1px)}
 .btn-login:disabled{opacity:.5;cursor:not-allowed;transform:none}
+/* LOGIN ÚNICO (Conta AquaIoT): passkey e escolha do sistema */
+.sep-ou{display:flex;align-items:center;gap:.7rem;margin:1.3rem 0 .9rem;color:var(--txt3);font-size:.7rem;letter-spacing:.12em;text-transform:uppercase}
+.sep-ou::before,.sep-ou::after{content:'';flex:1;height:1px;background:rgba(0,180,255,.12)}
+.btn-passkey{display:flex;align-items:center;justify-content:center;gap:.55rem;width:100%;padding:.85rem;border-radius:9px;border:1px solid rgba(0,180,255,.28);background:rgba(0,180,255,.06);color:var(--txt);font-family:'Inter',sans-serif;font-size:.88rem;font-weight:600;cursor:pointer;transition:background .2s,border-color .2s}
+.btn-passkey:hover{background:rgba(0,180,255,.12);border-color:var(--cyan)}
+.btn-passkey:disabled{opacity:.5;cursor:not-allowed}
+.escolha-titulo{text-align:center;font-size:.9rem;color:var(--txt2);margin-bottom:1rem}
+.escolha{display:flex;align-items:center;gap:.9rem;width:100%;padding:1rem 1.1rem;margin-bottom:.7rem;border-radius:11px;border:1px solid rgba(0,180,255,.2);background:rgba(255,255,255,.03);color:var(--txt);text-align:left;cursor:pointer;font-family:'Inter',sans-serif;transition:border-color .2s,background .2s}
+.escolha:hover{border-color:var(--cyan);background:rgba(0,180,255,.07)}
+.escolha .ico{flex:0 0 40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:rgba(0,180,255,.1);color:var(--cyan)}
+.escolha b{display:block;font-size:.95rem;margin-bottom:.15rem}
+.escolha span{font-size:.75rem;color:var(--txt2)}
 
 /* ERROR */
 .error-msg{
@@ -115,7 +134,7 @@ input::placeholder{color:var(--txt3)}
       <img id="wlCardLogo" src="../image/logo.png" width="52" height="52" alt="AquaIOT" style="object-fit:contain;">
     </div>
     <h1 id="wlLoginTitle">Área do Cliente</h1>
-    <p class="sub" id="wlLoginSub">Acesse seu painel de monitoramento em tempo real</p>
+    <p class="sub" id="wlLoginSub">Um só acesso para os hidrômetros (Hidro) e os reservatórios e bombas</p>
 
     <div id="passoSenha">
     <div class="form-group">
@@ -130,6 +149,19 @@ input::placeholder{color:var(--txt3)}
 
     </div>
 
+    <!-- Usa o Hidro e o portal: escolhe para onde ir -->
+    <div id="passoEscolha" style="display:none">
+      <p class="escolha-titulo">Olá, <b id="escolhaNome"></b>. O que você quer acessar?</p>
+      <button type="button" class="escolha" onclick="irPara('hidro')">
+        <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3c3 4 6 7.2 6 10.5a6 6 0 0 1-12 0C6 10.2 9 7 12 3z"/></svg></span>
+        <span><b>Hidrômetros</b><span>Consumo de água por apartamento (Hidro)</span></span>
+      </button>
+      <button type="button" class="escolha" onclick="irPara('portal')">
+        <span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 13h14M9 17h6"/></svg></span>
+        <span><b>Reservatórios e bombas</b><span>Nível, bombas e alertas (Portal AquaIoT)</span></span>
+      </button>
+    </div>
+
     <!-- 2FA: código do aplicativo autenticador (ou de recuperação) -->
     <div id="passo2fa" style="display:none">
       <div class="form-group">
@@ -142,6 +174,15 @@ input::placeholder{color:var(--txt3)}
     <div class="error-msg" id="errMsg"></div>
 
     <button class="btn-login" id="btnLogin" onclick="doLogin()">Entrar</button>
+
+    <!-- Passkey da Conta AquaIoT (a mesma do Hidro): digital, rosto ou PIN do aparelho -->
+    <div id="blocoPasskey" style="display:none">
+      <div class="sep-ou">ou</div>
+      <button type="button" class="btn-passkey" id="btnPasskey" onclick="doPasskey()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 11v3m-4-3a4 4 0 1 1 8 0v1.5M6.5 8.5A6 6 0 0 1 18 11v2M5 13v-2a7 7 0 0 1 1-3.6M9 21c1.3-1.6 2-3.6 2-5.8V12m4 1v1.5c0 2.5-.7 4.8-2 6.5m5-6.5c0 1.6-.3 3.1-.8 4.5"/></svg>
+        Entrar com passkey
+      </button>
+    </div>
 
     <!-- RECUPERAÇÃO DE SENHA -->
     <div class="forgot-box" id="forgotBox">
@@ -182,12 +223,17 @@ document.getElementById('codigo2fa').addEventListener('keydown', e => {
 
 let etapa2fa = false;
 let recuperacao2fa = false;
+let via2fa = 'portal';   // 'conta' = código conferido na Conta AquaIoT (reenvia e-mail/senha com o código)
+let destinoPortal = 'dashboard.php';
+const ETAPA_INICIAL = <?= json_encode($etapaInicial) ?>;
+const SSO_MSG = <?= json_encode($ssoMsg, JSON_UNESCAPED_UNICODE) ?>;
 
 function mostrar2fa(sim) {
   etapa2fa = sim;
   document.getElementById('passoSenha').style.display = sim ? 'none' : '';
   document.getElementById('passo2fa').style.display = sim ? '' : 'none';
   document.getElementById('btnLogin').innerHTML = sim ? 'Verificar' : 'Entrar';
+  if (window.PublicKeyCredential && !WL_SLUG) document.getElementById('blocoPasskey').style.display = sim ? 'none' : '';
   if (sim) { const c = document.getElementById('codigo2fa'); c.value = ''; c.focus(); }
 }
 
@@ -201,7 +247,99 @@ function toggle2faRecuperacao() {
   c.value = ''; c.focus();
 }
 
+/** Resposta de login bem-sucedido (senha ou passkey): vai para o lugar certo. */
+function concluirLogin(data) {
+  if (data.redirect) { location.href = data.redirect; return; }
+  destinoPortal = data.destino || (data.admin ? 'admin.php' : data.vendedor ? 'vendedor.php' : 'dashboard.php');
+  if (data.escolher) { mostrarEscolha(data.nome || ''); return; }
+  location.href = destinoPortal;
+}
+
+function mostrarEscolha(nome) {
+  document.getElementById('passoSenha').style.display = 'none';
+  document.getElementById('passo2fa').style.display = 'none';
+  document.getElementById('btnLogin').style.display = 'none';
+  document.getElementById('blocoPasskey').style.display = 'none';
+  document.getElementById('errMsg').style.display = 'none';
+  document.getElementById('escolhaNome').textContent = nome;
+  document.getElementById('passoEscolha').style.display = '';
+}
+
+async function irPara(qual) {
+  if (qual === 'portal') { location.href = destinoPortal; return; }
+  try {
+    const me = await (await fetch('api/?action=me', { credentials: 'include' })).json();
+    const res = await fetch('api/?action=conta_ir_hidro', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': me.csrf || '' },
+      body: '{}',
+    });
+    const data = await res.json();
+    if (data.url) { location.href = data.url; return; }
+    showErr(data.error || 'Não foi possível abrir o Hidro agora.');
+  } catch (e) {
+    showErr('Erro de conexão. Tente novamente.');
+  }
+}
+
+// ── Passkey (WebAuthn) ─────────────────────────────────────────────────────
+const b64uParaBuf = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer; };
+const bufParaB64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+function opcoesPasskey(o) {
+  if (window.PublicKeyCredential && PublicKeyCredential.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(o);
+  const r = Object.assign({}, o, { challenge: b64uParaBuf(o.challenge) });
+  r.allowCredentials = (o.allowCredentials || []).map(c => Object.assign({}, c, { id: b64uParaBuf(c.id) }));
+  return r;
+}
+
+function credencialJson(c) {
+  try { if (typeof c.toJSON === 'function') return JSON.stringify(c.toJSON()); } catch (e) {}
+  const r = c.response;
+  return JSON.stringify({
+    id: c.id, rawId: bufParaB64u(c.rawId), type: c.type,
+    authenticatorAttachment: c.authenticatorAttachment || null,
+    clientExtensionResults: c.getClientExtensionResults ? c.getClientExtensionResults() : {},
+    response: {
+      clientDataJSON: bufParaB64u(r.clientDataJSON),
+      authenticatorData: bufParaB64u(r.authenticatorData),
+      signature: bufParaB64u(r.signature),
+      userHandle: r.userHandle ? bufParaB64u(r.userHandle) : null,
+    },
+  });
+}
+
+async function doPasskey() {
+  const btn = document.getElementById('btnPasskey');
+  btn.disabled = true;
+  document.getElementById('errMsg').style.display = 'none';
+  try {
+    const op = await (await fetch('api/?action=conta_passkey_opcoes', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+    if (!op.ok) { showErr(op.error || 'Passkey indisponível no momento.'); return; }
+    let cred;
+    try {
+      cred = await navigator.credentials.get({ publicKey: opcoesPasskey(op.options) });
+    } catch (e) {
+      showErr('Passkey cancelada ou não encontrada neste aparelho. Você pode entrar com e-mail e senha.');
+      return;
+    }
+    const res = await fetch('api/?action=conta_passkey_login', {
+      method: 'POST', credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resposta: credencialJson(cred) }),
+    });
+    const data = await res.json();
+    if (data.ok) { concluirLogin(data); return; }
+    showErr(data.error || 'Passkey não reconhecida. Entre com e-mail e senha.');
+  } catch (e) {
+    showErr('Erro de conexão. Tente novamente.');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 async function doLogin2fa() {
+  if (via2fa === 'conta') return doLogin(true);
   const codigo = document.getElementById('codigo2fa').value.trim();
   const btn = document.getElementById('btnLogin');
   if (!codigo) { showErr('Informe o código.'); return; }
@@ -215,10 +353,7 @@ async function doLogin2fa() {
       body: JSON.stringify({ codigo }),
     });
     const data = await res.json();
-    if (data.ok) {
-      location.href = data.admin ? 'admin.php' : data.vendedor ? 'vendedor.php' : 'dashboard.php';
-      return;
-    }
+    if (data.ok) { concluirLogin(data); return; }
     if (data.reiniciar) mostrar2fa(false);
     showErr(data.error || 'Código inválido.');
   } catch (e) {
@@ -229,8 +364,8 @@ async function doLogin2fa() {
   }
 }
 
-async function doLogin() {
-  if (etapa2fa) return doLogin2fa();
+async function doLogin(comCodigo = false) {
+  if (etapa2fa && !comCodigo) return doLogin2fa();
   const email = document.getElementById('email').value.trim();
   const senha = document.getElementById('senha').value;
   const btn   = document.getElementById('btnLogin');
@@ -239,19 +374,25 @@ async function doLogin() {
   if (!email || !senha) { showErr('Preencha email e senha.'); return; }
 
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Entrando...';
+  const body = { email, senha };
+  if (comCodigo) {
+    body.codigo = document.getElementById('codigo2fa').value.trim();
+    if (!body.codigo) { showErr('Informe o código.'); return; }
+  }
+  btn.innerHTML = '<span class="spinner"></span> ' + (comCodigo ? 'Verificando...' : 'Entrando...');
   err.style.display = 'none';
 
   try {
     const res = await fetch('api/?action=login', {
       method: 'POST', credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, senha }),
+      body: JSON.stringify(body),
     });
     const data = await res.json();
     if (data.ok) {
-      location.href = data.admin ? 'admin.php' : data.vendedor ? 'vendedor.php' : 'dashboard.php';
+      concluirLogin(data);
     } else if (data.need_2fa) {
+      via2fa = data.via === 'conta' ? 'conta' : 'portal';
       mostrar2fa(true);
     } else {
       showErr(data.error || 'Email ou senha incorretos.');
@@ -263,6 +404,18 @@ async function doLogin() {
     btn.innerHTML = etapa2fa ? 'Verificar' : 'Entrar';
   }
 }
+
+// Retorno da Conta AquaIoT: falta o código do 2FA do portal, ou o passe não valeu.
+document.addEventListener('DOMContentLoaded', () => {
+  // Passkey: só em navegador com suporte e fora das telas de parceiro (white label).
+  if (window.PublicKeyCredential && !WL_SLUG) document.getElementById('blocoPasskey').style.display = '';
+  if (ETAPA_INICIAL === '2fa') {
+    mostrar2fa(true);
+    showErr('Digite o código do 2FA do portal para concluir a entrada pela Conta AquaIoT.');
+  } else if (SSO_MSG) {
+    showErr(SSO_MSG);
+  }
+});
 
 function showErr(msg) {
   const el = document.getElementById('errMsg');

@@ -59,6 +59,7 @@ final class TwoFactor
         'login', 'login_2fa', 'logout', 'me', 'esqueci_senha', 'verificar_token_reset', 'redefinir_senha',
         'meu_perfil_get', 'meu_perfil_salvar', 'cliente_trocar_senha',
         '2fa_status', '2fa_iniciar', '2fa_confirmar',
+        'conta_passkey_opcoes', 'conta_passkey_login', 'conta_ir_hidro',
     ];
 
     /** O administrador logado ainda precisa ativar o 2FA? (resultado guardado na sessão) */

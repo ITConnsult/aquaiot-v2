@@ -376,7 +376,7 @@ $input = array_merge($_get_params, $_POST, $jsonBody);
 // ── CSRF — valida em todos os POSTs exceto endpoints públicos ─────────────
 // esqueci_senha/redefinir_senha: endpoints públicos com segurança própria
 // (rate limit por IP + token de 256-bit para reset)
-$_csrf_public = ['login', 'login_2fa', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar', 'prop_aprovacao_get', 'prop_aprovar', 'prop_registrar_pdf', 'wa_zapi_webhook', 'ig_oauth_callback', 'parceiro_portal_login', 'parceiro_portal_logout'];
+$_csrf_public = ['login', 'login_2fa', 'conta_passkey_opcoes', 'conta_passkey_login', 'esqueci_senha', 'redefinir_senha', 'orc_aprovacao_get', 'orc_aprovacao_confirmar', 'prop_aprovacao_get', 'prop_aprovar', 'prop_registrar_pdf', 'wa_zapi_webhook', 'ig_oauth_callback', 'parceiro_portal_login', 'parceiro_portal_logout'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !in_array($action, $_csrf_public, true)) {
     $csrf_header = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!$csrf_header || empty($_SESSION['csrf_token']) || !hash_equals($_SESSION['csrf_token'], $csrf_header)) {

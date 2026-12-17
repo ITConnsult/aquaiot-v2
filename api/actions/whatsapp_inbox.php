@@ -1293,6 +1293,13 @@ if ($action === 'wa_inbox_contato_criar_cliente') {
             SET cliente_id = ?, nome_exibicao = COALESCE(NULLIF(TRIM(?), ''), nome_exibicao)
             WHERE id = ?
         ")->execute([$newId, $nome, $base['contato_id']]);
+        // Conta AquaIoT (login único no Hidro): sem ela o cliente não entraria. Falhou → desfaz tudo.
+        require_once __DIR__ . '/../../lib/ContaAquaIot.php';
+        $conta = ContaAquaIot::provisionar($pdo, $newId);
+        if (!$conta['ok']) {
+            $pdo->rollBack();
+            json_out(['error' => 'Cliente não criado: ' . $conta['erro']], 502);
+        }
         $pdo->commit();
     } catch (PDOException $e) {
         if ($pdo->inTransaction()) {
@@ -1312,7 +1319,7 @@ if ($action === 'wa_inbox_contato_criar_cliente') {
         $nome,
         ['conversa_id' => $conversationId, 'contato_id' => $base['contato_id']]
     );
-    json_out(['ok' => true, 'id' => $newId, 'cliente_id' => $newId]);
+    json_out(['ok' => true, 'id' => $newId, 'cliente_id' => $newId, 'message' => 'Cliente criado.' . ContaAquaIot::avisoSenha($conta)]);
 }
 
 if ($action === 'wa_inbox_conversation_vinculo') {

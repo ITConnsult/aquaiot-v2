@@ -172,7 +172,8 @@ try {
         $st = db()->prepare('SELECT id, nome, email, senha_hash, admin, ativo, totp_ativo FROM aq_clientes WHERE email = ? LIMIT 1');
         $st->execute([$email]);
         $cli = $st->fetch(PDO::FETCH_ASSOC);
-        if (!$cli || !password_verify($senha, (string) $cli['senha_hash'])) {
+        // Conta AquaIoT: a senha que vale é a do Hidro (a antiga do portal não entra pelo app).
+        if (!$cli || ContaAquaIot::vinculada(db(), (int) $cli['id']) || !password_verify($senha, (string) $cli['senha_hash'])) {
             PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 401, (int) round((microtime(true) - $t0) * 1000), 'INVALID_CREDENTIALS');
             PartnerHttp::error('INVALID_CREDENTIALS', 'E-mail ou senha incorretos', 401);
         }

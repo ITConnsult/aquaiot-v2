@@ -795,7 +795,7 @@ async function salvarCliente() {
   btn.disabled = true; btn.innerHTML = '<span class="spinner"></span>';
   const r = await post(id ? 'admin_editar_cliente' : 'admin_criar_cliente', body);
   btn.disabled = false; btn.textContent = '💾 Salvar';
-  if (r.ok) { toast(id?'Cliente atualizado!':'Cliente criado!','ok'); closeModal('modalCliente'); loadClientes(); }
+  if (r.ok) { toast(r.message || (id?'Cliente atualizado!':'Cliente criado!'),'ok'); closeModal('modalCliente'); loadClientes(); }
   else toast(r.error||'Erro ao salvar','err');
 }
 
@@ -825,7 +825,7 @@ async function buscarCep(cep) {
 }
 async function toggleAtivo(id, atual) {
   const r = await post('admin_editar_cliente', {id, ativo: !atual});
-  if (r.ok) { toast(atual?'Desativado':'Ativado','ok'); loadClientes(); }
+  if (r.ok) { toast(r.message || (atual?'Desativado':'Ativado'),'ok'); loadClientes(); }
   else toast(r.error||'Erro','err');
 }
 
@@ -3409,7 +3409,7 @@ async function waInboxSaveClientePanel() {
       toast(r?.error || 'Erro ao criar cliente', 'err');
       return;
     }
-    toast('Cliente criado e vinculado ao contacto', 'ok');
+    toast(r.message ? r.message.replace(/^Cliente criado\./, 'Cliente criado e vinculado ao contacto.') : 'Cliente criado e vinculado ao contacto', 'ok');
     await loadClientes();
     await waInboxFetchClientePanel(convId);
     await waInboxRefresh();

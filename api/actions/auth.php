@@ -59,15 +59,14 @@ if ($action === 'login') {
         if (in_array($cod, ['TWO_FACTOR_INVALID', 'TOO_MANY_ATTEMPTS', 'ACCOUNT_DISABLED', 'NO_ACCESS'], true)) {
             json_out(['error' => ContaAquaIot::erroMensagem($r, 'Não foi possível entrar.')], $r['status']);
         }
-        // E-mail de uma Conta AquaIoT: só vale a senha da Conta (a senha antiga do portal não entra mais).
-        if ($r !== null && !empty($r['json']['conta'])) {
-            json_out(['error' => 'Email ou senha incorretos'], 401);
-        }
-        // Hidro fora do ar: conta já ligada não cai na senha antiga.
-        if ($r === null && ContaAquaIot::vinculadaEmail(db(), $email)) {
+        // Todo login passa pela Conta AquaIoT: a senha antiga do portal não entra mais.
+        if ($r === null) {
             json_out(['error' => 'Login indisponível no momento. Tente de novo em alguns minutos.'], 503);
         }
+        json_out(['error' => 'Email ou senha incorretos'], 401);
     }
+
+    // Instalação sem a Conta AquaIoT configurada (HIDRO_URL/CONTA_AQUAIOT_SECRET): login próprio do portal.
 
     $pdo  = db();
     $cols = aq_login_colunas($pdo);
@@ -429,12 +428,10 @@ if ($action === 'esqueci_senha') {
     $pdo  = db();
     // Conta AquaIoT: quem manda o link é o Hidro (a senha é a de lá). Resposta igual para todos.
     if (ContaAquaIot::configurado()) {
-        $r = ContaAquaIot::hidro('/esqueci-senha', ['email' => $email]);
-        if (($r !== null && !empty($r['json']['conta'])) || ($r === null && ContaAquaIot::vinculadaEmail($pdo, $email))) {
-            $pdo->prepare('DELETE r FROM aq_reset_senha r JOIN aq_clientes c ON c.id = r.cliente_id WHERE c.email = ? AND r.usado = 0')
-                ->execute([$email]);
-            json_out(['ok' => true]);
-        }
+        ContaAquaIot::hidro('/esqueci-senha', ['email' => $email]);
+        $pdo->prepare('DELETE r FROM aq_reset_senha r JOIN aq_clientes c ON c.id = r.cliente_id WHERE c.email = ? AND r.usado = 0')
+            ->execute([$email]);
+        json_out(['ok' => true]);
     }
 
     $stmt = $pdo->prepare('SELECT id, nome FROM aq_clientes WHERE email = ? AND ativo = 1');

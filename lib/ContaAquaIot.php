@@ -169,6 +169,48 @@ final class ContaAquaIot
         return (int) $st->fetchColumn() === 1;
     }
 
+    /**
+     * Cria (ou liga) a Conta AquaIoT de uma conta do portal no Hidro e marca a conta como ligada.
+     * Usado ao criar e ao reativar cliente. Usa a mesma conexão (funciona dentro de transação).
+     *
+     * @return array{ok:bool, erro?:string, senha?:string, acao?:string}
+     */
+    public static function provisionar(PDO $pdo, int $clienteId): array
+    {
+        if (!self::configurado()) {
+            return ['ok' => true, 'acao' => 'desligado'];
+        }
+        $st = $pdo->prepare('SELECT id, nome, email, senha_hash FROM aq_clientes WHERE id = ?');
+        $st->execute([$clienteId]);
+        $c = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$c) {
+            return ['ok' => false, 'erro' => 'Cliente não encontrado.'];
+        }
+        $r = self::hidro('/provisionar', [
+            'cliente_id' => (int) $c['id'],
+            'nome'       => (string) $c['nome'],
+            'email'      => strtolower(trim((string) $c['email'])),
+            'senha_hash' => (string) $c['senha_hash'],
+        ]);
+        if ($r === null) {
+            return ['ok' => false, 'erro' => 'O Hidro não respondeu para criar a Conta AquaIoT. Tente de novo em alguns minutos.'];
+        }
+        if (!in_array($r['status'], [200, 201], true)) {
+            return ['ok' => false, 'erro' => self::erroMensagem($r, 'Não foi possível criar a Conta AquaIoT.')];
+        }
+        self::marcar($pdo, (int) $c['id']);
+
+        return ['ok' => true, 'acao' => (string) ($r['json']['acao'] ?? ''), 'senha' => (string) ($r['json']['senha'] ?? '')];
+    }
+
+    /** Aviso para o admin quando o e-mail já tinha conta no Hidro (a senha que vale é a de lá). */
+    public static function avisoSenha(array $p): string
+    {
+        return ($p['senha'] ?? '') === 'hidro'
+            ? ' Este e-mail já tinha conta nos hidrômetros (Hidro): o cliente entra com a senha de lá.'
+            : '';
+    }
+
     /** Onde a pessoa troca senha, 2FA e passkey (Perfil do Hidro; quem só usa o portal também abre). */
     public static function perfilUrl(): string
     {

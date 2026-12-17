@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../lib/ContaAquaIot.php';
 
 require_once __DIR__ . '/../../lib/AdminPainelAcl.php';
 require_once __DIR__ . '/../../lib/Instagram/IgMarketingAcl.php';
@@ -130,8 +131,14 @@ if ($action === 'admin_criar_cliente') {
             $stmt->execute([$nome, $email, password_hash($senha, PASSWORD_BCRYPT, ['cost' => 12]), $telefone, $cep, $logradouro, $numero, $complemento ?: null, $bairro, $cidade, $estado, $admin, $vendedor]);
         }
         $id = $pdo->lastInsertId();
-        audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'criar_cliente', 'cliente', (string)$id, $nome);
-        json_out(['ok' => true, 'id' => $id, 'message' => 'Cliente criado com sucesso']);
+        // Conta AquaIoT: o login é único (Hidro); sem ela o cliente não entraria. Falhou → desfaz.
+        $conta = ContaAquaIot::provisionar($pdo, (int) $id);
+        if (!$conta['ok']) {
+            $pdo->prepare('DELETE FROM aq_clientes WHERE id = ?')->execute([(int) $id]);
+            json_out(['error' => 'Cliente não criado: ' . $conta['erro']], 502);
+        }
+        audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'criar_cliente', 'cliente', (string)$id, $nome, ['conta_aquaiot' => $conta['acao'] ?? '']);
+        json_out(['ok' => true, 'id' => $id, 'message' => 'Cliente criado com sucesso.' . ContaAquaIot::avisoSenha($conta)]);
     } catch (PDOException $e) {
         if ($e->getCode() === '23000') json_out(['error' => 'Este email já está cadastrado'], 409);
         json_out(['error' => 'Erro ao criar cliente'], 500);
@@ -172,7 +179,6 @@ if ($action === 'admin_editar_cliente') {
     if ($admin    !== null) { $sets[] = 'admin = ?';    $vals[] = $admin; }
     if ($vendedor !== null) { $sets[] = 'vendedor = ?'; $vals[] = $vendedor; }
     if ($senha) {
-        require_once __DIR__ . '/../../lib/ContaAquaIot.php';
         if (ContaAquaIot::vinculada(db(), (int) $id)) {
             json_out(['error' => 'Este cliente usa a Conta AquaIoT: a senha é trocada no Hidro (ou pelo "Esqueci minha senha" no login).'], 409);
         }
@@ -224,6 +230,14 @@ if ($action === 'admin_editar_cliente') {
     $vals[] = $id;
     $pdo->prepare('UPDATE aq_clientes SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
     audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'editar_cliente', 'cliente', (string)$id, $nome ?: "id:{$id}");
+    // Reativado e ainda sem Conta AquaIoT (ex.: estava desativado na migração): cria agora.
+    if ($ativo === 1 && !ContaAquaIot::vinculada($pdo, (int) $id)) {
+        $conta = ContaAquaIot::provisionar($pdo, (int) $id);
+        if (!$conta['ok']) {
+            json_out(['ok' => true, 'message' => 'Cliente salvo, mas sem Conta AquaIoT ainda (o login dele não funciona): ' . $conta['erro'] . ' Salve de novo para tentar.']);
+        }
+        json_out(['ok' => true, 'message' => 'Cliente salvo e Conta AquaIoT criada.' . ContaAquaIot::avisoSenha($conta)]);
+    }
     json_out(['ok' => true]);
 }
 

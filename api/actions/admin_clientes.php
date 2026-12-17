@@ -248,9 +248,15 @@ if ($action === 'admin_excluir_cliente') {
     $id = intval($input['id'] ?? 0);
     if (!$id) json_out(['error' => 'ID inválido'], 400);
     // Guarda nome antes de deletar
-    $row = db()->prepare('SELECT nome FROM aq_clientes WHERE id = ?'); $row->execute([$id]);
-    $nomeExcluido = $row->fetchColumn() ?: "id:{$id}";
+    $row = db()->prepare('SELECT nome, admin FROM aq_clientes WHERE id = ?'); $row->execute([$id]);
+    $cli = $row->fetch();
+    if (!$cli) json_out(['error' => 'Cliente não encontrado'], 404);
+    if ((int) $cli['admin']) json_out(['error' => 'Administrador não pode ser excluído por aqui'], 403);
+    $nomeExcluido = $cli['nome'] ?: "id:{$id}";
+    // Conta AquaIoT (login único no Hidro) é desligada antes; se o Hidro não responder, nada é excluído.
+    $conta = ContaAquaIot::desvincular($id);
+    if (!$conta['ok']) json_out(['error' => 'Cliente não excluído: ' . $conta['erro']], 502);
     db()->prepare('DELETE FROM aq_clientes WHERE id = ? AND admin = 0')->execute([$id]);
-    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'excluir_cliente', 'cliente', (string)$id, $nomeExcluido);
+    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'excluir_cliente', 'cliente', (string)$id, $nomeExcluido, ['conta_aquaiot' => $conta['acao'] ?? '']);
     json_out(['ok' => true]);
 }

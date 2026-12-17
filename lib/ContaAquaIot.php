@@ -203,6 +203,28 @@ final class ContaAquaIot
         return ['ok' => true, 'acao' => (string) ($r['json']['acao'] ?? ''), 'senha' => (string) ($r['json']['senha'] ?? '')];
     }
 
+    /**
+     * Cliente vai ser excluído: desliga a Conta AquaIoT dele no Hidro (só portal → desativada;
+     * usa o Hidro também → só perde a ligação). Falhou → não exclua.
+     *
+     * @return array{ok:bool, erro?:string, acao?:string}
+     */
+    public static function desvincular(int $clienteId): array
+    {
+        if (!self::configurado()) {
+            return ['ok' => true, 'acao' => 'desligado'];
+        }
+        $r = self::hidro('/desvincular', ['cliente_id' => $clienteId]);
+        if ($r === null) {
+            return ['ok' => false, 'erro' => 'O Hidro não respondeu para desligar a Conta AquaIoT. Tente de novo em alguns minutos.'];
+        }
+        if ($r['status'] !== 200) {
+            return ['ok' => false, 'erro' => self::erroMensagem($r, 'Não foi possível desligar a Conta AquaIoT.')];
+        }
+
+        return ['ok' => true, 'acao' => (string) ($r['json']['acao'] ?? '')];
+    }
+
     /** Aviso para o admin quando o e-mail já tinha conta no Hidro (a senha que vale é a de lá). */
     public static function avisoSenha(array $p): string
     {

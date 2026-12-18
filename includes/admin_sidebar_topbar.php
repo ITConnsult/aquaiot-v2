@@ -139,6 +139,7 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
       <span class="tb-alert-dot" id="tbAlertDot"></span>
     </button>
+    <?php $contaHidroEstilo = 'display:flex;align-items:center;gap:.35rem;padding:.38rem .85rem;border-radius:7px;font-size:.78rem;font-weight:600;cursor:pointer;background:transparent;border:1px solid rgba(0,207,255,.35);color:inherit;font-family:inherit'; include __DIR__ . '/conta_hidro_botao.php'; ?>
     <button class="tb-btn" id="tbNovoClienteBtn" onclick="openNovoCliente()">
       <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 2v12M2 8h12"/></svg>
       Novo cliente

@@ -236,6 +236,7 @@ try {
         $email = strtolower(trim((string) ($inputBody['email'] ?? '')));
         $hidroUserId = isset($inputBody['hidro_user_id']) ? (int) $inputBody['hidro_user_id'] : null;
         $mfa = ($inputBody['mfa'] ?? false) === true;
+        $hidro = array_key_exists('hidro', $inputBody) ? ($inputBody['hidro'] === true) : null;
         $st = db()->prepare('SELECT id, nome, email, ativo FROM aq_clientes WHERE id = ? LIMIT 1');
         $st->execute([$clienteId]);
         $cli = $st->fetch(PDO::FETCH_ASSOC);
@@ -251,7 +252,7 @@ try {
             PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, $falha[2], (int) round((microtime(true) - $t0) * 1000), $falha[0]);
             PartnerHttp::error($falha[0], $falha[1], $falha[2]);
         }
-        $url = ContaAquaIot::emitir(db(), (int) $cli['id'], $hidroUserId, $mfa);
+        $url = ContaAquaIot::emitir(db(), (int) $cli['id'], $hidroUserId, $mfa, $hidro);
         PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 201, (int) round((microtime(true) - $t0) * 1000));
         PartnerHttp::ok(['url' => $url, 'expira_em_segundos' => ContaAquaIot::TTL], 201);
     }

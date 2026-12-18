@@ -7,6 +7,7 @@
     <div class="tb-avatar" id="vAvatar">V</div>
     <span id="vNome">...</span>
   </div>
+  <?php $contaHidroClasse = 'tb-btn-outline'; $contaHidroEstilo = 'margin-right:.4rem'; include __DIR__ . '/conta_hidro_botao.php'; ?>
   <button class="tb-btn-outline" onclick="logout()">Sair</button>
 </div>
 

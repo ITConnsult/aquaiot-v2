@@ -62,5 +62,9 @@ if (!empty($user['totp_ativo']) && !$passe['mfa'] && !ContaAquaIot::vinculada($p
 }
 
 ContaAquaIot::abrirSessao($user, $email, $passe['mfa']);
+if ($passe['hidro_user_id'] !== null && $passe['hidro']) {
+    // Veio do Hidro e usa os dois: o portal mostra o botão para voltar ao Hidro.
+    $_SESSION['aq_conta'] = ['user_id' => $passe['hidro_user_id'], 'hidro' => true, 'mfa' => $passe['mfa']];
+}
 audit_log(['id' => (int) $user['id'], 'nome' => (string) $user['nome']], 'login_sso', 'cliente', (string) $user['id'], (string) $user['nome'], $auditoria);
 sso_ir(ContaAquaIot::destino($user));

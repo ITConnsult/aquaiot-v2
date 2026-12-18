@@ -37,20 +37,26 @@ final class ContaAquaIot
             UNIQUE KEY uq_token (token_hash),
             KEY ix_expira (expira_em)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        // A conta também usa o Hidro (o portal mostra o botão "Hidrômetros"); NULL = não informado.
+        $n = (int) $pdo->query("SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE()
+            AND TABLE_NAME = 'aq_sso_tickets' AND COLUMN_NAME = 'hidro'")->fetchColumn();
+        if ($n === 0) {
+            $pdo->exec('ALTER TABLE aq_sso_tickets ADD COLUMN hidro TINYINT(1) NULL AFTER mfa');
+        }
         $ok = true;
     }
 
     /** Emite um passe para a conta e devolve o endereço de entrada (sso.php?t=...). */
-    public static function emitir(PDO $pdo, int $clienteId, ?int $hidroUserId, bool $mfa): string
+    public static function emitir(PDO $pdo, int $clienteId, ?int $hidroUserId, bool $mfa, ?bool $hidro = null): string
     {
         self::ensureSchema($pdo);
         // Faxina: passes vencidos há mais de um dia.
         $pdo->exec('DELETE FROM aq_sso_tickets WHERE expira_em < (NOW() - INTERVAL 1 DAY)');
 
         $token = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        $pdo->prepare('INSERT INTO aq_sso_tickets (token_hash, cliente_id, hidro_user_id, mfa, criado_em, expira_em)
-                       VALUES (?, ?, ?, ?, NOW(), NOW() + INTERVAL ' . self::TTL . ' SECOND)')
-            ->execute([hash('sha256', $token), $clienteId, $hidroUserId, $mfa ? 1 : 0]);
+        $pdo->prepare('INSERT INTO aq_sso_tickets (token_hash, cliente_id, hidro_user_id, mfa, hidro, criado_em, expira_em)
+                       VALUES (?, ?, ?, ?, ?, NOW(), NOW() + INTERVAL ' . self::TTL . ' SECOND)')
+            ->execute([hash('sha256', $token), $clienteId, $hidroUserId, $mfa ? 1 : 0, $hidro === null ? null : ($hidro ? 1 : 0)]);
 
         return self::portalUrl() . '/sso.php?t=' . $token;
     }
@@ -58,7 +64,7 @@ final class ContaAquaIot
     /**
      * Consome o passe (uma vez só, dentro do prazo).
      *
-     * @return array{cliente_id:int, hidro_user_id:?int, mfa:bool}|null
+     * @return array{cliente_id:int, hidro_user_id:?int, mfa:bool, hidro:bool}|null
      */
     public static function consumir(PDO $pdo, string $token, string $ip): ?array
     {
@@ -73,7 +79,7 @@ final class ContaAquaIot
         if ($up->rowCount() !== 1) {
             return null;
         }
-        $st = $pdo->prepare('SELECT cliente_id, hidro_user_id, mfa FROM aq_sso_tickets WHERE token_hash = ?');
+        $st = $pdo->prepare('SELECT cliente_id, hidro_user_id, mfa, hidro FROM aq_sso_tickets WHERE token_hash = ?');
         $st->execute([$hash]);
         $r = $st->fetch(PDO::FETCH_ASSOC);
 
@@ -81,6 +87,7 @@ final class ContaAquaIot
             'cliente_id'    => (int) $r['cliente_id'],
             'hidro_user_id' => $r['hidro_user_id'] !== null ? (int) $r['hidro_user_id'] : null,
             'mfa'           => (bool) (int) $r['mfa'],
+            'hidro'         => (bool) (int) ($r['hidro'] ?? 0),
         ] : null;
     }
 
@@ -105,7 +112,7 @@ final class ContaAquaIot
         db()->prepare('UPDATE aq_clientes SET ultimo_login = NOW() WHERE id = ?')->execute([$user['id']]);
 
         session_regenerate_id(true); // previne session fixation
-        unset($_SESSION['aq_2fa_id'], $_SESSION['aq_2fa_ate'], $_SESSION['aq_2fa_email']);
+        unset($_SESSION['aq_2fa_id'], $_SESSION['aq_2fa_ate'], $_SESSION['aq_2fa_email'], $_SESSION['aq_conta']);
         $_SESSION['aq_id']       = $user['id'];
         $_SESSION['aq_nome']     = $user['nome'];
         $_SESSION['aq_admin']    = (bool) $user['admin'];
@@ -120,6 +127,13 @@ final class ContaAquaIot
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         // Conta AquaIoT: o 2FA que vale é o do Hidro (o do portal ficou só como cópia antiga).
         $_SESSION['aq_2fa_ok']  = $doisFatoresOk || (!empty($user['totp_ativo']) && !self::vinculada(db(), (int) $user['id']));
+    }
+
+    /** A sessão é de uma Conta AquaIoT que também usa o Hidro (mostra o botão "Hidrômetros"). */
+    public static function temHidro(): bool
+    {
+        return !empty($_SESSION['aq_id']) && is_array($_SESSION['aq_conta'] ?? null)
+            && !empty($_SESSION['aq_conta']['hidro']) && !empty($_SESSION['aq_conta']['user_id']);
     }
 
     /** Página inicial de cada tipo de conta (igual ao login.php). */

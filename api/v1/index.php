@@ -257,6 +257,25 @@ try {
         PartnerHttp::ok(['url' => $url, 'expira_em_segundos' => ContaAquaIot::TTL], 201);
     }
 
+    // /auditoria/* — trilha de auditoria do portal, consultada pelo Hidro (selo diário, alertas e prazo de guarda).
+    if (str_starts_with($path, '/auditoria/')) {
+        $acao = 'auditoria';
+        PartnerScope::assertAction($parceiro, $acao);
+        PartnerRateLimit::check($parceiro, $apiKey);
+        $pdoAud = db();
+        if ($path === '/auditoria/selo' && $method === 'GET') {
+            $out = aquaiot_audit_verificar($pdoAud);
+        } elseif ($path === '/auditoria/alertas' && $method === 'GET') {
+            $out = aquaiot_audit_alertas($pdoAud, (int) ($_GET['desde_id'] ?? 0));
+        } elseif ($path === '/auditoria/expurgo' && $method === 'POST') {
+            $out = aquaiot_audit_expurgar($pdoAud, (int) ($inputBody['anos'] ?? 2), (int) ($inputBody['anos_financeiro'] ?? 5));
+        } else {
+            PartnerHttp::error('NOT_FOUND', 'Rota de auditoria desconhecida', 404);
+        }
+        PartnerApiLog::write((int) $parceiro['id'], (int) $apiKey['id'], $method, $path, null, $acao, 200, (int) round((microtime(true) - $t0) * 1000));
+        PartnerHttp::ok($out);
+    }
+
     // /systems
     if ($path === '/systems') {
         if ($method !== 'GET') {

@@ -137,7 +137,7 @@ if ($action === 'admin_criar_cliente') {
             $pdo->prepare('DELETE FROM aq_clientes WHERE id = ?')->execute([(int) $id]);
             json_out(['error' => 'Cliente não criado: ' . $conta['erro']], 502);
         }
-        audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'criar_cliente', 'cliente', (string)$id, $nome, ['conta_aquaiot' => $conta['acao'] ?? '']);
+        audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'criar_cliente', 'cliente', (string)$id, $nome, ['admin' => (bool) $admin, 'conta_aquaiot' => $conta['acao'] ?? '']);
         json_out(['ok' => true, 'id' => $id, 'message' => 'Cliente criado com sucesso.' . ContaAquaIot::avisoSenha($conta)]);
     } catch (PDOException $e) {
         if ($e->getCode() === '23000') json_out(['error' => 'Este email já está cadastrado'], 409);

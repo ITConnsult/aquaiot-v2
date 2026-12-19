@@ -373,6 +373,24 @@ if (!is_array($jsonBody)) {
 // multipart/form-data preenche $_POST; JSON continua a poder sobrescrever chaves homónimas
 $input = array_merge($_get_params, $_POST, $jsonBody);
 
+// Cliente desativado no portal sai na hora (confere a cada 60 s, não a cada requisição).
+if (!empty($_SESSION['aq_id']) && empty($_SESSION['aq_demo']) && (int) ($_SESSION['aq_ativo_conferido_em'] ?? 0) < time() - 60) {
+    try {
+        $stAtivo = db()->prepare('SELECT ativo FROM aq_clientes WHERE id = ?');
+        $stAtivo->execute([(int) $_SESSION['aq_id']]);
+        $aindaAtivo = $stAtivo->fetchColumn();
+        if ($aindaAtivo === false || !(int) $aindaAtivo) {
+            audit_log(['id' => (int) $_SESSION['aq_id'], 'nome' => (string) ($_SESSION['aq_nome'] ?? '')], 'sessao_encerrada', 'cliente', (string) (int) $_SESSION['aq_id'], '', ['motivo' => $aindaAtivo === false ? 'conta excluída' : 'conta desativada']);
+            $_SESSION = [];
+            session_destroy();
+            json_out(['error' => 'Sua conta foi desativada. Fale com a AquaIOT.'], 401);
+        }
+        $_SESSION['aq_ativo_conferido_em'] = time();
+    } catch (Throwable $e) {
+        error_log('[sessao] conferência de conta ativa falhou: ' . $e->getMessage());
+    }
+}
+
 // ── CSRF — valida em todos os POSTs exceto endpoints públicos ─────────────
 // esqueci_senha/redefinir_senha: endpoints públicos com segurança própria
 // (rate limit por IP + token de 256-bit para reset)

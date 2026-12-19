@@ -239,6 +239,41 @@ final class ContaAquaIot
         return ['ok' => true, 'acao' => (string) ($r['json']['acao'] ?? '')];
     }
 
+    /**
+     * Cliente ativado/desativado no portal: a Conta AquaIoT dele no Hidro acompanha
+     * (só a conta que usa apenas o portal; quem tem perfil no Hidro continua lá).
+     * Se o Hidro não responder, a conferência diária do Hidro acerta depois.
+     *
+     * @return array{ok:bool, acao?:string, erro?:string}
+     */
+    public static function situacao(int $clienteId, bool $ativo): array
+    {
+        if (!self::configurado()) {
+            return ['ok' => true, 'acao' => 'desligado'];
+        }
+        $r = self::hidro('/situacao', ['cliente_id' => $clienteId, 'ativo' => $ativo]);
+        if ($r === null || $r['status'] !== 200) {
+            return ['ok' => false, 'erro' => $r === null ? 'O Hidro não respondeu.' : self::erroMensagem($r, 'O Hidro recusou a mudança.')];
+        }
+
+        return ['ok' => true, 'acao' => (string) ($r['json']['acao'] ?? '')];
+    }
+
+    /** Mensagem para o admin depois de ativar/desativar (null = nada a dizer). */
+    public static function mensagemSituacao(bool $ativo, array $r): ?string
+    {
+        if (!$r['ok']) {
+            return ($ativo ? 'Cliente ativado' : 'Cliente desativado') . ', mas o Hidro não confirmou a mudança (' . ($r['erro'] ?? '') . '): a Conta AquaIoT dele será acertada na conferência diária do Hidro.';
+        }
+
+        return match ($r['acao'] ?? '') {
+            'desativada' => 'Cliente desativado. A Conta AquaIoT dele também foi desativada no Hidro.',
+            'reativada'  => 'Cliente ativado. A Conta AquaIoT dele também foi reativada no Hidro (passkeys precisam ser cadastradas de novo).',
+            'mantida'    => $ativo ? null : 'Cliente desativado no portal. Ele continua entrando nos hidrômetros (tem perfil no Hidro): para tirar esse acesso, desative-o também no Hidro.',
+            default      => null,
+        };
+    }
+
     /** Aviso para o admin quando o e-mail já tinha conta no Hidro (a senha que vale é a de lá). */
     public static function avisoSenha(array $p): string
     {

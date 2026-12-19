@@ -238,7 +238,13 @@ if ($action === 'admin_editar_cliente') {
 
     $stAntes->execute([$id]);
     $depois = $stAntes->fetch(PDO::FETCH_ASSOC) ?: [];
-    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'editar_cliente', 'cliente', (string)$id, (string) ($depois['nome'] ?? $antes['nome'] ?? "id:{$id}"), [], aquaiot_audit_diff($antes, $depois));
+    // Ativar/desativar vale também para a Conta AquaIoT no Hidro (mandado sempre: é idempotente).
+    $situacao = null;
+    if ($ativo !== null && ContaAquaIot::vinculada($pdo, (int) $id)) {
+        $situacao = ContaAquaIot::situacao((int) $id, $ativo === 1);
+    }
+    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'editar_cliente', 'cliente', (string)$id, (string) ($depois['nome'] ?? $antes['nome'] ?? "id:{$id}"),
+        $situacao !== null ? ['conta_aquaiot' => $situacao['ok'] ? $situacao['acao'] : 'hidro_sem_resposta'] : [], aquaiot_audit_diff($antes, $depois));
     // Reativado e ainda sem Conta AquaIoT (ex.: estava desativado na migração): cria agora.
     if ($ativo === 1 && !ContaAquaIot::vinculada($pdo, (int) $id)) {
         $conta = ContaAquaIot::provisionar($pdo, (int) $id);
@@ -247,7 +253,8 @@ if ($action === 'admin_editar_cliente') {
         }
         json_out(['ok' => true, 'message' => 'Cliente salvo e Conta AquaIoT criada.' . ContaAquaIot::avisoSenha($conta)]);
     }
-    json_out(['ok' => true]);
+    $msg = $situacao !== null ? ContaAquaIot::mensagemSituacao($ativo === 1, $situacao) : null;
+    json_out($msg !== null ? ['ok' => true, 'message' => $msg] : ['ok' => true]);
 }
 
 // Excluir cliente

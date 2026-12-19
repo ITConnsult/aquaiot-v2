@@ -222,6 +222,18 @@ if ($action === 'admin_salvar_permissoes') {
         $pdo->query('SELECT id FROM aq_perfis')->fetchAll(), 'id'
     );
 
+    // Antes/depois para a auditoria: sistema => perfil.
+    $permAudit = function () use ($pdo, $cliente_id): array {
+        $st = $pdo->prepare('SELECT sistema_codigo, sistema_nome, papel FROM aq_permissoes WHERE cliente_id = ? ORDER BY sistema_codigo');
+        $st->execute([$cliente_id]);
+        $out = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $p) {
+            $out[$p['sistema_codigo'] . ' ' . $p['sistema_nome']] = $p['papel'];
+        }
+        return $out;
+    };
+    $permAntes = $permAudit();
+
     $pdo->beginTransaction();
     try {
         $pdo->prepare('DELETE FROM aq_permissoes WHERE cliente_id = ?')->execute([$cliente_id]);
@@ -253,7 +265,16 @@ if ($action === 'admin_salvar_permissoes') {
                 ->execute($values);
         }
         $pdo->commit();
-        audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'salvar_permissoes', 'cliente', (string)$cliente_id, '', ['sistemas' => count($sistemas)]);
+        $permDepois = $permAudit();
+        $permMud = [];
+        foreach (array_unique(array_merge(array_keys($permAntes), array_keys($permDepois))) as $k) {
+            if (($permAntes[$k] ?? null) !== ($permDepois[$k] ?? null)) {
+                $permMud['sistema ' . $k] = [$permAntes[$k] ?? null, $permDepois[$k] ?? null];
+            }
+        }
+        $stNome = $pdo->prepare('SELECT nome FROM aq_clientes WHERE id = ?');
+        $stNome->execute([$cliente_id]);
+        audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'salvar_permissoes', 'cliente', (string)$cliente_id, (string) $stNome->fetchColumn(), ['sistemas' => count($sistemas)], $permMud);
         json_out(['ok' => true, 'vinculados' => count($sistemas)]);
     } catch (Exception $e) {
         $pdo->rollBack();

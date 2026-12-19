@@ -169,8 +169,9 @@ function monitron(string $method, string $path, array $body = [], string $token 
 }
 
 // Registra ação administrativa na tabela de auditoria.
-function audit_log(array $admin, string $acao, string $alvo_tipo = '', string $alvo_id = '', string $alvo_nome = '', array $detalhes = []): void {
-    aquaiot_audit_log(db(), $admin, $acao, $alvo_tipo, $alvo_id, $alvo_nome, $detalhes);
+// $mudancas: antes/depois (aquaiot_audit_diff); $resultado: ok | negado | falhou.
+function audit_log(array $admin, string $acao, string $alvo_tipo = '', string $alvo_id = '', string $alvo_nome = '', array $detalhes = [], array $mudancas = [], string $resultado = 'ok'): void {
+    aquaiot_audit_log(db(), $admin, $acao, $alvo_tipo, $alvo_id, $alvo_nome, $detalhes, $mudancas, $resultado);
 }
 
 function monitron_token(): string {

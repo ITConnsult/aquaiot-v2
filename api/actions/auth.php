@@ -13,11 +13,20 @@ function aq_login_concluir(array $user, string $email): void
     json_out(['ok' => true, 'nome' => $user['nome'], 'admin' => (bool)$user['admin'], 'vendedor' => (bool)$user['vendedor'], 'demo' => $_SESSION['aq_demo'], 'csrf' => $_SESSION['csrf_token']]);
 }
 
+/** Tentativa de login que não entrou (trilha de auditoria; o e-mail digitado fica como "quem"). */
+function aq_audit_login_falha(string $email, string $motivo, string $via = 'senha', string $resultado = 'falhou'): void
+{
+    audit_log(['id' => 0, 'nome' => $email !== '' ? $email : '(sem e-mail)'], 'login_falhou', 'cliente', '', $email, ['via' => $via, 'motivo' => $motivo], [], $resultado);
+}
+
 /** Resposta do login pela Conta AquaIoT (o status HTTP vem à parte). */
-function aq_conta_responder(array $out): void
+function aq_conta_responder(array $out, string $email = '', string $via = 'senha'): void
 {
     $http = (int) ($out['_http'] ?? 200);
     unset($out['_http']);
+    if (!empty($out['error'])) {
+        aq_audit_login_falha($email, (string) $out['error'], $via, $http === 403 ? 'negado' : 'falhou');
+    }
     json_out($out, $http);
 }
 
@@ -51,18 +60,22 @@ if ($action === 'login') {
         $cod = $r !== null ? ContaAquaIot::erroCodigo($r) : '';
         if ($r !== null && $r['status'] === 200 && is_array($r['json']['conta'] ?? null)) {
             rl_clear($ip_key);
-            aq_conta_responder(ContaAquaIot::concluir(db(), $r['json']['conta'], 'senha'));
+            aq_conta_responder(ContaAquaIot::concluir(db(), $r['json']['conta'], 'senha'), $email, 'senha');
         }
         if ($cod === 'TWO_FACTOR_REQUIRED') {
             json_out(['ok' => false, 'need_2fa' => true, 'via' => 'conta']);
         }
         if (in_array($cod, ['TWO_FACTOR_INVALID', 'TOO_MANY_ATTEMPTS', 'ACCOUNT_DISABLED', 'NO_ACCESS'], true)) {
+            $motivos = ['TWO_FACTOR_INVALID' => 'código 2FA inválido', 'TOO_MANY_ATTEMPTS' => 'muitas tentativas', 'ACCOUNT_DISABLED' => 'conta desativada', 'NO_ACCESS' => 'sem acesso liberado'];
+            aq_audit_login_falha($email, $motivos[$cod], 'senha', in_array($cod, ['ACCOUNT_DISABLED', 'NO_ACCESS', 'TOO_MANY_ATTEMPTS'], true) ? 'negado' : 'falhou');
             json_out(['error' => ContaAquaIot::erroMensagem($r, 'Não foi possível entrar.')], $r['status']);
         }
         // Todo login passa pela Conta AquaIoT: a senha antiga do portal não entra mais.
         if ($r === null) {
+            aq_audit_login_falha($email, 'Hidro fora do ar (login indisponível)');
             json_out(['error' => 'Login indisponível no momento. Tente de novo em alguns minutos.'], 503);
         }
+        aq_audit_login_falha($email, 'e-mail ou senha incorretos');
         json_out(['error' => 'Email ou senha incorretos'], 401);
     }
 
@@ -75,9 +88,13 @@ if ($action === 'login') {
     $user = $stmt->fetch();
 
     if (!$user || !password_verify($senha, $user['senha_hash'])) {
+        aq_audit_login_falha($email, $user ? 'senha incorreta' : 'e-mail não cadastrado', 'senha (portal)');
         json_out(['error' => 'Email ou senha incorretos'], 401);
     }
-    if (!$user['ativo']) json_out(['error' => 'Conta desativada. Entre em contato com a AquaIOT.'], 403);
+    if (!$user['ativo']) {
+        aq_audit_login_falha($email, 'conta desativada', 'senha (portal)', 'negado');
+        json_out(['error' => 'Conta desativada. Entre em contato com a AquaIOT.'], 403);
+    }
 
     // Senha certa: limpa rate limit deste IP
     rl_clear($ip_key);
@@ -119,11 +136,15 @@ if ($action === 'conta_passkey_login') {
         'response' => $resposta,
         'ip'       => get_real_ip(),
     ]);
-    if ($r === null) json_out(['error' => 'Passkey indisponível no momento. Entre com e-mail e senha.'], 502);
+    if ($r === null) {
+        aq_audit_login_falha('', 'Hidro fora do ar (passkey indisponível)', 'passkey');
+        json_out(['error' => 'Passkey indisponível no momento. Entre com e-mail e senha.'], 502);
+    }
     if ($r['status'] !== 200 || !is_array($r['json']['conta'] ?? null)) {
+        aq_audit_login_falha('', ContaAquaIot::erroMensagem($r, 'passkey não reconhecida'), 'passkey', $r['status'] === 403 ? 'negado' : 'falhou');
         json_out(['error' => ContaAquaIot::erroMensagem($r, 'Passkey não reconhecida. Entre com e-mail e senha.')], 401);
     }
-    aq_conta_responder(ContaAquaIot::concluir(db(), $r['json']['conta'], 'passkey'));
+    aq_conta_responder(ContaAquaIot::concluir(db(), $r['json']['conta'], 'passkey'), (string) ($r['json']['conta']['email'] ?? ''), 'passkey');
 }
 
 // Conta AquaIoT: quem usa os dois escolheu "Hidrômetros" (passe de entrada no Hidro).

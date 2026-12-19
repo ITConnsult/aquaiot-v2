@@ -40,10 +40,17 @@ if ($action === 'admin_config_update') {
             if ($cal) $dataconfig['calibracao'] = $cal;
         }
     }
+    // Antes/depois para a auditoria (configuração atual no Monitron).
+    $cfgAntes = [];
+    $cfgAtual = monitron('GET', "/config/{$codigo}", [], monitron_token());
+    if ($cfgAtual['ok'] && is_array($cfgAtual['data'])) {
+        $cfgAntes = aquaiot_audit_achatar(_parse_monitron_config($cfgAtual['data']));
+    }
     $r = monitron('POST', '/config/update', ['codigo' => $codigo, 'dataconfig' => $dataconfig], monitron_token());
     if ($r['ok']) {
         audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'],
-            'config_update', 'sistema', (string)$codigo, '', ['campos' => array_keys((array)$dataconfig)]);
+            'config_update', 'sistema', (string)$codigo, '', ['campos' => array_keys((array)$dataconfig)],
+            $cfgAntes ? aquaiot_audit_diff($cfgAntes, aquaiot_audit_achatar((array) $dataconfig)) : []);
         json_out(['ok' => true, 'message' => $r['data']['message'] ?? 'Configuração atualizada']);
     }
     json_out(['error' => $r['data']['message'] ?? 'Erro ao atualizar'], 502);

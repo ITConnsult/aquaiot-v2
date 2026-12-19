@@ -114,6 +114,15 @@ if ($action === 'admin_cond_salvar') {
         $contrato_nome = basename($file['name']);
     }
 
+    // Antes/depois para a auditoria.
+    $condAuditCols = 'nome, localizacao, tipo, tempo_anos, data_instalacao, mensalidade, reajuste_indice, plano_id, num_unidades, contrato_nome';
+    $condAntes = [];
+    if ($id) {
+        $stCa = db()->prepare("SELECT {$condAuditCols} FROM aq_condominios WHERE id = ?");
+        $stCa->execute([$id]);
+        $condAntes = $stCa->fetch(PDO::FETCH_ASSOC) ?: [];
+    }
+
     if ($id) {
         $stmt = db()->prepare(
             'UPDATE aq_condominios SET nome=?, localizacao=?, tipo=?, tempo_anos=?,
@@ -143,7 +152,13 @@ if ($action === 'admin_cond_salvar') {
         $acao = 'admin_cond_criar';
     }
 
-    audit_log($user, $acao, 'condominio', (string)$id, $nome, ['tipo' => $tipo]);
+    $stCd = db()->prepare("SELECT {$condAuditCols} FROM aq_condominios WHERE id = ?");
+    $stCd->execute([$id]);
+    $condDepois = $stCd->fetch(PDO::FETCH_ASSOC) ?: [];
+    $condMud = $condAntes
+        ? aquaiot_audit_diff($condAntes, $condDepois)
+        : array_map(fn ($v) => [null, $v], array_filter($condDepois, fn ($v) => $v !== null && $v !== ''));
+    audit_log($user, $acao, 'condominio', (string)$id, $nome, ['tipo' => $tipo], $condMud);
     json_out(['ok' => true, 'id' => $id]);
 }
 

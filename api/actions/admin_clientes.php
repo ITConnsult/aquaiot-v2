@@ -227,9 +227,18 @@ if ($action === 'admin_editar_cliente') {
     }
     if (!$sets) json_out(['error' => 'Nada a atualizar'], 400);
 
+    // Antes/depois para a auditoria: só as colunas que esta edição grava.
+    $colsAudit = array_values(array_unique(array_map(fn ($x) => trim(explode('=', $x)[0]), $sets)));
+    $stAntes = $pdo->prepare('SELECT nome, ' . implode(', ', $colsAudit) . ' FROM aq_clientes WHERE id = ?');
+    $stAntes->execute([$id]);
+    $antes = $stAntes->fetch(PDO::FETCH_ASSOC) ?: [];
+
     $vals[] = $id;
     $pdo->prepare('UPDATE aq_clientes SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($vals);
-    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'editar_cliente', 'cliente', (string)$id, $nome ?: "id:{$id}");
+
+    $stAntes->execute([$id]);
+    $depois = $stAntes->fetch(PDO::FETCH_ASSOC) ?: [];
+    audit_log(['id' => $_SESSION['aq_id'] ?? 0, 'nome' => $_SESSION['aq_nome'] ?? 'Admin'], 'editar_cliente', 'cliente', (string)$id, (string) ($depois['nome'] ?? $antes['nome'] ?? "id:{$id}"), [], aquaiot_audit_diff($antes, $depois));
     // Reativado e ainda sem Conta AquaIoT (ex.: estava desativado na migração): cria agora.
     if ($ativo === 1 && !ContaAquaIot::vinculada($pdo, (int) $id)) {
         $conta = ContaAquaIot::provisionar($pdo, (int) $id);

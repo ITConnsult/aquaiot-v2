@@ -1931,13 +1931,19 @@ const _auditLimit = 50;
 async function loadAuditoria(offset = 0) {
   _auditOffset = offset;
   const filtro = document.getElementById('auditFiltro')?.value || '';
+  const resultado = document.getElementById('auditResultado')?.value || '';
+  const de  = document.getElementById('auditDe')?.value || '';
+  const ate = document.getElementById('auditAte')?.value || '';
   const grid   = document.getElementById('auditoriaGrid');
   const nav    = document.getElementById('auditoriaNav');
   if (!grid) return;
   grid.innerHTML = '<div class="empty" style="padding:1.5rem 0">Carregando...</div>';
 
-  const res = await api(`admin_auditoria&limit=${_auditLimit}&offset=${offset}&filtro=${encodeURIComponent(filtro)}`);
-  if (!res || res.error) { grid.innerHTML = `<div class="empty">${res?.error || 'Erro'}</div>`; return; }
+  const q = `&limit=${_auditLimit}&offset=${offset}&filtro=${encodeURIComponent(filtro)}&resultado=${encodeURIComponent(resultado)}&de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`;
+  const res = await api(`admin_auditoria${q}`);
+  // Tudo que vem da trilha é texto (pode ter sido digitado por qualquer um, ex.: e-mail no login): sempre escapado.
+  const e = v => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+  if (!res || res.error) { grid.innerHTML = `<div class="empty">${e(res?.error || 'Erro')}</div>`; return; }
 
   const { logs = [], total = 0 } = res;
   if (!logs.length) { grid.innerHTML = '<div class="empty" style="padding:1.5rem 0">Nenhum registro encontrado.</div>'; nav.innerHTML = ''; return; }
@@ -1945,24 +1951,54 @@ async function loadAuditoria(offset = 0) {
   const acoesMap = {
     criar_cliente: '👤 Criar cliente', editar_cliente: '✏️ Editar cliente', excluir_cliente: '🗑️ Excluir cliente',
     salvar_permissoes: '🔑 Permissões', criar_admin: '⭐ Criar admin',
+    login_success: '🔓 Login', login_falhou: '⛔ Login não entrou', login_2fa_falhou: '⛔ Código 2FA inválido',
+    logout: '🚪 Saída', login_sso: '🔓 Login (vindo do Hidro)', config_update: '⚙️ Configuração do sistema',
+    admin_cond_atualizar: '🏢 Condomínio alterado', admin_cond_criar: '🏢 Condomínio criado',
+  };
+  const corRes = { ok: 'var(--green,#22c55e)', falhou: 'var(--red,#ef4444)', negado: 'var(--yellow,#eab308)' };
+  const val = v => v === null || v === undefined || v === '' ? '—' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const detalhe = l => {
+    const partes = [];
+    if (l.mudancas && Object.keys(l.mudancas).length) {
+      partes.push(`<table style="width:100%;border-collapse:collapse;font-size:.74rem;margin-bottom:.5rem">
+        <thead><tr style="color:var(--txt3);text-align:left"><th style="padding:.2rem .4rem">Campo</th><th style="padding:.2rem .4rem">Antes</th><th style="padding:.2rem .4rem">Depois</th></tr></thead>
+        <tbody>${Object.entries(l.mudancas).map(([k, p]) => `<tr style="border-top:1px solid rgba(255,255,255,.05)">
+          <td style="padding:.2rem .4rem;font-family:monospace">${e(k)}</td>
+          <td style="padding:.2rem .4rem;color:var(--red,#ef4444);word-break:break-all">${e(val(p?.[0]))}</td>
+          <td style="padding:.2rem .4rem;color:var(--green,#22c55e);word-break:break-all">${e(val(p?.[1]))}</td></tr>`).join('')}</tbody></table>`);
+    }
+    const info = [];
+    if (l.detalhes && typeof l.detalhes === 'object') Object.entries(l.detalhes).forEach(([k, v]) => info.push(`<b>${e(k)}:</b> ${e(val(v))}`));
+    if (l.origem) info.push(`<b>origem:</b> ${e(l.origem)}`);
+    if (l.conta_id) info.push(`<b>Conta AquaIoT:</b> #${e(l.conta_id)}`);
+    if (l.user_agent) info.push(`<b>navegador:</b> ${e(l.user_agent)}`);
+    if (info.length) partes.push(`<div style="font-size:.72rem;color:var(--txt2);line-height:1.5">${info.join(' · ')}</div>`);
+    return partes.join('') || '<div style="font-size:.72rem;color:var(--txt3)">Sem detalhes registrados.</div>';
   };
 
   grid.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:.78rem">
     <thead><tr style="color:var(--txt3);text-align:left;border-bottom:1px solid var(--rim)">
       <th style="padding:.4rem .6rem;font-weight:600">Data</th>
-      <th style="padding:.4rem .6rem;font-weight:600">Admin</th>
+      <th style="padding:.4rem .6rem;font-weight:600">Quem</th>
       <th style="padding:.4rem .6rem;font-weight:600">Ação</th>
+      <th style="padding:.4rem .6rem;font-weight:600">Resultado</th>
       <th style="padding:.4rem .6rem;font-weight:600">Alvo</th>
       <th style="padding:.4rem .6rem;font-weight:600">IP</th>
     </tr></thead>
     <tbody>
-      ${logs.map(l => `<tr style="border-bottom:1px solid rgba(255,255,255,.03)">
-        <td style="padding:.38rem .6rem;color:var(--txt3);white-space:nowrap">${l.criado_em?.substring(0,16) || '-'}</td>
-        <td style="padding:.38rem .6rem;font-weight:600">${l.admin_nome || '-'}</td>
-        <td style="padding:.38rem .6rem">${acoesMap[l.acao] || l.acao}</td>
-        <td style="padding:.38rem .6rem;color:var(--txt2)">${l.alvo_nome ? `${l.alvo_nome}${l.alvo_tipo ? ' <span style="color:var(--txt3);font-size:.7rem">('+l.alvo_tipo+')</span>' : ''}` : '-'}</td>
-        <td style="padding:.38rem .6rem;color:var(--txt3);font-family:monospace">${l.ip || '-'}</td>
-      </tr>`).join('')}
+      ${logs.map(l => {
+        const res = l.resultado || 'ok';
+        const temMud = l.mudancas && Object.keys(l.mudancas).length;
+        return `<tr style="border-bottom:1px solid rgba(255,255,255,.03);cursor:pointer" onclick="const d=this.nextElementSibling;d.style.display=d.style.display==='none'?'':'none'">
+        <td style="padding:.38rem .6rem;color:var(--txt3);white-space:nowrap">${e(l.criado_em?.substring(0,16) || '-')}</td>
+        <td style="padding:.38rem .6rem;font-weight:600">${e(l.admin_nome || '-')}</td>
+        <td style="padding:.38rem .6rem">${e(acoesMap[l.acao] || l.acao)}${temMud ? ' <span title="tem antes/depois" style="color:var(--cyan)">●</span>' : ''}</td>
+        <td style="padding:.38rem .6rem;color:${corRes[res] || 'var(--txt2)'};font-weight:600">${e(res)}</td>
+        <td style="padding:.38rem .6rem;color:var(--txt2)">${l.alvo_nome ? `${e(l.alvo_nome)}${l.alvo_tipo ? ' <span style="color:var(--txt3);font-size:.7rem">(' + e(l.alvo_tipo) + (l.alvo_id ? ' #' + e(l.alvo_id) : '') + ')</span>' : ''}` : '-'}</td>
+        <td style="padding:.38rem .6rem;color:var(--txt3);font-family:monospace">${e(l.ip || '-')}</td>
+      </tr>
+      <tr style="display:none;background:rgba(0,207,255,.03)"><td colspan="6" style="padding:.5rem .8rem">${detalhe(l)}</td></tr>`;
+      }).join('')}
     </tbody>
   </table>`;
 
